@@ -1,0 +1,71 @@
+{
+  "id": "use-a-reagent",
+  "version": 1,
+  "title": "Find and use a reagent",
+  "summary": "Browse storage locations, find Kanamycin Monosulphate, record a Reserve action, and check where it is used in the protocol.",
+  "estimatedMinutes": 4,
+  "steps": [
+    {
+      "id": "open-storage",
+      "title": "Open storage",
+      "body": "Open the Inventory tab (Storage on Android) to browse your lab's storage locations.",
+      "anchor": "tab.inventory",
+      "anchorOverrides": {
+        "android": "tab.storage"
+      },
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "storageList"
+      }
+    },
+    {
+      "id": "open-freezer",
+      "title": "Open -20°C Freezer",
+      "body": "Select \"-20°C Freezer\" to see the reagents stored inside it.",
+      "anchor": "storage.location.900000002",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "storageLocation:900000002"
+      }
+    },
+    {
+      "id": "open-kanamycin",
+      "title": "Open Kanamycin Monosulphate",
+      "body": "Select \"Kanamycin Monosulphate\" to view its current quantity and action history.",
+      "anchor": "storage.reagent.22222222-0001-4000-8000-000000000002",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "storedReagentDetail:22222222-0001-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "reserve-kanamycin",
+      "title": "Record a Reserve action",
+      "body": "Tap Record Action, choose Reserve, enter a quantity, and save. The remaining stock updates immediately.",
+      "anchor": "reagent.recordAction",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "reagent_actions",
+        "where": {
+          "storedReagentId": {
+            "equals": "22222222-0001-4000-8000-000000000002"
+          },
+          "actionType": {
+            "equals": "reserve"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "view-protocol-usage",
+      "title": "See where it is used in the protocol",
+      "body": "Open the Protocols tab, open \"Expression and purification of Rab10 (1-181)\", and view \"Overnight culture\" step 1 to see Kanamycin Monosulphate listed in the step's reagents.",
+      "anchor": "tab.protocols",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "protocolSection:11111111-0001-4000-8000-000000000001"
+      }
+    }
+  ]
+}

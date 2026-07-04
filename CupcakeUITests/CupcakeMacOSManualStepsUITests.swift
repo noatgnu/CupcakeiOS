@@ -1,0 +1,1655 @@
+import XCTest
+
+#if os(macOS)
+import AppKit
+
+final class CupcakeMacOSManualStepsUITests: XCTestCase {
+    private let baseURL = "http://127.0.0.1:8003/api/v1/"
+    private let sdrfFixturePath = "/Users/toanphung/Documents/GitHub/cupcake-webgui/provision/client-tests/examples/PXD019185_PXD018883.sdrf.tsv"
+
+    private struct ManualShotEntry: Encodable {
+        let lineup: String
+        let name: String
+        let caption: String
+    }
+
+    private var captions: [String: ManualShotEntry] = [:]
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    override func tearDown() {
+        if !captions.isEmpty {
+            let data = try! JSONEncoder().encode(captions)
+            let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+            attachment.name = "captions"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        super.tearDown()
+    }
+
+    @MainActor
+    func testCaptureMacOSManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        captureProtocols(in: app)
+        captureSessions(in: app)
+        captureJobs(in: app)
+        captureInventory(in: app)
+    }
+
+    @MainActor
+    func testCaptureProtocolAndSessionManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+        captureProtocols(in: app)
+        captureSessions(in: app)
+    }
+
+    @MainActor
+    func testCaptureProjectHistoryManualSteps() async throws {
+        let fixture = ManualProjectHistoryFixture(baseURL: baseURL, jobName: "HEp-3 dormancy metadata review")
+        addTeardownBlock { await fixture.cleanUp() }
+        try await fixture.prepare()
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+        openTab("Jobs", in: app)
+
+        let job = app.descendants(matching: .any).matching(identifier: "jobRow_\(fixture.jobName)").firstMatch
+        XCTAssertTrue(job.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(job)
+        XCTAssertTrue(waitForTextAppearing(fixture.projectName, in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "job-project-assignment", caption: "The job belongs to the same project as the session.", in: app)
+
+        let column = app.buttons["metadataColumnRow_\(fixture.columnName)"]
+        scrollDetailDown(untilVisible: column, in: app)
+        XCTAssertTrue(column.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(column)
+
+        let editor = app.windows.matching(NSPredicate(
+            format: "identifier CONTAINS %@ OR title == %@", "metadata-value-editor", "Edit Value"
+        )).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        let suggestion = editor.buttons["projectSessionAnnotationValue_\(fixture.suggestedValue)"]
+        let anchor = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.62))
+        for _ in 0..<8 where !suggestion.isHittable || !editor.frame.contains(suggestion.frame) {
+            anchor.scroll(byDeltaX: 0, deltaY: -180)
+        }
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 10))
+        XCTAssertTrue(editor.frame.contains(suggestion.frame))
+        captureScreenshot(lineup: "steps-macos", name: "job-project-suggestions", caption: "Project Session Annotations offers the organism value from the session.", window: editor, in: app)
+        waitUntilHittableAndTap(suggestion)
+
+        tapToolbarAction(identifier: "saveMetadataValueButton", label: "Save", window: editor, in: app)
+        XCTAssertTrue(waitForTextAppearing(fixture.suggestedValue, in: app, timeout: 10))
+        let savedValue = try await fixture.savedValue()
+        XCTAssertEqual(savedValue, fixture.suggestedValue)
+        captureScreenshot(lineup: "steps-macos", name: "job-project-suggestion-saved", caption: "The job metadata shows the organism value after saving.", in: app)
+    }
+
+    @MainActor
+    func testCaptureBackupManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-seed-backup-demo"]
+        app.launch()
+
+        let banner = findStaticText(containing: "Restored Offline:", in: app)
+        XCTAssertTrue(banner.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "backup-01-restored-banner",
+            caption: "A restored offline notebook opens isolated with a banner confirming nothing is sent to a server.",
+            in: app
+        )
+
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@", "settings-AppWindow")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
+        let backupItem = firstExisting(
+            settingsWindow.staticTexts["settingsSidebarItem_backup"],
+            settingsWindow.buttons["settingsSidebarItem_backup"],
+            settingsWindow.cells["settingsSidebarItem_backup"],
+            settingsWindow.staticTexts["Backup & Restore"]
+        )
+        XCTAssertTrue(backupItem.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(backupItem)
+        let reconcileButton = settingsWindow.buttons["reconcileRestoredNotebookButton"]
+        XCTAssertTrue(reconcileButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "backup-02-settings",
+            caption: "Settings > Backup & Restore shows active restored metadata, excluded attachments, paused changes, export, and recovery controls.",
+            window: settingsWindow,
+            in: app
+        )
+
+        waitUntilHittableAndTap(reconcileButton)
+        let reconcileSheet = settingsWindow.sheets.firstMatch
+        XCTAssertTrue(reconcileSheet.waitForExistence(timeout: 10))
+        XCTAssertTrue(reconcileSheet.buttons["applyReconciliationButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "backup-05-reconcile-sheet",
+            caption: "Reconnect & Reconcile checks server identity and lets you review, opt in, or discard each paused operation.",
+            window: settingsWindow,
+            in: app
+        )
+        waitUntilHittableAndTap(reconcileSheet.buttons["Cancel"])
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let exportButton = settingsWindow.buttons["exportBackupButton"]
+        let scrollAnchor = settingsWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+        for _ in 0..<8 where !exportButton.isHittable || !settingsWindow.frame.contains(exportButton.frame) {
+            scrollAnchor.scroll(byDeltaX: 0, deltaY: -220)
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        XCTAssertTrue(exportButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(exportButton)
+        let exportSheet = settingsWindow.sheets.firstMatch
+        XCTAssertTrue(exportSheet.waitForExistence(timeout: 10))
+        XCTAssertTrue(exportSheet.buttons["beginExportBackupButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "backup-03-export-sheet",
+            caption: "Export Encrypted Backup asks for a passphrase and verifies decryption and SHA-256 hashes before saving off-device.",
+            window: settingsWindow,
+            in: app
+        )
+        waitUntilHittableAndTap(exportSheet.buttons["Cancel"])
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let restoreButton = settingsWindow.buttons["restoreBackupButton"]
+        for _ in 0..<8 where !restoreButton.isHittable || !settingsWindow.frame.contains(restoreButton.frame) {
+            scrollAnchor.scroll(byDeltaX: 0, deltaY: -220)
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        XCTAssertTrue(restoreButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(restoreButton)
+        let restoreSheet = settingsWindow.sheets.firstMatch
+        XCTAssertTrue(restoreSheet.waitForExistence(timeout: 10))
+        XCTAssertTrue(restoreSheet.buttons["confirmRestoreBackupButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "backup-04-restore-sheet",
+            caption: "Restore Encrypted Backup opens a .cupcakebackup file as a separate offline notebook without touching existing data.",
+            window: settingsWindow,
+            in: app
+        )
+        waitUntilHittableAndTap(restoreSheet.buttons["Cancel"])
+    }
+
+    @MainActor
+    func testCaptureNotebookView() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-seed-notebook-session"]
+        app.launch()
+        let offline = app.buttons["continueOfflineButton"]
+        XCTAssertTrue(offline.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(offline)
+        openTab("Protocols", in: app)
+        let protocolRow = findStaticText(containing: "Expression and purification of Rab10", in: app)
+        XCTAssertTrue(protocolRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(protocolRow)
+        let section = findStaticText(containing: "Overnight culture", in: app)
+        XCTAssertTrue(section.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(section)
+        let firstStep = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "stepRow_")).firstMatch
+        XCTAssertTrue(firstStep.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "rab10-protocol-section", caption: "The Overnight culture section of the Rab10 protocol.", in: app)
+        waitUntilHittableAndTap(firstStep)
+        XCTAssertTrue(waitForTextAppearing("LB broth medium", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "rab10-protocol-step", caption: "The step details show the resolved templates and the linked reagent.", in: app)
+        openTab("Sessions", in: app)
+
+        let session = findStaticText(containing: "Rab10 Expression and Purification", in: app)
+        XCTAssertTrue(session.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(session)
+
+        let mode = app.radioGroups["sessionModePicker"]
+        if mode.exists {
+            tapToolbarAction(identifier: "toggleSessionNotebookButton", label: "Notebook View", in: app)
+        }
+        XCTAssertTrue(mode.waitForNonExistence(timeout: 5))
+        let add = app.buttons.matching(identifier: "addStepAnnotationButton").firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        for identifier in ["notebookSectionHeading", "notebookStepHeading", "notebookAnnotationsHeading"] {
+            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: identifier).firstMatch.waitForExistence(timeout: 5))
+        }
+        captureScreenshot(lineup: "steps-macos", name: "rab10-notebook", caption: "Notebook View shows the protocol and step annotations together.", in: app)
+
+        scrollDetailDown(untilVisible: add, in: app)
+        waitUntilHittableAndTap(add)
+        XCTAssertTrue(app.buttons["annotationKind_text"].waitForExistence(timeout: 8))
+        let destination = app.descendants(matching: .any).matching(identifier: "annotationDestination").firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        XCTAssertTrue([destination.label, destination.value as? String ?? ""].joined(separator: " ").contains("Overnight culture"))
+        let annotationWindow = app.windows.containing(.button, identifier: "annotationKind_text").firstMatch
+        captureScreenshot(lineup: "steps-macos", name: "rab10-notebook-add", caption: "Add to Step opens the available annotation tools.", window: annotationWindow, in: app)
+        app.typeKey(.escape, modifierFlags: [])
+
+        tapToolbarAction(identifier: "toggleSessionNotebookButton", label: "Standard View", in: app)
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testCaptureFavouritesManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        captureFavourites(in: app)
+    }
+
+    @MainActor
+    func testCaptureStorageParityManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        captureStorageParity(in: app)
+    }
+
+    @MainActor
+    func testCaptureTimersManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        captureTimers(in: app)
+    }
+
+    @MainActor
+    func testCaptureBenchModeManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        captureBenchMode(in: app)
+    }
+
+    @MainActor
+    func testCaptureBenchSLMManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
+        let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
+        XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        XCTAssertTrue(benchWindow.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let verbosityMenu = firstExisting(benchWindow.menuButtons["benchVerbosityMenu"], benchWindow.buttons["benchVerbosityMenu"])
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(verbosityMenu)
+        let slmMenuItem = firstExisting(
+            app.menuItems["Free-Form SLM Narration (Experimental)"],
+            app.menuItems.matching(NSPredicate(format: "title CONTAINS %@", "Free-Form SLM")).firstMatch,
+            app.buttons["benchMenuSLMToggle"]
+        )
+        XCTAssertTrue(slmMenuItem.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-04-controls-menu",
+            caption: "Switch audio feedback verbosity, toggle on-device wake word, enable experimental SLM narration, or open Scan Stand directly from the Bench Mode window toolbar.",
+            window: benchWindow,
+            in: app
+        )
+
+        slmMenuItem.click()
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let commandField = benchWindow.textFields["benchCommandTextField"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        let narration = "Used 20 micrograms of Trypsin Gold instead of 15, pH was 7.42, starting incubation on ice."
+        replaceText(in: commandField, with: narration, in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
+
+        let confirmButton = benchWindow.buttons["benchConfirmButton"]
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 15))
+        benchWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.55)).scroll(byDeltaX: 0, deltaY: -160)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-10-slm-proposal",
+            caption: "Experimental on-device SLM breaks free-form multi-clause narration into a reviewable checklist of reagent deductions, variations, notes, and timers with the verbatim transcript preserved.",
+            window: benchWindow,
+            in: app
+        )
+
+        if benchWindow.buttons["benchCancelButton"].waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(benchWindow.buttons["benchCancelButton"])
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        waitUntilHittableAndTap(benchWindow.buttons["closeBenchModeButton"])
+        Thread.sleep(forTimeInterval: 0.6)
+
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR title CONTAINS[c] %@", "settings", "Settings")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Appearance", in: app, timeout: 10))
+        let targetWindow = settingsWindow
+        let transcriptionRow = firstExisting(
+            targetWindow.buttons["settingsSidebarItem_transcription"],
+            targetWindow.staticTexts["Transcription"],
+            app.staticTexts["Transcription"]
+        )
+        XCTAssertTrue(transcriptionRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(transcriptionRow)
+        let slmToggle = firstExisting(
+            targetWindow.checkBoxes["enableBenchSLMToggle"],
+            targetWindow.switches["enableBenchSLMToggle"],
+            app.switches["enableBenchSLMToggle"],
+            app.checkBoxes["enableBenchSLMToggle"]
+        )
+        scrollDetailDown(untilVisible: slmToggle, in: app)
+        XCTAssertTrue(slmToggle.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-05-settings",
+            caption: "Settings > Transcription configures the offline sherpa-onnx wake-word model, experimental on-device SLM narration, Bench Action QR Deck export, and custom vocabulary.",
+            window: targetWindow,
+            in: app
+        )
+    }
+
+    @MainActor
+    func testCaptureBenchBLEManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_BLE_SIM_PAYLOAD"] = "BLE pH/Temp Sensor|pH 7.42, 23.4 C"
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
+        let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
+        XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        XCTAssertTrue(benchWindow.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let verbosityMenu = firstExisting(benchWindow.menuButtons["benchVerbosityMenu"], benchWindow.buttons["benchVerbosityMenu"])
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(verbosityMenu)
+        let bleMenuItem = firstExisting(
+            app.menuItems.matching(NSPredicate(format: "title CONTAINS %@", "BLE Lab Sensors")).firstMatch,
+            app.buttons["benchMenuBLESensorsButton"]
+        )
+        XCTAssertTrue(bleMenuItem.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-04-controls-menu",
+            caption: "Switch audio feedback verbosity, toggle wake word or experimental SLM narration, and open Scan Stand or BLE Lab Sensors directly from the Bench Mode window toolbar.",
+            window: benchWindow,
+            in: app
+        )
+
+        bleMenuItem.click()
+        let logSnapshotButton = firstExisting(benchWindow.buttons["bleLogSnapshotButton"], app.buttons["bleLogSnapshotButton"])
+        XCTAssertTrue(logSnapshotButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-11-ble-sensors",
+            caption: "BLE Lab Sensors connects directly to standard Bluetooth SIG and serial UART lab instruments, displaying live stability-badged readings, snapshot logging, continuous stream recording, and CSV export.",
+            window: benchWindow,
+            in: app
+        )
+
+        waitUntilHittableAndTap(logSnapshotButton)
+        Thread.sleep(forTimeInterval: 0.5)
+        let doneButton = firstExisting(benchWindow.buttons["closeBLESensorSheetButton"], app.buttons["closeBLESensorSheetButton"])
+        waitUntilHittableAndTap(doneButton)
+        let quickLogButton = benchWindow.buttons["benchQuickLogBLEButton"]
+        XCTAssertTrue(quickLogButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-12-ble-live-logged",
+            caption: "Connected BLE instruments appear in Bench Mode's live status card with a one-click Log button, writing timestamped readings offline to the active step's notes and command audit trail.",
+            window: benchWindow,
+            in: app
+        )
+    }
+
+    @MainActor
+    func testCaptureScanStandAndQRManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Inventory", in: app)
+        let freezerRow = app.descendants(matching: .any).matching(identifier: "storageLocationRow_Proteomics Freezer").firstMatch
+        XCTAssertTrue(freezerRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(freezerRow)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        let reagentRow = app.descendants(matching: .any).matching(identifier: "storedReagentRow_Trypsin Gold (MS Grade)").firstMatch
+        XCTAssertTrue(reagentRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(reagentRow)
+
+        let moreMenu = firstExisting(app.menuButtons["storedReagentMoreMenu"], app.buttons["storedReagentMoreMenu"])
+        XCTAssertTrue(moreMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(moreMenu)
+
+        let exportQRItem = firstExisting(app.menuItems["Print / Export QR Label"], app.buttons["exportStoredReagentQRButton"])
+        XCTAssertTrue(exportQRItem.waitForExistence(timeout: 5))
+        exportQRItem.click()
+
+        let printButton = app.buttons["printQRLabelPDFButton"]
+        XCTAssertTrue(printButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+
+        var reagentQRPayload = "cupcake://action/next-step"
+        for textElement in app.staticTexts.allElementsBoundByIndex {
+            let value = textElement.value as? String ?? textElement.label
+            if value.contains("reagentId=") || value.hasPrefix("cupcake://reagent/") {
+                reagentQRPayload = value
+                break
+            }
+        }
+
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "storage-11-qr-label",
+            caption: "Print or export QR labels for a stored reagent in Web Share URL or compact offline cupcake:// URI format, with selectable copies per US Letter sheet.",
+            in: app
+        )
+        waitUntilHittableAndTap(app.buttons["closeQRLabelExportButton"])
+        Thread.sleep(forTimeInterval: 0.4)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
+        let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
+        XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+
+        let scanStandButton = benchWindow.buttons["benchScanStandButton"]
+        XCTAssertTrue(scanStandButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(scanStandButton)
+
+        let manualField = benchWindow.textFields["scanStandManualPayloadField"]
+        XCTAssertTrue(manualField.waitForExistence(timeout: 10))
+        replaceText(in: manualField, with: "cupcake://action/next-step", in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["scanStandManualSubmitButton"])
+        Thread.sleep(forTimeInterval: 0.5)
+
+        replaceText(in: manualField, with: reagentQRPayload, in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["scanStandManualSubmitButton"])
+        XCTAssertTrue(benchWindow.buttons.matching(identifier: "benchConfirmButton").firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-08-scan-stand",
+            caption: "Bench Scan Stand continuously reads reagent labels and Bench Action QR cards from built-in, USB, or Continuity cameras with a 2.5-second cooldown.",
+            window: benchWindow,
+            in: app
+        )
+        waitUntilHittableAndTap(benchWindow.buttons["closeScanStandButton"])
+        Thread.sleep(forTimeInterval: 0.4)
+        if benchWindow.buttons["benchCancelButton"].waitForExistence(timeout: 2) {
+            waitUntilHittableAndTap(benchWindow.buttons["benchCancelButton"])
+        }
+
+        let verbosityMenu = firstExisting(benchWindow.menuButtons["benchVerbosityMenu"], benchWindow.buttons["benchVerbosityMenu"])
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 8))
+        waitUntilHittableAndTap(verbosityMenu)
+        let qrDeckItem = firstExisting(app.menuItems["Print / Export Bench QR Deck"], app.buttons["benchMenuExportQRDeckButton"])
+        XCTAssertTrue(qrDeckItem.waitForExistence(timeout: 5))
+        qrDeckItem.click()
+
+        XCTAssertTrue(benchWindow.buttons["printQRLabelPDFButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-09-qr-deck",
+            caption: "Print or share the 8-card Bench Action QR Deck PDF for zero-battery, noise-immune control in Bench Scan Stand.",
+            window: benchWindow,
+            in: app
+        )
+        waitUntilHittableAndTap(benchWindow.buttons["closeQRLabelExportButton"])
+    }
+
+    @MainActor
+    func testCaptureBenchOCRManualSteps() throws {
+        let fixturesDir = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures"
+        let outDir = URL(fileURLWithPath: "/tmp/cupcake_ocr_shots_macos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let staticB64 = try Data(contentsOf: URL(fileURLWithPath: "\(fixturesDir)/ph_temp_static.png")).base64EncodedString()
+        let streamB64 = try Data(contentsOf: URL(fileURLWithPath: "\(fixturesDir)/titration_ph_20s.mp4")).base64EncodedString()
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_OCR_STATIC_B64"] = staticB64
+        app.launchEnvironment["CUPCAKE_UI_TEST_OCR_STREAM_B64"] = streamB64
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
+        let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
+        XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+
+        let commandField = benchWindow.textFields["benchCommandTextField"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        replaceText(in: commandField, with: "Read pH", in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
+
+        let readDisplayButton = benchWindow.buttons["benchOCRReadDisplayButton"]
+        XCTAssertTrue(readDisplayButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        waitUntilHittableAndTap(readDisplayButton)
+
+        let saveStaticButton = benchWindow.buttons["benchOCRSaveStaticButton"]
+        XCTAssertTrue(saveStaticButton.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.5)
+        let staticShot = benchWindow.screenshot()
+        try? staticShot.pngRepresentation.write(to: outDir.appendingPathComponent("bench-06-ocr-static.png"))
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-06-ocr-static",
+            caption: "Static Display OCR frames multiple readout regions (pH and Temp), parses numeric values and units on-device, and saves both the reading note and cropped proof image.",
+            window: benchWindow,
+            in: app
+        )
+
+        let streamSegment = benchWindow.radioButtons["Stream -> WebVTT"].exists
+            ? benchWindow.radioButtons["Stream -> WebVTT"]
+            : benchWindow.buttons["Stream -> WebVTT"]
+        XCTAssertTrue(streamSegment.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(streamSegment)
+
+        let analyzeButton = benchWindow.buttons["benchOCRAnalyzeVideoButton"]
+        XCTAssertTrue(analyzeButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        waitUntilHittableAndTap(analyzeButton)
+
+        let saveStreamButton = benchWindow.buttons["benchOCRSaveStreamButton"]
+        XCTAssertTrue(saveStreamButton.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 0.5)
+        let streamShot = benchWindow.screenshot()
+        try? streamShot.pngRepresentation.write(to: outDir.appendingPathComponent("bench-07-ocr-stream.png"))
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-07-ocr-stream",
+            caption: "Continuous Stream OCR records from built-in or external USB/Continuity cameras (or imported video), filters flicker, and saves synchronized WebVTT captions with CSV export.",
+            window: benchWindow,
+            in: app
+        )
+    }
+
+    @MainActor
+    private func captureProtocols(in app: XCUIApplication) {
+        openTab("Protocols", in: app)
+
+        waitUntilHittableAndTap(app.buttons["newProtocolButton"])
+        let titleField = app.textFields["newProtocolTitleField"]
+        XCTAssertTrue(titleField.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "protocol-01-create", caption: "New Protocol prompts for a title, optional description, and visibility.", in: app)
+
+        replaceText(in: titleField, with: "Expression and purification of Rab10 (1-181)", in: app)
+        let descriptionField = firstExisting(app.textViews["newProtocolDescriptionField"], app.textFields["newProtocolDescriptionField"])
+        if descriptionField.waitForExistence(timeout: 3) {
+            descriptionField.click()
+            descriptionField.typeText("Expression, phosphorylation, purification and quality control of Rab10 (1-181).")
+        }
+        captureScreenshot(lineup: "steps-macos", name: "protocol-02-filled", caption: "Filling in the title and description for the protocol.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["createProtocolButton"])
+        XCTAssertTrue(waitForTextAppearing("Expression and purification of Rab10 (1-181)", in: app, timeout: 10))
+        captureScreenshot(lineup: "gui-macos", name: "protocols-list", caption: "Protocols: your lab's reusable, versioned procedures.", in: app)
+
+        let protocolRow = findStaticText(containing: "Expression and purification of Rab10 (1-181)", in: app)
+        waitUntilHittableAndTap(protocolRow)
+        XCTAssertTrue(app.buttons["addSectionButton"].waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "protocol-03-detail", caption: "The new protocol opens on its detail pane, ready for sections.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["addSectionButton"])
+        let sectionRow = findStaticText(containing: "New Section", in: app)
+        if sectionRow.waitForExistence(timeout: 5) {
+            waitUntilHittableAndTap(sectionRow)
+        }
+        let renameSectionButton = app.buttons["renameSectionButton"]
+        XCTAssertTrue(renameSectionButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(renameSectionButton)
+        let sectionField = firstExisting(app.textFields["addTextSheetField"], app.textViews["addTextSheetField"])
+        XCTAssertTrue(sectionField.waitForExistence(timeout: 10))
+        replaceText(in: sectionField, with: "Overnight culture", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "protocol-04-add-section", caption: "Renaming the newly added section in Edit Section.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["addTextSheetSaveButton"])
+        XCTAssertTrue(waitForTextAppearing("Overnight culture", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "protocol-05-section-added", caption: "The section view before steps are added.", in: app)
+        captureProtocolStepAndManage(in: app)
+    }
+
+    @MainActor
+    private func captureProtocolStepAndManage(in app: XCUIApplication) {
+        let addStepButton = app.buttons["addStepButton"]
+        XCTAssertTrue(addStepButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(addStepButton)
+        let stepDescField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
+        XCTAssertTrue(stepDescField.waitForExistence(timeout: 10))
+        stepDescField.click()
+        stepDescField.typeText("Transfer the selected colony into 300 mL LB broth medium.")
+        let durationField = app.textFields["stepDurationField"]
+        if durationField.exists {
+            replaceText(in: durationField, with: "20", in: app)
+        }
+        captureScreenshot(lineup: "steps-macos", name: "protocol-06-add-step", caption: "Adding a protocol step with its text and 20-minute duration.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["addStepSaveButton"])
+        XCTAssertTrue(waitForTextAppearing("Transfer the selected colony", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "protocol-07-step-added", caption: "The saved step with its duration shown underneath.", in: app)
+
+        captureReagentTemplateTokens(in: app)
+
+        tapToolbarAction(identifier: "rateProtocolButton", label: "Rate Protocol", in: app)
+        let saveRatingButton = app.buttons["saveRatingButton"]
+        XCTAssertTrue(saveRatingButton.waitForExistence(timeout: 10))
+        let complexitySlider = app.sliders["complexityRatingSlider"]
+        if complexitySlider.exists {
+            complexitySlider.adjust(toNormalizedSliderPosition: 0.4)
+        }
+        let durationSlider = app.sliders["durationRatingSlider"]
+        if durationSlider.exists {
+            durationSlider.adjust(toNormalizedSliderPosition: 0.6)
+        }
+        captureScreenshot(lineup: "steps-macos", name: "protocol-08-rate", caption: "Rating a protocol on complexity and duration accuracy from 0 to 10.", in: app)
+        waitUntilHittableAndTap(saveRatingButton)
+        Thread.sleep(forTimeInterval: 0.5)
+
+        tapToolbarAction(identifier: "manageProtocolAccessButton", label: "Manage Access", in: app)
+        XCTAssertTrue(waitForTextAppearing("Manage Access", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "protocol-09-access", caption: "Manage Access lists the owner, editors, and viewers, and searches for users to add.", in: app)
+        dismissTopSheet(in: app)
+    }
+
+    @MainActor
+    private func captureReagentTemplateTokens(in app: XCUIApplication) {
+        let stepRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "stepRow_")).firstMatch
+        XCTAssertTrue(stepRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(stepRow)
+
+        let attachReagentButton = app.buttons["attachReagentButton"]
+        XCTAssertTrue(attachReagentButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(attachReagentButton)
+
+        let reagentNameField = app.textFields["reagentNameField"]
+        XCTAssertTrue(reagentNameField.waitForExistence(timeout: 10))
+        replaceText(in: reagentNameField, with: "LB broth medium", in: app)
+        let suggestionButton = app.buttons["reagentSuggestionButton"]
+        if suggestionButton.waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(suggestionButton)
+        } else {
+            replaceText(in: reagentNameField, with: "LB broth medium", in: app)
+            let unitPicker = firstExisting(app.buttons["reagentUnitPicker"], app.popUpButtons["reagentUnitPicker"], app.otherElements["reagentUnitPicker"])
+            if unitPicker.waitForExistence(timeout: 3) {
+                waitUntilHittableAndTap(unitPicker)
+                let millilitreOption = app.menuItems["mL"]
+                if millilitreOption.waitForExistence(timeout: 3) {
+                    waitUntilHittableAndTap(millilitreOption)
+                }
+            }
+        }
+
+        let quantityField = app.textFields["reagentQuantityField"]
+        XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
+        replaceText(in: quantityField, with: "300", in: app)
+
+        waitUntilHittableAndTap(app.buttons["saveReagentButton"])
+        Thread.sleep(forTimeInterval: 0.8)
+
+        let editStepButton = app.buttons["editStepButton"]
+        XCTAssertTrue(editStepButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(editStepButton)
+
+        let stepDescField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
+        XCTAssertTrue(stepDescField.waitForExistence(timeout: 10))
+        replaceText(in: stepDescField, with: "Transfer the selected colony into ", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "protocol-13-insert-reagent-button", caption: "The Insert Reagent button opens a picker of attached reagents and their properties.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["insertReagentTokenButton"])
+        XCTAssertTrue(app.buttons["reagentTokenOption_Quantity"].waitForExistence(timeout: 5))
+        captureScreenshot(lineup: "steps-macos", name: "protocol-14-reagent-token-picker", caption: "Picking a property inserts the matching %id.property% token at the cursor.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["reagentTokenOption_Quantity"])
+        stepDescField.typeText(" ")
+        waitUntilHittableAndTap(app.buttons["insertReagentTokenButton"])
+        waitUntilHittableAndTap(app.buttons["reagentTokenOption_Unit"])
+        stepDescField.typeText(" ")
+        waitUntilHittableAndTap(app.buttons["insertReagentTokenButton"])
+        waitUntilHittableAndTap(app.buttons["reagentTokenOption_Name"])
+        stepDescField.typeText(".")
+        captureScreenshot(lineup: "steps-macos", name: "protocol-15-tokens-filled", caption: "A description built from literal text and inserted reagent tokens.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["addStepSaveButton"])
+        XCTAssertTrue(waitForTextAppearing("LB broth medium", in: app, timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "protocol-16-tokens-rendered", caption: "The saved step shows the resolved reagent values highlighted in place of the raw tokens.", in: app)
+
+        let stepBack = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "Back", "BackButton")).firstMatch
+        if stepBack.waitForExistence(timeout: 3), stepBack.isHittable {
+            waitUntilHittableAndTap(stepBack)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+    }
+
+    @MainActor
+    private func captureSessions(in app: XCUIApplication) {
+        openTab("Sessions", in: app)
+
+        waitUntilHittableAndTap(app.buttons["newStandaloneSessionButton"])
+        let nameField = app.textFields["newSessionNameField"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "session-01-create", caption: "New Session prompts for a run name, visibility, and attached protocols.", in: app)
+
+        replaceText(in: nameField, with: "Rab10 Overnight Culture", in: app)
+        let protocolPickerRow = app.buttons["newSessionProtocolRow_Expression and purification of Rab10 (1-181)"]
+        if protocolPickerRow.waitForExistence(timeout: 5) {
+            protocolPickerRow.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).click()
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        captureScreenshot(lineup: "steps-macos", name: "session-02-filled", caption: "Naming the session and selecting the Rab10 protocol.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["createSessionButton"])
+        XCTAssertTrue(waitForTextAppearing("Rab10 Overnight Culture", in: app, timeout: 10))
+        captureScreenshot(lineup: "gui-macos", name: "sessions-list", caption: "Sessions: your lab notebook for running a protocol step by step.", in: app)
+
+        let sessionRow = findStaticText(containing: "Rab10 Overnight Culture", in: app)
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Transfer the selected colony", in: app, timeout: 15))
+        captureScreenshot(lineup: "steps-macos", name: "session-03-detail", caption: "Selecting the session opens its attached protocol sections and steps.", in: app)
+
+        let startTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "startStepTimerButton_")).firstMatch
+        if startTimerButton.waitForExistence(timeout: 8) {
+            waitUntilHittableAndTap(startTimerButton)
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        captureScreenshot(lineup: "steps-macos", name: "session-04-timer-running", caption: "The step countdown timer running with Stop and Reset controls.", in: app)
+
+        let addAnnotationButton = app.buttons["addStepAnnotationButton"]
+        XCTAssertTrue(addAnnotationButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(addAnnotationButton)
+        let textOption = app.buttons["annotationKind_text"]
+        XCTAssertTrue(textOption.waitForExistence(timeout: 8))
+        captureScreenshot(lineup: "steps-macos", name: "session-05-annotation-picker", caption: "Add Annotation offers Text, Photo, Video, Sketch, calculators, Audio, and Booking.", in: app)
+
+        waitUntilHittableAndTap(textOption)
+        let noteField = firstExisting(app.textViews["noteTextField"], app.textFields["noteTextField"])
+        XCTAssertTrue(noteField.waitForExistence(timeout: 8))
+        noteField.click()
+        noteField.typeText("Selected an isolated colony. Labelled the flask Rab10-01.")
+        captureScreenshot(lineup: "steps-macos", name: "session-06-note-filled", caption: "Entering a text annotation for the current step.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["saveNoteButton"])
+        XCTAssertTrue(waitForTextAppearing("Selected an isolated colony", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "session-07-annotation-added", caption: "The saved note attached directly beneath the running step.", in: app)
+    }
+
+    @MainActor
+    private func captureJobs(in app: XCUIApplication) {
+        openTab("Jobs", in: app)
+
+        let newJobButton = app.buttons["newJobButton"]
+        if newJobButton.waitForExistence(timeout: 3) && newJobButton.isHittable {
+            waitUntilHittableAndTap(newJobButton)
+        } else {
+            let fileMenu = app.menuBars.menuBarItems["File"]
+            XCTAssertTrue(fileMenu.waitForExistence(timeout: 5))
+            fileMenu.click()
+            let newJobMenuItem = app.menuItems["New Job…"]
+            XCTAssertTrue(newJobMenuItem.waitForExistence(timeout: 5))
+            newJobMenuItem.click()
+        }
+        let jobNameField = app.textFields["newJobNameField"]
+        XCTAssertTrue(jobNameField.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "job-01-create", caption: "New Job prompts for a name and job type.", in: app)
+
+        replaceText(in: jobNameField, with: "HEp-3 dormancy (PXD036453)", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "job-02-filled", caption: "Naming the HEp-3 dormancy analysis job.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["createJobButton"])
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_HEp-3 dormancy (PXD036453)").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "gui-macos", name: "jobs-list", caption: "Jobs: submitting samples for instrument analysis and tracking metadata.", in: app)
+
+        waitUntilHittableAndTap(jobRow)
+        let funderField = app.textFields["jobFunderField"]
+        XCTAssertTrue(funderField.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "job-03-draft", caption: "A newly created job opens in Draft status.", in: app)
+
+        replaceText(in: funderField, with: "NIH NCI", in: app)
+        let costCenterField = app.textFields["jobCostCenterField"]
+        replaceText(in: costCenterField, with: "CC-4420", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "job-04-funding", caption: "Saving the Funder and Cost Center details on the draft job.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["saveJobDetailsButton"])
+        Thread.sleep(forTimeInterval: 1.0)
+
+        let labGroupRow = app.buttons["jobLabGroupRow_Translational Oncology Lab"]
+        scrollDetailDown(untilVisible: labGroupRow, in: app)
+        XCTAssertTrue(labGroupRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(labGroupRow)
+        let assignStaffButton = app.buttons["assignStaffButton"]
+        scrollDetailDown(untilVisible: assignStaffButton, in: app)
+        XCTAssertTrue(assignStaffButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(assignStaffButton)
+        let staffRow = app.buttons["staffMemberRow_testuser"]
+        XCTAssertTrue(staffRow.waitForExistence(timeout: 10))
+        staffRow.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).click()
+        Thread.sleep(forTimeInterval: 0.4)
+        waitUntilHittableAndTap(app.buttons["saveStaffAssignmentButton"])
+        XCTAssertTrue(waitForTextAppearing("testuser", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "job-05-labgroup-staff", caption: "The job after assigning a lab group and staff member.", in: app)
+
+        let createTableButton = app.buttons["createMetadataFromTemplateButton"]
+        scrollDetailDown(untilVisible: createTableButton, in: app)
+        XCTAssertTrue(createTableButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(createTableButton)
+        let sampleCountField = app.textFields["metadataSampleCountField"]
+        XCTAssertTrue(sampleCountField.waitForExistence(timeout: 10))
+        replaceText(in: sampleCountField, with: "13", in: app)
+        selectPickerOption(identifier: "templateCategoryFilterPicker", option: "All", in: app)
+        let templateRow = app.buttons["metadataTemplateRow_HEp-3 dormancy template"]
+        if !templateRow.waitForExistence(timeout: 5) {
+            let searchField = app.textFields["templateSearchField"]
+            if searchField.exists {
+                replaceText(in: searchField, with: "HEp-3", in: app)
+            }
+        }
+        XCTAssertTrue(templateRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(templateRow)
+        captureScreenshot(lineup: "steps-macos", name: "job-06-create-table", caption: "Creating a metadata table from a template with 13 samples.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["createMetadataTableButton"])
+        let openFullTable = app.buttons["openFullMetadataTableViewButton"]
+        Thread.sleep(forTimeInterval: 2.0)
+        scrollDetailDown(untilVisible: openFullTable, in: app)
+        XCTAssertTrue(openFullTable.waitForExistence(timeout: 15))
+
+        importCanonicalSDRFIntoLatestJobTable()
+
+        scrollDetailDown(untilVisible: openFullTable, in: app)
+        waitUntilHittableAndTap(openFullTable)
+        let tableWindow = app.windows["Metadata Table"].waitForExistence(timeout: 10) ? app.windows["Metadata Table"] : app.windows.firstMatch
+        let exportMenu = tableWindow.descendants(matching: .any).matching(identifier: "exportMenu").firstMatch
+        XCTAssertTrue(exportMenu.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+        captureScreenshot(lineup: "steps-macos", name: "job-07-metadata-populated", caption: "The Metadata Table window showing the populated SDRF sample rows.", window: tableWindow, in: app)
+
+        waitUntilHittableAndTap(exportMenu)
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(lineup: "steps-macos", name: "job-08-export-menu", caption: "Exporting the metadata table as an SDRF file or Excel spreadsheet.", window: tableWindow, in: app)
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 0.3)
+        app.typeKey("w", modifierFlags: .command)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        let submitButton = app.buttons["submitJobButton"]
+        scrollDetailUp(untilVisible: submitButton, in: app)
+        XCTAssertTrue(submitButton.waitForExistence(timeout: 10))
+        submitButton.click()
+        let disabledPredicate = NSPredicate(format: "enabled == false")
+        let submitExpectation = expectation(for: disabledPredicate, evaluatedWith: submitButton)
+        XCTAssertEqual(XCTWaiter.wait(for: [submitExpectation], timeout: 10), .completed)
+        scrollDetailUpToTop(in: app)
+        XCTAssertTrue(waitForTextAppearing("Submitted", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "job-09-submitted", caption: "After clicking Submit, the job moves from Draft to Submitted.", in: app)
+    }
+
+    @MainActor
+    private func captureInventory(in app: XCUIApplication) {
+        openTab("Inventory", in: app)
+
+        tapStorageAddItem("New Location", buttonIdentifier: "newStorageLocationButton", in: app)
+        let locNameField = app.textFields["storageLocationNameField"]
+        XCTAssertTrue(locNameField.waitForExistence(timeout: 10))
+        replaceText(in: locNameField, with: "Proteomics Freezer", in: app)
+        selectPickerOption(identifier: "storageLocationTypePicker", option: "Freezer", in: app)
+        let locDescField = app.textFields["storageLocationDescriptionField"]
+        if locDescField.exists {
+            replaceText(in: locDescField, with: "-80 C upright freezer in Room 312", in: app)
+        }
+        captureScreenshot(lineup: "steps-macos", name: "storage-01-create-location", caption: "Creating a freezer storage location with its room description.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["saveStorageLocationButton"])
+        let freezerRow = app.buttons["storageLocationRow_Proteomics Freezer"]
+        XCTAssertTrue(freezerRow.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "gui-macos", name: "inventory-storage", caption: "Storage: a hierarchy of locations and the reagents stored in them.", in: app)
+
+        waitUntilHittableAndTap(freezerRow)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        tapStorageAddItem("New Location", buttonIdentifier: "newStorageLocationButton", in: app)
+        XCTAssertTrue(locNameField.waitForExistence(timeout: 10))
+        replaceText(in: locNameField, with: "Shelf 2", in: app)
+        waitUntilHittableAndTap(app.buttons["saveStorageLocationButton"])
+        XCTAssertTrue(waitForTextAppearing("Shelf 2", in: app, timeout: 10))
+
+        tapStorageAddItem("Add Reagent", buttonIdentifier: "addStoredReagentButton", in: app)
+        let reagentNameField = app.textFields["newStoredReagentNameField"]
+        XCTAssertTrue(reagentNameField.waitForExistence(timeout: 10))
+        replaceText(in: reagentNameField, with: "Trypsin Gold (MS Grade)", in: app)
+        selectPickerOption(identifier: "newStoredReagentUnitPicker", option: "ug", in: app)
+        let qtyField = app.textFields["newStoredReagentQuantityField"]
+        replaceText(in: qtyField, with: "100", in: app)
+        let lowStockField = app.textFields["newStoredReagentLowStockField"]
+        if lowStockField.exists && lowStockField.isHittable {
+            replaceText(in: lowStockField, with: "20", in: app)
+        }
+        captureScreenshot(lineup: "steps-macos", name: "storage-02-add-reagent", caption: "Adding Trypsin Gold with its unit, quantity, and low stock threshold.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["saveStoredReagentButton"])
+        let reagentRow = app.descendants(matching: .any).matching(identifier: "storedReagentRow_Trypsin Gold (MS Grade)").firstMatch
+        XCTAssertTrue(reagentRow.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "storage-03-location-detail", caption: "Inside a storage location, showing its sub-location and stored reagent.", in: app)
+
+        waitUntilHittableAndTap(reagentRow)
+        let recordActionButton = app.buttons["recordActionButton"]
+        XCTAssertTrue(recordActionButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(recordActionButton)
+        let actionTypePicker = firstExisting(app.segmentedControls["reagentActionTypePicker"], app.radioGroups["reagentActionTypePicker"])
+        if actionTypePicker.waitForExistence(timeout: 3) {
+            let reserveButton = firstExisting(actionTypePicker.radioButtons["Reserve"], actionTypePicker.buttons["Reserve"])
+            if reserveButton.exists { reserveButton.click() }
+        }
+        let actionQtyField = app.textFields["reagentActionQuantityField"]
+        XCTAssertTrue(actionQtyField.waitForExistence(timeout: 5))
+        replaceText(in: actionQtyField, with: "20", in: app)
+        let actionNotesField = firstExisting(app.textFields["reagentActionNotesField"], app.textViews["reagentActionNotesField"])
+        if actionNotesField.exists {
+            actionNotesField.click()
+            actionNotesField.typeText("HEp-3 digestion run 1")
+        }
+        waitUntilHittableAndTap(app.buttons["saveReagentActionButton"])
+        XCTAssertTrue(waitForTextAppearing("80", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "storage-04-reagent-detail", caption: "Recording a reagent reservation updates Current Quantity and logs History.", in: app)
+
+        let backButton = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "Back", "BackButton")).firstMatch
+        if backButton.exists && backButton.isHittable {
+            backButton.click()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+
+        let picker = firstExisting(app.segmentedControls["inventorySectionPicker"], app.radioGroups["inventorySectionPicker"], app.otherElements["inventorySectionPicker"])
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        let instrumentsSegment = firstExisting(picker.radioButtons["Instruments"], picker.buttons["Instruments"])
+        XCTAssertTrue(instrumentsSegment.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(instrumentsSegment)
+        XCTAssertTrue(waitForTextAppearing("LTQ Orbitrap Velos", in: app, timeout: 10))
+        captureScreenshot(lineup: "gui-macos", name: "inventory-instruments", caption: "Instruments available for booking in the lab.", in: app)
+
+        let instrumentRow = firstExisting(
+            app.buttons["LTQ Orbitrap Velos"],
+            findStaticText(containing: "LTQ Orbitrap Velos", in: app)
+        )
+        waitUntilHittableAndTap(instrumentRow)
+        XCTAssertTrue(app.buttons["bookInstrumentButton"].waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "instrument-01-detail", caption: "Instrument detail shows info, bookings, metadata, and maintenance logs.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["bookInstrumentButton"])
+        let bookingDescField = firstExisting(app.textFields["bookingDescriptionField"], app.textViews["bookingDescriptionField"])
+        XCTAssertTrue(bookingDescField.waitForExistence(timeout: 8))
+        bookingDescField.click()
+        bookingDescField.typeText("HEp-3 dormancy LC-MS/MS batch 1")
+        captureScreenshot(lineup: "steps-macos", name: "instrument-02-book", caption: "Booking an instrument with its start time and run description.", in: app)
+        waitUntilHittableAndTap(app.buttons["saveBookingButton"])
+        XCTAssertTrue(waitForTextAppearing("HEp-3 dormancy LC-MS/MS batch 1", in: app, timeout: 10))
+
+        waitUntilHittableAndTap(app.buttons["logMaintenanceButton"])
+        let maintDescField = firstExisting(app.textFields["maintenanceDescriptionField"], app.textViews["maintenanceDescriptionField"])
+        XCTAssertTrue(maintDescField.waitForExistence(timeout: 8))
+        maintDescField.click()
+        maintDescField.typeText("Orbitrap mass calibration")
+        let maintNotesField = firstExisting(app.textFields["maintenanceNotesField"], app.textViews["maintenanceNotesField"])
+        if maintNotesField.exists {
+            maintNotesField.click()
+            maintNotesField.typeText("Pierce ESI positive ion mix, within 1 ppm.")
+        }
+        captureScreenshot(lineup: "steps-macos", name: "instrument-03-maintenance", caption: "Logging a routine maintenance calibration entry.", in: app)
+        waitUntilHittableAndTap(app.buttons["saveMaintenanceLogButton"])
+        Thread.sleep(forTimeInterval: 1.0)
+
+        let addMetadataButton = app.buttons["addMetadataFieldButton"]
+        scrollDetailDown(untilVisible: addMetadataButton, in: app)
+        XCTAssertTrue(addMetadataButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(addMetadataButton)
+        let colSearchField = app.textFields["addColumnSearchField"]
+        XCTAssertTrue(colSearchField.waitForExistence(timeout: 8))
+        replaceText(in: colSearchField, with: "instrument", in: app)
+        let instrumentGroupRow = app.buttons["addColumnGroupRow_comment[instrument]"]
+        XCTAssertTrue(instrumentGroupRow.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "instrument-04-add-metadata", caption: "Searching SDRF column templates for comment[instrument].", in: app)
+
+        waitUntilHittableAndTap(instrumentGroupRow)
+        let msProteomicsOption = app.buttons["addColumnSchemaOption_ms-proteomics"]
+        if msProteomicsOption.waitForExistence(timeout: 5) {
+            waitUntilHittableAndTap(msProteomicsOption)
+        }
+        Thread.sleep(forTimeInterval: 1.5)
+
+        let instrumentColRow = app.buttons["metadataColumnRow_comment[instrument]"]
+        scrollDetailDown(untilVisible: instrumentColRow, in: app)
+        XCTAssertTrue(instrumentColRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(instrumentColRow)
+
+        let editWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-value-editor", "Edit Value")).firstMatch
+        XCTAssertTrue(editWindow.waitForExistence(timeout: 10))
+        let valueField = firstExisting(editWindow.textFields["metadataValueField"], editWindow.textViews["metadataValueField"])
+        XCTAssertTrue(valueField.waitForExistence(timeout: 10))
+        replaceText(in: valueField, with: "Velos", in: app)
+        let velosSuggestion = editWindow.buttons["ontologySuggestionRow_LTQ Orbitrap Velos"]
+        XCTAssertTrue(velosSuggestion.waitForExistence(timeout: 15))
+        captureScreenshot(lineup: "steps-macos", name: "instrument-05-metadata-autocomplete", caption: "Typing Velos shows live PSI-MS ontology suggestions with accession numbers and definitions.", window: editWindow, in: app)
+
+        waitUntilHittableAndTap(velosSuggestion)
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(((valueField.value as? String)?.contains("MS:1001742") == true) || waitForTextAppearing("NT=LTQ Orbitrap Velos;AC=MS:1001742", in: app, timeout: 5))
+        captureScreenshot(lineup: "steps-macos", name: "instrument-06-metadata-filled", caption: "Selecting LTQ Orbitrap Velos fills in the validated SDRF value NT=LTQ Orbitrap Velos;AC=MS:1001742.", window: editWindow, in: app)
+
+        tapToolbarAction(identifier: "saveMetadataValueButton", label: "Save", window: editWindow, in: app)
+        Thread.sleep(forTimeInterval: 1.5)
+        let savedTerm = findStaticText(containing: "NT=LTQ Orbitrap Velos;AC=MS:1001742", in: app)
+        scrollDetailDown(untilVisible: savedTerm, in: app)
+        XCTAssertTrue(waitForTextAppearing("NT=LTQ Orbitrap Velos;AC=MS:1001742", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "instrument-07-metadata-saved", caption: "The saved SDRF instrument term appears under Metadata alongside maintenance logs.", in: app)
+    }
+
+    @MainActor
+    private func captureStorageParity(in app: XCUIApplication) {
+        openTab("Inventory", in: app)
+
+        let freezerRow = app.buttons["storageLocationRow_Proteomics Freezer"]
+        XCTAssertTrue(freezerRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(freezerRow)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        let optionsMenu = firstExisting(app.menuButtons["storageLocationOptionsMenu"], app.buttons["storageLocationOptionsMenu"])
+        XCTAssertTrue(optionsMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(optionsMenu)
+        let manageAccessItem = firstExisting(app.menuItems["Manage Access"], app.buttons["manageStorageAccessButton"])
+        XCTAssertTrue(manageAccessItem.waitForExistence(timeout: 5))
+        manageAccessItem.click()
+        let labGroupRow = app.buttons["Translational Oncology Lab"]
+        XCTAssertTrue(labGroupRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(labGroupRow)
+        captureScreenshot(lineup: "steps-macos", name: "storage-05-location-access", caption: "Manage Access on a storage location chooses the lab groups whose members can use it and everything inside it.", in: app)
+        waitUntilHittableAndTap(app.buttons["Cancel"])
+
+        let reagentRow = app.descendants(matching: .any).matching(identifier: "storedReagentRow_Trypsin Gold (MS Grade)").firstMatch
+        XCTAssertTrue(reagentRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(reagentRow)
+
+        let moreMenu = firstExisting(app.menuButtons["storedReagentMoreMenu"], app.buttons["storedReagentMoreMenu"])
+        XCTAssertTrue(moreMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(moreMenu)
+        let manageReagentAccessItem = firstExisting(app.menuItems["Manage Access"], app.buttons["manageStoredReagentAccessButton"])
+        XCTAssertTrue(manageReagentAccessItem.waitForExistence(timeout: 5))
+        manageReagentAccessItem.click()
+        XCTAssertTrue(waitForTextAppearing("Manage Access", in: app, timeout: 10))
+        let reagentLabGroupRow = app.buttons["Translational Oncology Lab"]
+        XCTAssertTrue(reagentLabGroupRow.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(reagentLabGroupRow)
+        captureScreenshot(lineup: "steps-macos", name: "storage-06-reagent-access", caption: "Manage Access on a stored reagent shares it with chosen lab groups, specific users, or everyone, beyond its owner.", in: app)
+        waitUntilHittableAndTap(app.buttons["Cancel"])
+
+        let moreMenu2 = firstExisting(app.menuButtons["storedReagentMoreMenu"], app.buttons["storedReagentMoreMenu"])
+        waitUntilHittableAndTap(moreMenu2)
+        let editItem = firstExisting(app.menuItems["Edit Reagent"], app.buttons["editStoredReagentButton"])
+        XCTAssertTrue(editItem.waitForExistence(timeout: 5))
+        editItem.click()
+        let barcodeField = app.textFields["editStoredReagentBarcodeField"]
+        XCTAssertTrue(barcodeField.waitForExistence(timeout: 10))
+        replaceText(in: barcodeField, with: "7901234567890", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "storage-07-reagent-edit", caption: "Editing a stored reagent updates its storage location, molecular weight, barcode, expiration, low stock threshold, notes, and sharing, or deletes it.", in: app)
+        waitUntilHittableAndTap(app.buttons["Cancel"])
+
+        let addMetadataButton = app.buttons["addMetadataFieldButton"]
+        scrollDetailDown(untilVisible: addMetadataButton, in: app)
+        XCTAssertTrue(addMetadataButton.waitForExistence(timeout: 10))
+
+        let reductionColRow = app.buttons["metadataColumnRow_comment[reduction reagent]"]
+        if !reductionColRow.waitForExistence(timeout: 2) {
+            waitUntilHittableAndTap(addMetadataButton)
+            let colSearchField = app.textFields["addColumnSearchField"]
+            XCTAssertTrue(colSearchField.waitForExistence(timeout: 8))
+            replaceText(in: colSearchField, with: "reduction reagent", in: app)
+            let reductionGroupRow = app.buttons["addColumnGroupRow_comment[reduction reagent]"]
+            XCTAssertTrue(reductionGroupRow.waitForExistence(timeout: 10))
+            captureScreenshot(lineup: "steps-macos", name: "storage-08-reagent-metadata-search", caption: "Searching SDRF column templates for comment[reduction reagent], the same way as on instruments.", in: app)
+
+            waitUntilHittableAndTap(reductionGroupRow)
+            let msProteomicsOption = app.buttons["addColumnSchemaOption_ms-proteomics"]
+            if msProteomicsOption.waitForExistence(timeout: 5) {
+                waitUntilHittableAndTap(msProteomicsOption)
+            }
+            Thread.sleep(forTimeInterval: 1.5)
+
+            let reductionColRow2 = app.buttons["metadataColumnRow_comment[reduction reagent]"]
+            scrollDetailDown(untilVisible: reductionColRow2, in: app)
+            XCTAssertTrue(reductionColRow2.waitForExistence(timeout: 10))
+            waitUntilHittableAndTap(reductionColRow2)
+
+            let editWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-value-editor", "Edit Value")).firstMatch
+            XCTAssertTrue(editWindow.waitForExistence(timeout: 10))
+            let valueField = firstExisting(editWindow.textFields["metadataValueField"], editWindow.textViews["metadataValueField"])
+            XCTAssertTrue(valueField.waitForExistence(timeout: 10))
+            replaceText(in: valueField, with: "DTT", in: app)
+            let dttSuggestion = editWindow.buttons["ontologySuggestionRow_Dithiothreitol (DTT)"]
+            XCTAssertTrue(dttSuggestion.waitForExistence(timeout: 15))
+            captureScreenshot(lineup: "steps-macos", name: "storage-09-reagent-metadata-autocomplete", caption: "Typing DTT shows live MS ontology suggestions for reduction reagents.", window: editWindow, in: app)
+
+            waitUntilHittableAndTap(dttSuggestion)
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertTrue(((valueField.value as? String)?.contains("PRIDE:0000608") == true) || waitForTextAppearing("NT=Dithiothreitol (DTT);AC=PRIDE:0000608", in: app, timeout: 5))
+            captureScreenshot(lineup: "steps-macos", name: "storage-10-reagent-metadata-filled", caption: "Selecting Dithiothreitol (DTT) fills in the formatted SDRF value NT=Dithiothreitol (DTT);AC=PRIDE:0000608.", window: editWindow, in: app)
+
+            tapToolbarAction(identifier: "saveMetadataValueButton", label: "Save", window: editWindow, in: app)
+            Thread.sleep(forTimeInterval: 1.0)
+        } else {
+            scrollDetailDown(untilVisible: reductionColRow, in: app)
+            captureScreenshot(lineup: "steps-macos", name: "storage-10-reagent-metadata-filled", caption: "Selecting Dithiothreitol (DTT) fills in the formatted SDRF value NT=Dithiothreitol (DTT);AC=PRIDE:0000608.", in: app)
+        }
+    }
+
+    @MainActor
+    private func captureFavourites(in app: XCUIApplication) {
+        openTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_HEp-3 dormancy (PXD036453)").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(jobRow)
+
+        let commentRow = app.buttons["metadataColumnRow_comment[tool metadata]"]
+        scrollDetailDown(untilVisible: commentRow, in: app)
+        XCTAssertTrue(commentRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(commentRow)
+
+        let editWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-value-editor", "Edit Value")).firstMatch
+        XCTAssertTrue(editWindow.waitForExistence(timeout: 10))
+
+        let scopePicker = firstExisting(editWindow.radioGroups["favouriteScopePicker"], editWindow.segmentedControls["favouriteScopePicker"])
+        XCTAssertTrue(scopePicker.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "favourite-01-dialog", caption: "The Favourites section in the metadata value editor, with Personal, Lab Group and Global scopes.", window: editWindow, in: app)
+
+        let displayNameField = editWindow.textFields["favouriteDisplayNameField"]
+        XCTAssertTrue(displayNameField.waitForExistence(timeout: 5))
+        replaceText(in: displayNameField, with: "SDRF tool version", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "favourite-02-displayname", caption: "An optional display name makes a favourite easier to recognise later.", window: editWindow, in: app)
+
+        waitUntilHittableAndTap(editWindow.buttons["addFavourite_Personal"])
+        Thread.sleep(forTimeInterval: 0.8)
+        captureScreenshot(lineup: "steps-macos", name: "favourite-03-added", caption: "Add Current Value to Personal saves the favourite; it's now listed for this column.", window: editWindow, in: app)
+
+        waitUntilHittableAndTap(editWindow.buttons["manageFavouritesButton"])
+        let favouritesWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Favourites")).firstMatch
+        XCTAssertTrue(favouritesWindow.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "favourite-04-management", caption: "My Favourites lists personal, lab group and global favourites, with a delete action for each.", window: favouritesWindow, in: app)
+    }
+
+    @MainActor
+    private func captureTimers(in app: XCUIApplication) {
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        let startTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "startStepTimerButton_")).firstMatch
+        XCTAssertTrue(startTimerButton.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "timer-01-step", caption: "A timed protocol step displays its duration alongside Start Timer.", in: app)
+
+        waitUntilHittableAndTap(startTimerButton)
+        let stopTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "stopStepTimerButton_")).firstMatch
+        XCTAssertTrue(stopTimerButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2.5)
+        captureScreenshot(lineup: "steps-macos", name: "timer-02-running", caption: "Starting the timer counts down live with Stop and Reset controls and a pulsing running indicator.", in: app)
+
+        waitUntilHittableAndTap(stopTimerButton)
+        XCTAssertTrue(startTimerButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(lineup: "steps-macos", name: "timer-03-paused", caption: "Stopping the timer holds the remaining countdown, ready to Resume or Reset.", in: app)
+
+        let resetTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "resetStepTimerButton_")).firstMatch
+        XCTAssertTrue(resetTimerButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(resetTimerButton)
+        Thread.sleep(forTimeInterval: 1.0)
+        captureScreenshot(lineup: "steps-macos", name: "timer-04-reset", caption: "Reset restores the timer to the step's original 20:00 duration.", in: app)
+    }
+
+    @MainActor
+    private func captureBenchMode(in app: XCUIApplication) {
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
+        let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
+        XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        XCTAssertTrue(benchWindow.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        let floatButton = benchWindow.buttons["benchFloatOnTopToggle"]
+        if floatButton.waitForExistence(timeout: 5) {
+            waitUntilHittableAndTap(floatButton)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-01-open",
+            caption: "On macOS, Bench Mode opens in its own resizable two-pane window with a Float on Top toggle, step stage, hotkey guide, and desktop command bar.",
+            window: benchWindow,
+            in: app
+        )
+
+        let commandField = benchWindow.textFields["benchCommandTextField"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        replaceText(in: commandField, with: "Note: pellets lysed cleanly on ice", in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
+        XCTAssertTrue(waitForTextAppearing("pellets lysed cleanly on ice", in: app, timeout: 10))
+
+        replaceText(in: commandField, with: "Start timer", in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
+        XCTAssertTrue(waitForTextAppearing("Timer started", in: app, timeout: 10))
+        Thread.sleep(forTimeInterval: 1.0)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-02-command-timer",
+            caption: "Voice, hotkey, or typed commands update timers and append step notes offline while keeping the audit log visible in the side inspector.",
+            window: benchWindow,
+            in: app
+        )
+
+        replaceText(in: commandField, with: "Reset timer", in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
+        Thread.sleep(forTimeInterval: 0.5)
+
+        replaceText(in: commandField, with: "Variation: incubated 25 minutes instead of 20", in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
+        let confirmButton = benchWindow.buttons["benchConfirmButton"]
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-03-confirmation",
+            caption: "State-changing commands such as variations, reagent deductions, and metadata edits require explicit Confirm (C) or Cancel (Esc) approval.",
+            window: benchWindow,
+            in: app
+        )
+
+        waitUntilHittableAndTap(confirmButton)
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertFalse(confirmButton.exists)
+
+        let verbosityMenu = firstExisting(benchWindow.menuButtons["benchVerbosityMenu"], benchWindow.buttons["benchVerbosityMenu"])
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(verbosityMenu)
+        let fullReadbackItem = firstExisting(app.menuItems["Full Readback"], app.buttons["Full Readback"])
+        XCTAssertTrue(fullReadbackItem.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-04-controls-menu",
+            caption: "Switch audio feedback verbosity, toggle on-device wake word, and adjust lab noise sensitivity directly from the Bench Mode window toolbar.",
+            window: benchWindow,
+            in: app
+        )
+
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 0.4)
+        waitUntilHittableAndTap(benchWindow.buttons["closeBenchModeButton"])
+        Thread.sleep(forTimeInterval: 0.6)
+
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR title CONTAINS[c] %@", "settings", "Settings")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Appearance", in: app, timeout: 10))
+        let targetWindow = settingsWindow
+        let transcriptionRow = firstExisting(
+            targetWindow.buttons["settingsSidebarItem_transcription"],
+            targetWindow.staticTexts["Transcription"],
+            app.staticTexts["Transcription"]
+        )
+        XCTAssertTrue(transcriptionRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(transcriptionRow)
+        let wakeWordField = firstExisting(targetWindow.textFields["wakeWordPhraseField"], app.textFields["wakeWordPhraseField"])
+        scrollDetailDown(untilVisible: wakeWordField, in: app)
+        XCTAssertTrue(wakeWordField.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-05-settings",
+            caption: "Settings > Transcription lets you download the offline sherpa-onnx wake-word model, customize the wake phrase, choose lab noise sensitivity, and add domain vocabulary.",
+            window: targetWindow,
+            in: app
+        )
+    }
+
+    private func importCanonicalSDRFIntoLatestJobTable() {
+        guard let sdrfData = try? Data(contentsOf: URL(fileURLWithPath: sdrfFixturePath)) else {
+            XCTFail("Missing canonical SDRF fixture at \(sdrfFixturePath)")
+            return
+        }
+        let semaphore = DispatchSemaphore(value: 0)
+        Task {
+            defer { semaphore.signal() }
+            do {
+                let loginURL = URL(string: baseURL + "auth/login/")!
+                var loginReq = URLRequest(url: loginURL)
+                loginReq.httpMethod = "POST"
+                loginReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                loginReq.httpBody = try JSONSerialization.data(withJSONObject: ["username": "testuser", "password": "testuser123"])
+                let (loginData, _) = try await URLSession.shared.data(for: loginReq)
+                let loginObj = try JSONSerialization.jsonObject(with: loginData) as? [String: Any]
+                guard let token = loginObj?["access_token"] as? String else { return }
+
+                var jobsReq = URLRequest(url: URL(string: baseURL + "instrument-jobs/")!)
+                jobsReq.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                let (jobsData, _) = try await URLSession.shared.data(for: jobsReq)
+                let jobsObj = try JSONSerialization.jsonObject(with: jobsData) as? [String: Any]
+                let results = jobsObj?["results"] as? [[String: Any]] ?? []
+                guard let tableID = results.first(where: { ($0["job_name"] as? String) == "HEp-3 dormancy (PXD036453)" })?["metadata_table"] as? Int else {
+                    return
+                }
+
+                let boundary = "CupcakeBoundary\(UUID().uuidString)"
+                var body = Data()
+                func appendField(_ name: String, _ value: String) {
+                    body.append("--\(boundary)\r\n".data(using: .utf8)!)
+                    body.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
+                    body.append("\(value)\r\n".data(using: .utf8)!)
+                }
+                appendField("metadata_table_id", "\(tableID)")
+                appendField("replace_existing", "true")
+                body.append("--\(boundary)\r\n".data(using: .utf8)!)
+                body.append("Content-Disposition: form-data; name=\"file\"; filename=\"PXD019185_PXD018883.sdrf.tsv\"\r\n".data(using: .utf8)!)
+                body.append("Content-Type: text/tab-separated-values\r\n\r\n".data(using: .utf8)!)
+                body.append(sdrfData)
+                body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+
+                var importReq = URLRequest(url: URL(string: baseURL + "metadata-management/import_sdrf_file/")!)
+                importReq.httpMethod = "POST"
+                importReq.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                importReq.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+                importReq.httpBody = body
+                _ = try await URLSession.shared.data(for: importReq)
+            } catch {
+            }
+        }
+        _ = semaphore.wait(timeout: .now() + 30)
+    }
+
+    @MainActor
+    private func selectPickerOption(identifier: String, option: String, in app: XCUIApplication) {
+        let picker = firstExisting(app.popUpButtons[identifier], app.buttons[identifier])
+        guard picker.waitForExistence(timeout: 5) else { return }
+        waitUntilHittableAndTap(picker)
+        let item = firstExisting(app.menuItems[option], app.buttons[option])
+        if item.waitForExistence(timeout: 3) {
+            item.click()
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+    }
+
+    @MainActor
+    private func tapStorageAddItem(_ label: String, buttonIdentifier: String, in app: XCUIApplication) {
+        let menu = firstExisting(app.menuButtons["storageAddMenu"], app.buttons["storageAddMenu"])
+        if menu.waitForExistence(timeout: 5) {
+            waitUntilHittableAndTap(menu)
+            let item = firstExisting(app.menuItems[label], app.buttons[buttonIdentifier], app.buttons[label])
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            item.click()
+            return
+        }
+        let direct = app.buttons[buttonIdentifier]
+        XCTAssertTrue(direct.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(direct)
+    }
+
+    @MainActor
+    private func tapToolbarAction(identifier: String, label: String, window targetWindow: XCUIElement? = nil, in app: XCUIApplication) {
+        let window = targetWindow ?? app.windows.firstMatch
+        let direct = firstExisting(window.buttons[identifier], window.menuButtons[identifier])
+        if direct.waitForExistence(timeout: 3) && direct.isHittable {
+            waitUntilHittableAndTap(direct)
+            return
+        }
+        let overflow = firstExisting(window.popUpButtons["more toolbar items"], window.buttons["more toolbar items"], window.buttons["More"])
+        XCTAssertTrue(overflow.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(overflow)
+        let predicate = NSPredicate(format: "title == %@ OR label == %@ OR title BEGINSWITH %@ OR label BEGINSWITH %@", label, label, label, label)
+        let item = firstExisting(overflow.menuItems[label], overflow.menuItems.matching(predicate).firstMatch, app.menuItems[label], app.buttons.matching(predicate).firstMatch)
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.click()
+    }
+
+    @MainActor
+    private func openTab(_ label: String, in app: XCUIApplication) {
+        let tab = app.buttons["tab_\(label)"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(tab)
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
+    @MainActor
+    private func dismissTopSheet(in app: XCUIApplication) {
+        let doneButton = app.buttons["Done"]
+        if doneButton.waitForExistence(timeout: 3) {
+            doneButton.click()
+            Thread.sleep(forTimeInterval: 0.4)
+            return
+        }
+        let cancelButton = app.buttons["Cancel"]
+        if cancelButton.waitForExistence(timeout: 2) {
+            cancelButton.click()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+    }
+
+    @MainActor
+    private func captureScreenshot(lineup: String, name: String, caption: String, window: XCUIElement? = nil, in app: XCUIApplication) {
+        let okButton = firstExisting(app.alerts.buttons["OK"], app.sheets.buttons["OK"])
+        if okButton.exists {
+            okButton.click()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        let targetWindow = window ?? app.windows.firstMatch
+        let screenshot = targetWindow.exists ? targetWindow.screenshot() : XCUIScreen.main.screenshot()
+        let attachmentName = "\(lineup)--\(name)"
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = attachmentName
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        captions[attachmentName] = ManualShotEntry(lineup: lineup, name: name, caption: caption)
+    }
+
+    @MainActor
+    private func signIn(_ app: XCUIApplication) {
+        let serverURLField = app.textFields["serverURLField"]
+        if !serverURLField.waitForExistence(timeout: 5) {
+            let accountMenu = firstExisting(app.menuButtons["accountMenu"], app.buttons["accountMenu"])
+            if accountMenu.waitForExistence(timeout: 5) {
+                accountMenu.click()
+                let signOutItem = firstExisting(app.menuItems["signOutButton"], app.buttons["signOutButton"])
+                if signOutItem.waitForExistence(timeout: 5) {
+                    signOutItem.click()
+                }
+            }
+        }
+        XCTAssertTrue(serverURLField.waitForExistence(timeout: 15))
+        replaceText(in: serverURLField, with: baseURL, in: app)
+
+        let usernameField = app.textFields["usernameField"]
+        replaceText(in: usernameField, with: "testuser", in: app)
+
+        let passwordField = app.secureTextFields["passwordField"]
+        passwordField.click()
+        passwordField.typeText("testuser123")
+
+        app.buttons["signInButton"].click()
+        let preloadNotNow = firstExisting(app.alerts.buttons["Not Now"], app.sheets.buttons["Not Now"])
+        if preloadNotNow.waitForExistence(timeout: 3) {
+            preloadNotNow.click()
+        }
+    }
+
+    @MainActor
+    private func waitForSignInSyncToFinish(in app: XCUIApplication, timeout: TimeInterval = 30) {
+        let bannerQuery = app.staticTexts.matching(NSPredicate(format: "identifier == %@", "syncProgressBanner"))
+        let deadline = Date().addingTimeInterval(timeout)
+        var consecutiveAbsences = 0
+        while Date() < deadline {
+            if bannerQuery.firstMatch.exists {
+                consecutiveAbsences = 0
+            } else {
+                consecutiveAbsences += 1
+                if consecutiveAbsences >= 20 { return }
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+    }
+
+    @MainActor
+    private func replaceText(in field: XCUIElement, with newText: String, in app: XCUIApplication) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(newText, forType: .string)
+        for _ in 0..<3 {
+            field.click()
+            field.typeKey("a", modifierFlags: .command)
+            field.typeKey("v", modifierFlags: .command)
+            if field.value as? String == newText { return }
+        }
+    }
+
+    @MainActor
+    private func firstExisting(_ candidates: XCUIElement...) -> XCUIElement {
+        for candidate in candidates where candidate.exists {
+            return candidate
+        }
+        return candidates[0]
+    }
+
+    @MainActor
+    private func waitUntilHittableAndTap(_ element: XCUIElement, timeout: TimeInterval = 5) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline, !element.isHittable {
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        Thread.sleep(forTimeInterval: 0.25)
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+    }
+
+    @MainActor
+    private func findStaticText(containing substring: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", substring, substring)).firstMatch
+    }
+
+    @MainActor
+    private func waitForTextAppearing(_ substring: String, in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", substring, substring)
+        if app.staticTexts.matching(predicate).firstMatch.waitForExistence(timeout: timeout) {
+            return true
+        }
+        return app.buttons.matching(predicate).firstMatch.exists
+    }
+
+    @MainActor
+    private func scrollDetailDown(untilVisible element: XCUIElement, in app: XCUIApplication, maxScrolls: Int = 10) {
+        let window = app.windows.firstMatch
+        let anchor = window.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+        for _ in 0..<maxScrolls {
+            if element.exists, element.isHittable, window.frame.contains(element.frame) { return }
+            anchor.scroll(byDeltaX: 0, deltaY: -280)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+    }
+
+    @MainActor
+    private func scrollDetailUp(untilVisible element: XCUIElement, in app: XCUIApplication, maxScrolls: Int = 10) {
+        let window = app.windows.firstMatch
+        let anchor = window.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+        for _ in 0..<maxScrolls {
+            if element.exists, element.isHittable, window.frame.contains(element.frame) { return }
+            anchor.scroll(byDeltaX: 0, deltaY: 280)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+    }
+
+    @MainActor
+    private func scrollDetailUpToTop(in app: XCUIApplication) {
+        let window = app.windows.firstMatch
+        let anchor = window.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+        for _ in 0..<4 {
+            anchor.scroll(byDeltaX: 0, deltaY: 400)
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+    }
+}
+#endif

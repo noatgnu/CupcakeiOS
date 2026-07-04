@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "tutorials": [
+    "run-a-session",
+    "use-a-reagent",
+    "project-and-job",
+    "template-reagents"
+  ],
+  "seedVersion": 2,
+  "seedSHA256": "a568347eb026012521972756cd5358cda6d7dd99e0162ecb429baa1803273bbc"
+}

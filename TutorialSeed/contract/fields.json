@@ -1,0 +1,65 @@
+{
+  "sessions": {
+    "id": "sessions",
+    "enabled": "boolean",
+    "status": "string",
+    "protocolIds": [
+      "protocols"
+    ],
+    "name": "string"
+  },
+  "annotations": {
+    "id": "annotations",
+    "sessionId": "sessions",
+    "stepId": "steps",
+    "annotationType": "string",
+    "text": "string",
+    "scratched": "boolean"
+  },
+  "time_keepers": {
+    "id": "time_keepers",
+    "sessionId": "sessions",
+    "stepId": "steps",
+    "started": "boolean",
+    "currentDurationSeconds": "number",
+    "originalDurationSeconds": "number"
+  },
+  "reagent_actions": {
+    "id": "reagent_actions",
+    "storedReagentId": "stored_reagents",
+    "actionType": "string",
+    "quantity": "number",
+    "notes": "string"
+  },
+  "stored_reagents": {
+    "id": "stored_reagents",
+    "quantity": "number",
+    "currentQuantity": "number",
+    "reagentName": "string",
+    "reagentUnit": "string"
+  },
+  "projects": {
+    "id": "projects",
+    "name": "string",
+    "description": "string"
+  },
+  "instrument_jobs": {
+    "id": "instrument_jobs",
+    "jobType": "string",
+    "status": "string",
+    "jobName": "string",
+    "projectId": "projects"
+  },
+  "step_reagents": {
+    "id": "step_reagents",
+    "stepId": "steps",
+    "quantity": "number",
+    "scalable": "boolean",
+    "scalableFactor": "number"
+  },
+  "steps": {
+    "id": "steps",
+    "sectionId": "sections",
+    "hasReagentToken": "boolean"
+  }
+}

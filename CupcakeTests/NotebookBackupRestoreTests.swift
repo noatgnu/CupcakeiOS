@@ -1,0 +1,807 @@
+import CupcakeModels
+import Foundation
+import SwiftData
+import Testing
+
+@testable import Cupcake
+
+@MainActor
+struct NotebookBackupRestoreTests {
+    @Test func restoresCompleteEncryptedBackupOfflineWithIsolatedAttachmentsAndZeroLiveOutbox() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-restore-e2e-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let sourceStoreURL = root.appendingPathComponent("SourceNotebook.store")
+        let sourceContextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: sourceStoreURL.lastPathComponent)
+        defer { PendingAnnotationFileStorage.removeContext(sourceContextKey) }
+
+        let photoBytes = Data([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 0xff, 0xd9])
+        let photoClientID = UUID()
+        let photoFileName = try PendingAnnotationFileStorage.persist(
+            photoBytes,
+            clientID: photoClientID,
+            fileExtension: "jpg",
+            contextKey: sourceContextKey
+        )
+
+        var expectedExcludedID = ""
+        var expectedSessionID = UUID()
+        var expectedProtocolID = UUID()
+        var expectedStepID = UUID()
+
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
+            let context = ModelContext(container)
+
+            context.insert(InstanceMetadata(
+                singletonKey: "singleton",
+                currentUserID: 42,
+                isStaff: true,
+                baseURLString: "https://lab.example.org",
+                username: "researcher",
+                email: "researcher@example.org",
+                firstName: "Alex",
+                lastName: "Taylor",
+                isForceOffline: false,
+                defaultSDRFSchemaOverride: "proteomics"
+            ))
+
+            let project = CachedProject(serverID: 7, projectName: "Cohort Alpha", projectDescription: "Benchmark run")
+            let parentGroup = CachedLabGroup(serverID: 10, name: "Core Lab")
+            let childGroup = CachedLabGroup(serverID: 11, name: "Analytical Unit", parentGroupServerID: 10, fullPathNames: ["Core Lab", "Analytical Unit"])
+            let freezer = CachedStorageObject(serverID: 100, objectType: "freezer", objectName: "Freezer -80C")
+            let shelf = CachedStorageObject(serverID: 101, objectType: "shelf", objectName: "Shelf B", storedAtServerID: 100)
+
+            let proto = CachedProtocol(serverID: 12, protocolTitle: "Sample Prep", protocolDescription: "Standard prep", enabled: true)
+            let section = CachedProtocolSection(serverID: 21, sectionDescription: "Lysis", order: 0, sectionDuration: 300, protocolModel: proto)
+            let step = CachedProtocolStep(serverID: 31, stepDescription: "Add lysis buffer and incubate", order: 0, stepDuration: 180, section: section)
+            proto.sections = [section]
+            section.steps = [step]
+            expectedProtocolID = proto.clientID
+            expectedStepID = step.clientID
+
+            let rating = CachedProtocolRating(protocolServerID: 12, serverID: 40, complexityRating: 3, durationRating: 4)
+            let variation = CachedStepVariation(serverID: 41, stepServerID: 31, sessionServerID: 50, variationDescription: "Extended incubation", variationDuration: 240)
+
+            let session = CachedSession(
+                serverID: 50,
+                uniqueID: "sess-alpha-1",
+                name: "Bench Session 1",
+                enabled: true,
+                isRunning: true,
+                status: "active",
+                projectServerIDs: [7],
+                protocolServerIDs: [12]
+            )
+            expectedSessionID = session.clientID
+
+            let reagent = CachedReagent(serverID: 20, name: "Lysis Buffer", unit: "mL")
+            let stepReagent = CachedStepReagent(serverID: 22, stepClientID: step.clientID, reagentClientID: reagent.clientID, quantity: 2.5, scalable: true, scalableFactor: 1.5)
+            let storedReagent = CachedStoredReagent(
+                serverID: 200,
+                reagentServerID: 20,
+                reagentClientID: reagent.clientID,
+                reagentName: "Lysis Buffer",
+                reagentUnit: "mL",
+                storageObjectServerID: 101,
+                storageObjectName: "Shelf B",
+                quantity: 50.0,
+                currentQuantity: 47.5,
+                barcode: "BUF-001"
+            )
+            let action = CachedReagentAction(
+                serverID: 201,
+                storedReagentClientID: storedReagent.clientID,
+                actionType: "reserve",
+                quantity: 2.5,
+                notes: "Reserved for Bench Session 1",
+                sessionServerID: 50,
+                stepServerID: 31
+            )
+            let storedDoc = CachedStoredReagentAnnotation(
+                serverID: 202,
+                storedReagentServerID: 200,
+                folderServerID: 9,
+                folderName: "QC",
+                annotationText: "Verified pH 7.4",
+                annotationType: "text"
+            )
+            let subscription = CachedReagentSubscription(
+                storedReagentServerID: 200,
+                serverID: 203,
+                notifyOnLowStock: true,
+                notifyOnExpiry: true
+            )
+
+            let instrument = CachedInstrument(
+                serverID: 300,
+                instrumentName: "Analytical Balance A",
+                instrumentDescription: "0.1 mg resolution",
+                enabled: true,
+                acceptsBookings: true,
+                allowOverlappingBookings: false,
+                maintenanceOverdue: false
+            )
+            let usage = CachedInstrumentUsage(serverID: 301, instrumentServerID: 300, instrumentName: "Analytical Balance A", timeStarted: "2026-12-13T10:00:00Z", usageDescription: "Weighing", approved: true, maintenance: false)
+            let maintenance = CachedMaintenanceLog(serverID: 302, instrumentServerID: 300, instrumentName: "Analytical Balance A", maintenanceDate: "2026-12-01", maintenanceType: "calibration", status: "completed", maintenanceDescription: "Annual calibration")
+            let job = CachedInstrumentJob(serverID: 303, jobName: "Run 1", jobType: "analysis", status: "submitted", projectClientID: project.clientID, instrumentServerID: 300, labGroupServerID: 11)
+            let jobAnnotation = CachedInstrumentJobAnnotation(serverID: 304, instrumentJobClientID: job.clientID, annotationText: "Sample tube checked", annotationType: "text", role: "user", order: 0)
+
+            let table = CachedMetadataTable(serverID: 400, name: "Sample Sheet", tableDescription: "Run 1 metadata", sampleCount: 3, version: "1.0", instrumentJobClientID: job.clientID)
+            let syncedCol = CachedMetadataColumn(serverID: 401, metadataTableServerID: 400, name: "characteristics[organism]", displayName: "Organism", type: "characteristics", columnPosition: 0, value: "Homo sapiens", modifiers: [MetadataColumnModifier(samples: "1-2", value: "Mus musculus")])
+            let offlineCol = CachedMetadataColumn(serverID: -1, metadataTableServerID: 400, name: "comment[note]", displayName: "Note", type: "comment", columnPosition: 1, value: "Offline draft")
+            let template = CachedMetadataTableTemplate(serverID: 402, name: "Default Template", templateDescription: "Base schema", visibility: "private", isDefault: true, columnCount: 2, schemaNames: ["proteomics"])
+            let favourite = CachedFavouriteMetadataOption(serverID: 403, name: "Organism", type: "characteristics", value: "Homo sapiens", displayValue: "Human", isGlobal: false)
+            let pool = CachedSamplePool(serverID: 404, metadataTableServerID: 400, poolName: "Pool 1", pooledOnlySamples: [1, 2], pooledAndIndependentSamples: [3], isReference: true, totalSamples: 3)
+
+            let stepPhotoAnnotation = CachedStepAnnotation(
+                clientID: photoClientID,
+                sessionClientID: session.clientID,
+                stepClientID: step.clientID,
+                annotationText: "Gel band photo",
+                annotationType: "image",
+                order: 0,
+                pendingFileName: photoFileName
+            )
+            let excludedServerAnnotation = CachedSessionAnnotation(
+                serverID: 500,
+                sessionClientID: session.clientID,
+                annotationText: "Server archived image",
+                annotationType: "image",
+                order: 1
+            )
+            expectedExcludedID = excludedServerAnnotation.clientID.uuidString.lowercased()
+
+            let folder = CachedAnnotationFolder(serverID: 600, folderName: "Session Notes", sessionServerID: 50, annotationsCount: 1)
+            let folderAnnotation = CachedFolderAnnotation(serverID: 601, folderServerID: 600, annotationText: "Summary note", annotationType: "text", transcribed: false)
+            let timer = CachedTimeKeeper(serverID: 700, sessionClientID: session.clientID, stepClientID: step.clientID, started: true, startTime: "2026-12-13T10:05:00Z", currentDuration: 120, originalDuration: 180)
+
+            context.insert(project)
+            context.insert(parentGroup)
+            context.insert(childGroup)
+            context.insert(freezer)
+            context.insert(shelf)
+            context.insert(proto)
+            context.insert(rating)
+            context.insert(variation)
+            context.insert(session)
+            context.insert(reagent)
+            context.insert(stepReagent)
+            context.insert(storedReagent)
+            context.insert(action)
+            context.insert(storedDoc)
+            context.insert(subscription)
+            context.insert(instrument)
+            context.insert(usage)
+            context.insert(maintenance)
+            context.insert(job)
+            context.insert(jobAnnotation)
+            context.insert(table)
+            context.insert(syncedCol)
+            context.insert(offlineCol)
+            context.insert(template)
+            context.insert(favourite)
+            context.insert(pool)
+            context.insert(stepPhotoAnnotation)
+            context.insert(excludedServerAnnotation)
+            context.insert(folder)
+            context.insert(folderAnnotation)
+            context.insert(timer)
+
+            context.insert(OutboxEntry(
+                operationType: OutboxOperationType.createStepImageAnnotation.rawValue,
+                payloadJSON: Data(#"{"text":"Gel band photo"}"#.utf8),
+                relatedClientID: photoClientID,
+                sequence: 1
+            ))
+            context.insert(OutboxEntry(
+                operationType: OutboxOperationType.deleteStoredReagent.rawValue,
+                payloadJSON: Data(#"{"serverID":200}"#.utf8),
+                relatedClientID: storedReagent.clientID,
+                status: OutboxEntryStatus.failed.rawValue,
+                retryCount: 3,
+                lastError: "Must stay local",
+                sequence: 2
+            ))
+            try context.save()
+        }
+
+        let payloadURL = root.appendingPathComponent("payload.bin")
+        let backupURL = root.appendingPathComponent("notebook.cupcakebackup")
+        try NotebookBackupSnapshot.writeSupportedPayload(
+            from: sourceStoreURL,
+            to: payloadURL,
+            appVersion: "1.0.0",
+            attachmentContextKey: sourceContextKey
+        )
+        try NotebookBackupEnvelope.encrypt(from: payloadURL, to: backupURL, passphrase: "correct horse battery staple")
+
+        let restoreDirectory = root.appendingPathComponent("RestoredStores", isDirectory: true)
+        let restored = try NotebookBackupRestore.restore(
+            from: backupURL,
+            passphrase: "correct horse battery staple",
+            into: restoreDirectory
+        )
+        defer { PendingAnnotationFileStorage.removeContext(restored.metadata.summary.attachmentContextKey) }
+
+        #expect(restored.metadata.label == "Restored lab.example.org")
+        #expect(restored.metadata.sourcePlatform == .apple)
+        #expect(restored.metadata.sourceAppVersion == "1.0.0")
+        #expect(restored.metadata.sourceBaseURL == "https://lab.example.org")
+        #expect(restored.metadata.sourceUsername == "researcher")
+        #expect(restored.metadata.excludedAttachmentIDs == [expectedExcludedID])
+        #expect(restored.metadata.pausedPendingOperations.count == 2)
+        #expect(restored.metadata.pausedPendingOperations.allSatisfy { $0.dispatch == .paused })
+
+        let reloadedSidecar = try #require(RestoredNotebookMetadata.load(forStoreURL: restored.storeURL))
+        #expect(reloadedSidecar == restored.metadata)
+
+        PendingAnnotationFileStorage.removeContext(sourceContextKey)
+
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
+            let context = ModelContext(container)
+
+            #expect(try context.fetchCount(FetchDescriptor<OutboxEntry>()) == 0)
+
+            let meta = try #require(try context.fetch(FetchDescriptor<InstanceMetadata>()).first)
+            #expect(meta.isForceOffline == true)
+            #expect(meta.baseURLString == "https://lab.example.org")
+            #expect(meta.username == "researcher")
+            #expect(meta.defaultSDRFSchemaOverride == "proteomics")
+
+            #expect(try context.fetchCount(FetchDescriptor<CachedProject>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedLabGroup>()) == 2)
+            #expect(try context.fetchCount(FetchDescriptor<CachedStorageObject>()) == 2)
+            #expect(try context.fetchCount(FetchDescriptor<CachedReagent>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedStoredReagent>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedReagentAction>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedStoredReagentAnnotation>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedReagentSubscription>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedInstrument>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedInstrumentUsage>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedMaintenanceLog>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedInstrumentJob>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedInstrumentJobAnnotation>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedMetadataTable>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedMetadataTableTemplate>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedFavouriteMetadataOption>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedSamplePool>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedProtocolRating>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedStepVariation>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedStepReagent>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedAnnotationFolder>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedFolderAnnotation>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedTimeKeeper>()) == 1)
+
+            let cols = try context.fetch(FetchDescriptor<CachedMetadataColumn>())
+            #expect(cols.count == 2)
+            #expect(cols.contains { $0.serverID == 401 && $0.modifiers.count == 1 })
+            #expect(cols.contains { $0.serverID == -1 && $0.value == "Offline draft" })
+
+            let sessions = try context.fetch(FetchDescriptor<CachedSession>())
+            #expect(sessions.count == 1)
+            #expect(sessions[0].clientID == expectedSessionID)
+            #expect(sessions[0].protocolClientIDs == [expectedProtocolID])
+
+            let protocols = try context.fetch(FetchDescriptor<CachedProtocol>())
+            #expect(protocols.count == 1)
+            #expect(protocols[0].sections.count == 1)
+            #expect(protocols[0].sections[0].steps.count == 1)
+            #expect(protocols[0].sections[0].steps[0].clientID == expectedStepID)
+
+            let stepAnnotations = try context.fetch(FetchDescriptor<CachedStepAnnotation>())
+            #expect(stepAnnotations.count == 1)
+            let restoredFileName = try #require(stepAnnotations[0].pendingFileName)
+            let restoredAttachmentURL = PendingAnnotationFileStorage.url(
+                forFileName: restoredFileName,
+                contextKey: restored.metadata.summary.attachmentContextKey,
+                allowLegacyFallback: false
+            )
+            #expect(FileManager.default.fileExists(atPath: restoredAttachmentURL.path))
+            #expect(try Data(contentsOf: restoredAttachmentURL) == photoBytes)
+
+            let sessionAnnotations = try context.fetch(FetchDescriptor<CachedSessionAnnotation>())
+            #expect(sessionAnnotations.count == 1)
+            #expect(sessionAnnotations[0].pendingFileName == nil)
+        }
+    }
+
+    @Test func rejectsWrongPassphraseAndTamperedBackupWithoutPublishingFiles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-restore-auth-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let backupURL = try createMinimalEncryptedBackup(in: root, passphrase: "alpha-beta-passphrase")
+        let restoreDir = root.appendingPathComponent("Restored", isDirectory: true)
+        try FileManager.default.createDirectory(at: restoreDir, withIntermediateDirectories: true)
+
+        #expect(throws: NotebookBackupRestore.Failure.authenticationFailed) {
+            _ = try NotebookBackupRestore.restore(from: backupURL, passphrase: "wrong passphrase", into: restoreDir)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: restoreDir.path).isEmpty)
+
+        var tampered = try Data(contentsOf: backupURL)
+        tampered[tampered.count - 1] ^= 0x55
+        let tamperedURL = root.appendingPathComponent("tampered.cupcakebackup")
+        try tampered.write(to: tamperedURL)
+
+        #expect(throws: NotebookBackupRestore.Failure.authenticationFailed) {
+            _ = try NotebookBackupRestore.restore(from: tamperedURL, passphrase: "alpha-beta-passphrase", into: restoreDir)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: restoreDir.path).isEmpty)
+
+        let truncatedURL = root.appendingPathComponent("truncated.cupcakebackup")
+        try tampered.prefix(24).write(to: truncatedURL)
+        #expect(throws: (any Error).self) {
+            _ = try NotebookBackupRestore.restore(from: truncatedURL, passphrase: "alpha-beta-passphrase", into: restoreDir)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: restoreDir.path).isEmpty)
+    }
+
+    @Test func rejectsUnsupportedRecordTypeNewerSchemaDanglingReferenceAndMissingAttachment() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-restore-validation-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let restoreDir = root.appendingPathComponent("Restored", isDirectory: true)
+        try FileManager.default.createDirectory(at: restoreDir, withIntermediateDirectories: true)
+
+        let unknownTypeFile = root.appendingPathComponent("future.ndjson")
+        try Data("{\"id\":\"1\"}\n".utf8).write(to: unknownTypeFile)
+        let unknownPayload = root.appendingPathComponent("unknown-payload.bin")
+        let unknownBackup = root.appendingPathComponent("unknown.cupcakebackup")
+        try NotebookBackupPayload.write(
+            metadata: .init(platform: .apple, appVersion: "1.0", schemaVersion: "1.0.0", excludedAttachments: []),
+            sources: [.init(kind: .records, identifier: "future_table", file: unknownTypeFile)],
+            to: unknownPayload
+        )
+        try NotebookBackupEnvelope.encrypt(from: unknownPayload, to: unknownBackup, passphrase: "pass")
+        #expect(throws: NotebookBackupRestore.Failure.unsupportedRecordType("future_table")) {
+            _ = try NotebookBackupRestore.restore(from: unknownBackup, passphrase: "pass", into: restoreDir)
+        }
+
+        let futureSchemaPayload = root.appendingPathComponent("future-schema-payload.bin")
+        let futureSchemaBackup = root.appendingPathComponent("future-schema.cupcakebackup")
+        let futureManifestJSON = Data(#"{"entries":[],"metadata":{"appVersion":"2.0","excludedAttachments":[],"platform":"apple","schemaVersion":"2.0.0"},"recordSchemaVersion":2,"version":1}"#.utf8)
+        var rawFuturePayload = Data("CUPPAY01".utf8)
+        var lengthBE = UInt32(futureManifestJSON.count).bigEndian
+        rawFuturePayload.append(Data(bytes: &lengthBE, count: 4))
+        rawFuturePayload.append(futureManifestJSON)
+        try rawFuturePayload.write(to: futureSchemaPayload)
+        try NotebookBackupEnvelope.encrypt(from: futureSchemaPayload, to: futureSchemaBackup, passphrase: "pass")
+        #expect(throws: NotebookBackupRestore.Failure.unsupportedVersion) {
+            _ = try NotebookBackupRestore.restore(from: futureSchemaBackup, passphrase: "pass", into: restoreDir)
+        }
+
+        let danglingAnnFile = root.appendingPathComponent("dangling-ann.ndjson")
+        let danglingAnnJSON = #"{"id":"00000000-0000-4000-8000-000000000001","sessionId":"00000000-0000-4000-8000-000000000099","annotationType":"text","text":"Orphan note","order":0,"scratched":false,"createdAtUnixMs":1700000000000}"# + "\n"
+        try Data(danglingAnnJSON.utf8).write(to: danglingAnnFile)
+        let danglingPayload = root.appendingPathComponent("dangling-payload.bin")
+        let danglingBackup = root.appendingPathComponent("dangling.cupcakebackup")
+        try NotebookBackupPayload.write(
+            metadata: .init(platform: .apple, appVersion: "1.0", schemaVersion: "1.0.0", excludedAttachments: []),
+            sources: [.init(kind: .records, identifier: "annotations", file: danglingAnnFile)],
+            to: danglingPayload
+        )
+        try NotebookBackupEnvelope.encrypt(from: danglingPayload, to: danglingBackup, passphrase: "pass")
+        #expect(throws: NotebookBackupRestore.Failure.danglingReference) {
+            _ = try NotebookBackupRestore.restore(from: danglingBackup, passphrase: "pass", into: restoreDir)
+        }
+
+        let sessionID = UUID().uuidString.lowercased()
+        let missingAttachmentID = UUID().uuidString.lowercased()
+        let sessionJSON = #"{"id":"\#(sessionID)","name":"Run","enabled":true,"status":"draft","createdAtUnixMs":1700000000000,"protocolIds":[],"source":{"protocolServerIds":[]}}"# + "\n"
+        let missingAnnJSON = #"{"id":"\#(missingAttachmentID)","sessionId":"\#(sessionID)","annotationType":"image","text":"Missing bytes","order":0,"scratched":false,"createdAtUnixMs":1700000000000,"attachment":{"id":"\#(missingAttachmentID)","origin":"pendingLocal","fileExtension":"jpg"}}"# + "\n"
+        let sessFile = root.appendingPathComponent("sess.ndjson")
+        let annFile = root.appendingPathComponent("ann-missing.ndjson")
+        try Data(sessionJSON.utf8).write(to: sessFile)
+        try Data(missingAnnJSON.utf8).write(to: annFile)
+        let missingPayload = root.appendingPathComponent("missing-payload.bin")
+        let missingBackup = root.appendingPathComponent("missing.cupcakebackup")
+        try NotebookBackupPayload.write(
+            metadata: .init(platform: .apple, appVersion: "1.0", schemaVersion: "1.0.0", excludedAttachments: []),
+            sources: [
+                .init(kind: .records, identifier: "sessions", file: sessFile),
+                .init(kind: .records, identifier: "annotations", file: annFile),
+            ],
+            to: missingPayload
+        )
+        try NotebookBackupEnvelope.encrypt(from: missingPayload, to: missingBackup, passphrase: "pass")
+        #expect(throws: NotebookBackupRestore.Failure.missingAttachment) {
+            _ = try NotebookBackupRestore.restore(from: missingBackup, passphrase: "pass", into: restoreDir)
+        }
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: restoreDir.path).isEmpty)
+    }
+
+    @Test func restoredNotebookRegistryPersistsAndDeletesFilesAndIsolatedAttachments() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-restore-registry-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let suiteName = "cupcake.test.restoredRegistry.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backupURL = try createMinimalEncryptedBackup(in: root, passphrase: "registry-pass")
+        let restoreDir = root.appendingPathComponent("Restored", isDirectory: true)
+        let restored = try NotebookBackupRestore.restore(from: backupURL, passphrase: "registry-pass", into: restoreDir, label: "Archive Copy")
+        let summary = restored.metadata.summary
+
+        let attachmentFile = try PendingAnnotationFileStorage.persist(
+            Data([1, 2, 3]),
+            clientID: UUID(),
+            fileExtension: "bin",
+            contextKey: summary.attachmentContextKey
+        )
+        let attachmentURL = PendingAnnotationFileStorage.url(
+            forFileName: attachmentFile,
+            contextKey: summary.attachmentContextKey,
+            allowLegacyFallback: false
+        )
+        #expect(FileManager.default.fileExists(atPath: attachmentURL.path))
+
+        RestoredNotebookRegistry.add(summary, defaults: defaults)
+        #expect(RestoredNotebookRegistry.allNotebooks(defaults: defaults) == [summary])
+
+        RestoredNotebookRegistry.removeNotebookFiles(summary: summary, storeDirectory: restoreDir, defaults: defaults)
+        #expect(RestoredNotebookRegistry.allNotebooks(defaults: defaults).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: restored.storeURL.path))
+        #expect(!FileManager.default.fileExists(atPath: RestoredNotebookMetadata.sidecarURL(forStoreURL: restored.storeURL).path))
+        #expect(!FileManager.default.fileExists(atPath: attachmentURL.path))
+    }
+
+    @Test func stagedExportVerifiesDecryptionAndReadBackHashAndPersistsRestoredContextSelection() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-export-verify-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let sourceStoreURL = root.appendingPathComponent("ExportSource.store")
+        let sourceContextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: sourceStoreURL.lastPathComponent)
+        defer { PendingAnnotationFileStorage.removeContext(sourceContextKey) }
+
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
+            let context = ModelContext(container)
+            context.insert(CachedSession(name: "Export Verified Session", enabled: true, isRunning: nil, status: "draft"))
+            try context.save()
+        }
+
+        var stages: [NotebookBackupExportStage] = []
+        let transferFile = try await NotebookBackupExport.prepareVerified(
+            from: sourceStoreURL,
+            attachmentContextKey: sourceContextKey,
+            passphrase: "verified-export-passphrase",
+            appVersion: "1.0.0",
+            onStage: { stages.append($0) }
+        )
+        defer { transferFile.discard() }
+
+        #expect(stages == [.snapshotting, .encrypting, .verifying])
+        #expect(transferFile.summary.byteCount > 0)
+        #expect(transferFile.summary.recordEntryCount >= 1)
+
+        let savedCopy = root.appendingPathComponent("SavedCopy.cupcakebackup")
+        try FileManager.default.copyItem(at: transferFile.archiveURL, to: savedCopy)
+        #expect(
+            NotebookBackupExport.verifySavedFile(
+                at: savedCopy,
+                expectedSHA256: transferFile.summary.sha256,
+                expectedByteCount: transferFile.summary.byteCount
+            ) == .verified
+        )
+
+        var altered = try Data(contentsOf: savedCopy)
+        altered[altered.count - 1] ^= 0x01
+        try altered.write(to: savedCopy)
+        #expect(
+            NotebookBackupExport.verifySavedFile(
+                at: savedCopy,
+                expectedSHA256: transferFile.summary.sha256,
+                expectedByteCount: transferFile.summary.byteCount
+            ) == .mismatch
+        )
+
+        let suiteName = "cupcake.test.initialContext.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let restoreDir = root.appendingPathComponent("Restored", isDirectory: true)
+        let restored = try NotebookBackupRestore.restore(
+            from: transferFile.archiveURL,
+            passphrase: "verified-export-passphrase",
+            into: restoreDir,
+            label: "Persisted Restored Copy"
+        )
+        defer { PendingAnnotationFileStorage.removeContext(restored.metadata.summary.attachmentContextKey) }
+
+        RestoredNotebookRegistry.add(restored.metadata.summary, defaults: defaults)
+        defaults.set("restored:\(restored.metadata.id.uuidString)", forKey: "cupcake.activeContextIdentifier")
+        #expect(AppSession.resolveInitialContext(defaults: defaults) == .restored(restored.metadata.summary))
+    }
+
+    @Test func restoresAndroidExportedCrossPlatformBackupOffline() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-restore-android-xplat-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let protoID = UUID().uuidString.lowercased()
+        let secID = UUID().uuidString.lowercased()
+        let stepID = UUID().uuidString.lowercased()
+        let sessID = UUID().uuidString.lowercased()
+        let photoID = UUID().uuidString.lowercased()
+        let instID = PortableRecordValuesV1.version3UUID(for: "cupcake:portable:v1:instrument:300")
+        let usageID = UUID().uuidString.lowercased()
+        let tableID = PortableRecordValuesV1.version3UUID(for: "cupcake:portable:v1:metadata-table:table:400")
+        let colID = PortableRecordValuesV1.version3UUID(for: "cupcake:portable:v1:metadata-column-local:table:400:-1")
+        let provID = PortableNotebookProvenanceRecordV1.canonicalID
+        let photoBytes = Data([0xff, 0xd8, 0x11, 0x22, 0xff, 0xd9])
+
+        let provFile = root.appendingPathComponent("prov.ndjson")
+        try Data((#"{"id":"\#(provID)","baseUrl":"https://android-lab.example.org","username":"androiduser","isStaff":true}"# + "\n").utf8).write(to: provFile)
+        let protoFile = root.appendingPathComponent("proto.ndjson")
+        try Data((#"{"id":"\#(protoID)","title":"Android Protocol","enabled":true,"isLocallyAuthored":true,"createdAtUnixMs":1700000000000,"updatedAtUnixMs":1700000000000,"source":{},"sections":[{"id":"\#(secID)","order":0,"steps":[{"id":"\#(stepID)","description":"Centrifuge 5 min","order":0,"durationSeconds":300}]}]}"# + "\n").utf8).write(to: protoFile)
+        let sessFile = root.appendingPathComponent("sess.ndjson")
+        try Data((#"{"id":"\#(sessID)","name":"Android Session","enabled":true,"isLocallyAuthored":true,"status":"active","createdAtUnixMs":1700000000000,"protocolIds":["\#(protoID)"],"source":{"protocolServerIds":[]}}"# + "\n").utf8).write(to: sessFile)
+        let annFile = root.appendingPathComponent("ann.ndjson")
+        try Data((#"{"id":"\#(photoID)","sessionId":"\#(sessID)","stepId":"\#(stepID)","annotationType":"image","text":"Android photo","order":0,"scratched":false,"createdAtUnixMs":1700000001000,"attachment":{"id":"\#(photoID)","origin":"pendingLocal","fileExtension":"jpg"}}"# + "\n").utf8).write(to: annFile)
+        let instFile = root.appendingPathComponent("inst.ndjson")
+        try Data((#"{"id":"\#(instID)","sourceServerId":"300","name":"Bench Centrifuge","enabled":true,"acceptsBookings":true,"allowOverlappingBookings":false,"maintenanceOverdue":false}"# + "\n").utf8).write(to: instFile)
+        let usageFile = root.appendingPathComponent("usage.ndjson")
+        try Data((#"{"id":"\#(usageID)","instrumentId":"\#(instID)","instrumentServerId":"300","timeStartedUnixMs":1700000000000,"timeEndedUnixMs":1700003600000,"description":"Spin down","approved":true,"maintenance":false,"createdAtUnixMs":1700000000000}"# + "\n").utf8).write(to: usageFile)
+        let metaFile = root.appendingPathComponent("meta.ndjson")
+        try Data((#"{"id":"\#(tableID)","sourceServerId":"400","cacheKey":"table:400","name":"Run Metadata","sampleCount":2,"canEdit":true,"columns":[{"id":"\#(colID)","localTempColumnId":"-1","name":"comment[note]","type":"comment","columnPosition":0,"value":"Android offline col","notApplicable":false,"notAvailable":false,"mandatory":false,"hidden":false,"readonly":false,"staffOnly":false,"modifiers":[]}]}"# + "\n").utf8).write(to: metaFile)
+        let pendingFile = root.appendingPathComponent("pending.ndjson")
+        try Data((#"{"id":"\#(UUID().uuidString.lowercased())","sourcePlatform":"android","operation":"createFileAnnotation","targetKind":"local","relatedId":"\#(photoID)","sourceState":"pending","dispatch":"paused","retryCount":0,"createdAtUnixMs":1700000001000,"sequence":"1"}"# + "\n" + #"{"id":"\#(UUID().uuidString.lowercased())","sourcePlatform":"android","operation":"deleteStoredReagent","targetKind":"server","relatedId":"200","sourceState":"failed","dispatch":"paused","retryCount":1,"createdAtUnixMs":1700000002000,"sequence":"2"}"# + "\n").utf8).write(to: pendingFile)
+        let photoFile = root.appendingPathComponent("\(photoID).bin")
+        try photoBytes.write(to: photoFile)
+
+        let payloadURL = root.appendingPathComponent("android.payload")
+        let backupURL = root.appendingPathComponent("android.cupcakebackup")
+        try NotebookBackupPayload.write(
+            metadata: .init(platform: .android, appVersion: "1.0.0", schemaVersion: "25", excludedAttachments: []),
+            sources: [
+                .init(kind: .records, identifier: "notebook_provenance", file: provFile),
+                .init(kind: .records, identifier: "protocols", file: protoFile),
+                .init(kind: .records, identifier: "sessions", file: sessFile),
+                .init(kind: .records, identifier: "annotations", file: annFile),
+                .init(kind: .records, identifier: "instruments", file: instFile),
+                .init(kind: .records, identifier: "instrument_usages", file: usageFile),
+                .init(kind: .records, identifier: "metadata_tables", file: metaFile),
+                .init(kind: .records, identifier: "pending_operations", file: pendingFile),
+                .init(kind: .attachment, identifier: photoID, file: photoFile),
+            ],
+            to: payloadURL
+        )
+        try NotebookBackupEnvelope.encrypt(from: payloadURL, to: backupURL, passphrase: "android-to-apple-pass")
+
+        let restoreDir = root.appendingPathComponent("Restored", isDirectory: true)
+        let restored = try NotebookBackupRestore.restore(from: backupURL, passphrase: "android-to-apple-pass", into: restoreDir)
+        defer { PendingAnnotationFileStorage.removeContext(restored.metadata.summary.attachmentContextKey) }
+
+        #expect(restored.metadata.sourcePlatform == .android)
+        #expect(restored.metadata.sourceSchemaVersion == "25")
+        #expect(restored.metadata.label == "Restored android-lab.example.org")
+        #expect(restored.metadata.pausedPendingOperations.count == 2)
+
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
+            let context = ModelContext(container)
+            #expect(try context.fetchCount(FetchDescriptor<OutboxEntry>()) == 0)
+            #expect(try context.fetchCount(FetchDescriptor<CachedSession>()) == 1)
+            #expect(try context.fetchCount(FetchDescriptor<CachedProtocol>()) == 1)
+            let usage = try #require(try context.fetch(FetchDescriptor<CachedInstrumentUsage>()).first)
+            #expect(usage.timeStarted != nil)
+            let col = try #require(try context.fetch(FetchDescriptor<CachedMetadataColumn>()).first)
+            #expect(col.serverID == -1)
+            #expect(col.value == "Android offline col")
+            let ann = try #require(try context.fetch(FetchDescriptor<CachedStepAnnotation>()).first)
+            let fileURL = PendingAnnotationFileStorage.url(
+                forFileName: try #require(ann.pendingFileName),
+                contextKey: restored.metadata.summary.attachmentContextKey,
+                allowLegacyFallback: false
+            )
+            #expect(try Data(contentsOf: fileURL) == photoBytes)
+        }
+    }
+
+    @Test func bundlesPreDownloadedSyncedServerAttachmentsAndFallsBackToExcludedOnFailure() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-pre-download-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let sourceStoreURL = root.appendingPathComponent("SyncedSource.store")
+        let sourceContextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: sourceStoreURL.lastPathComponent)
+        defer { PendingAnnotationFileStorage.removeContext(sourceContextKey) }
+
+        let downloadableID = UUID()
+        let unavailableID = UUID()
+        let serverPhotoBytes = Data([0xff, 0xd8, 0xaa, 0xbb, 0xcc, 0xff, 0xd9])
+
+        let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
+        let context = ModelContext(container)
+        let session = CachedSession(serverID: 10, name: "Synced Run", enabled: true, isRunning: false, status: "active")
+        context.insert(session)
+        context.insert(CachedSessionAnnotation(
+            clientID: downloadableID,
+            serverID: 501,
+            sessionClientID: session.clientID,
+            annotationText: "Downloaded photo",
+            annotationType: "image",
+            order: 0
+        ))
+        context.insert(CachedSessionAnnotation(
+            clientID: unavailableID,
+            serverID: 502,
+            sessionClientID: session.clientID,
+            annotationText: "Unavailable photo",
+            annotationType: "image",
+            order: 1
+        ))
+        try context.save()
+
+        let candidates = NotebookBackupExport.syncedServerAttachments(in: container)
+        #expect(candidates.count == 2)
+
+        var sawDownloadStage = false
+        let transferFile = try await NotebookBackupExport.prepareVerified(
+            from: sourceStoreURL,
+            attachmentContextKey: sourceContextKey,
+            passphrase: "synced-attachment-passphrase",
+            appVersion: "1.0.0",
+            serverAttachmentsToDownload: candidates,
+            downloadServerAttachment: { candidate, destination in
+                if candidate.clientID == downloadableID {
+                    try serverPhotoBytes.write(to: destination)
+                    return Int64(serverPhotoBytes.count)
+                }
+                throw URLError(.cannotConnectToHost)
+            },
+            onStage: { stage in
+                if case .downloadingAttachments = stage {
+                    sawDownloadStage = true
+                }
+            }
+        )
+        defer { transferFile.discard() }
+
+        #expect(sawDownloadStage)
+        #expect(transferFile.summary.downloadedServerAttachmentCount == 1)
+        #expect(transferFile.summary.failedServerAttachmentCount == 1)
+        #expect(transferFile.summary.attachmentEntryCount == 1)
+        #expect(transferFile.summary.excludedAttachmentCount == 1)
+
+        let restoreDir = root.appendingPathComponent("Restored", isDirectory: true)
+        let restored = try NotebookBackupRestore.restore(
+            from: transferFile.archiveURL,
+            passphrase: "synced-attachment-passphrase",
+            into: restoreDir
+        )
+        defer { PendingAnnotationFileStorage.removeContext(restored.metadata.summary.attachmentContextKey) }
+
+        #expect(restored.metadata.excludedAttachmentIDs == [unavailableID.uuidString.lowercased()])
+
+        try autoreleasepool {
+            let restoredContainer = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
+            let restoredContext = ModelContext(restoredContainer)
+            let annotations = try restoredContext.fetch(FetchDescriptor<CachedSessionAnnotation>())
+            let downloadedAnn = try #require(annotations.first { $0.clientID == downloadableID })
+            let unavailableAnn = try #require(annotations.first { $0.clientID == unavailableID })
+            let restoredURL = PendingAnnotationFileStorage.url(
+                forFileName: try #require(downloadedAnn.pendingFileName),
+                contextKey: restored.metadata.summary.attachmentContextKey,
+                allowLegacyFallback: false
+            )
+            #expect(try Data(contentsOf: restoredURL) == serverPhotoBytes)
+            #expect(unavailableAnn.pendingFileName == nil)
+        }
+    }
+
+    private func createMinimalEncryptedBackup(in root: URL, passphrase: String) throws -> URL {
+        let sourceStoreURL = root.appendingPathComponent("MinimalSource-\(UUID().uuidString).store")
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
+            let context = ModelContext(container)
+            context.insert(CachedSession(name: "Minimal Session", enabled: true, isRunning: nil, status: "draft"))
+            try context.save()
+        }
+        let payloadURL = root.appendingPathComponent("minimal-\(UUID().uuidString).payload")
+        let backupURL = root.appendingPathComponent("minimal-\(UUID().uuidString).cupcakebackup")
+        try NotebookBackupSnapshot.writeSupportedPayload(from: sourceStoreURL, to: payloadURL, appVersion: "1.0")
+        try NotebookBackupEnvelope.encrypt(from: payloadURL, to: backupURL, passphrase: passphrase)
+        return backupURL
+    }
+
+    @Test func restoresBundledTutorialSeedV1() throws {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let repoRoot = testFileURL.deletingLastPathComponent().deletingLastPathComponent()
+        let seedURL = repoRoot
+            .appendingPathComponent("Cupcake", isDirectory: true)
+            .appendingPathComponent("Resources", isDirectory: true)
+            .appendingPathComponent("Tutorial", isDirectory: true)
+            .appendingPathComponent("tutorial-seed-v1.cupcakebackup")
+        #expect(FileManager.default.fileExists(atPath: seedURL.path))
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-tutorial-seed-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let restored = try NotebookBackupRestore.restore(
+            from: seedURL,
+            passphrase: "cupcake-tutorial-seed-v1",
+            into: root,
+            label: "Tutorial Seed"
+        )
+        defer { PendingAnnotationFileStorage.removeContext(restored.metadata.summary.attachmentContextKey) }
+
+        #expect(restored.metadata.pausedPendingOperations.isEmpty)
+        #expect(restored.metadata.excludedAttachmentIDs.isEmpty)
+
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
+            let context = ModelContext(container)
+
+            let protocols = try context.fetch(FetchDescriptor<CachedProtocol>())
+            #expect(protocols.count == 1)
+            let proto = try #require(protocols.first)
+            #expect(proto.clientID == UUID(uuidString: "11111111-0000-4000-8000-000000000001"))
+            #expect(proto.serverID == nil)
+            #expect(proto.sections.count == 10)
+            let totalSteps = proto.sections.reduce(0) { $0 + $1.steps.count }
+            #expect(totalSteps == 70)
+
+            let storageObjects = try context.fetch(FetchDescriptor<CachedStorageObject>())
+            #expect(storageObjects.count == 3)
+            let instruments = try context.fetch(FetchDescriptor<CachedInstrument>())
+            #expect(instruments.count == 5)
+            let reagents = try context.fetch(FetchDescriptor<CachedReagent>())
+            #expect(reagents.count == 29)
+            let storedReagents = try context.fetch(FetchDescriptor<CachedStoredReagent>())
+            #expect(storedReagents.count == 14)
+            #expect(storedReagents.allSatisfy { $0.serverID == nil })
+            let reagentActions = try context.fetch(FetchDescriptor<CachedReagentAction>())
+            #expect(reagentActions.count == 1)
+            let stepReagents = try context.fetch(FetchDescriptor<CachedStepReagent>())
+            #expect(stepReagents.count == 24)
+            #expect(stepReagents.contains { $0.scalable })
+            let sessions = try context.fetch(FetchDescriptor<CachedSession>())
+            #expect(sessions.count == 1)
+            #expect(sessions.first?.serverID == nil)
+            let annotations = try context.fetch(FetchDescriptor<CachedStepAnnotation>())
+            #expect(annotations.count == 3)
+            let timeKeepers = try context.fetch(FetchDescriptor<CachedTimeKeeper>())
+            #expect(timeKeepers.count == 1)
+            let projects = try context.fetch(FetchDescriptor<CachedProject>())
+            #expect(projects.count == 1)
+            #expect(projects.first?.serverID == nil)
+            let jobs = try context.fetch(FetchDescriptor<CachedInstrumentJob>())
+            #expect(jobs.count == 1)
+            #expect(jobs.first?.serverID == nil)
+            #expect(jobs.first?.projectClientID == UUID(uuidString: "44444444-0000-4000-8000-000000000001"))
+
+            let imageAnn = try #require(annotations.first { $0.annotationType == "image" })
+            let audioAnn = try #require(annotations.first { $0.annotationType == "audio" })
+            let imageURL = PendingAnnotationFileStorage.url(
+                forFileName: try #require(imageAnn.pendingFileName),
+                contextKey: restored.metadata.summary.attachmentContextKey,
+                allowLegacyFallback: false
+            )
+            let audioURL = PendingAnnotationFileStorage.url(
+                forFileName: try #require(audioAnn.pendingFileName),
+                contextKey: restored.metadata.summary.attachmentContextKey,
+                allowLegacyFallback: false
+            )
+            #expect(try Data(contentsOf: imageURL).count > 0)
+            #expect(try Data(contentsOf: audioURL).count > 0)
+        }
+    }
+}

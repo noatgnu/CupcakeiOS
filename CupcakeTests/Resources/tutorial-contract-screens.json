@@ -1,0 +1,12 @@
+{
+  "protocolList": null,
+  "protocolDetail": "protocols",
+  "protocolSection": "sections",
+  "sessionDetail": "sessions",
+  "storageList": null,
+  "storageLocation": "storage_objects",
+  "storedReagentDetail": "stored_reagents",
+  "projectList": null,
+  "projectDetail": "projects",
+  "jobList": null
+}

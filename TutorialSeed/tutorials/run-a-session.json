@@ -1,0 +1,124 @@
+{
+  "id": "run-a-session",
+  "version": 1,
+  "title": "Run a protocol session",
+  "summary": "Start a session from a protocol, take notes, attach a photo, run a step timer, and inspect an in-progress session.",
+  "estimatedMinutes": 6,
+  "steps": [
+    {
+      "id": "open-protocols",
+      "title": "Open your protocols",
+      "body": "Protocols are reusable step-by-step methods. Open the Protocols tab.",
+      "anchor": "tab.protocols",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "protocolList"
+      }
+    },
+    {
+      "id": "open-rab10-protocol",
+      "title": "Open the Rab10 protocol",
+      "body": "Select \"Expression and purification of Rab10 (1-181)\" to view its sections and steps.",
+      "anchor": "protocol.row.11111111-0000-4000-8000-000000000001",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "protocolDetail:11111111-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "start-session",
+      "title": "Start a new session",
+      "body": "Start a new session from this protocol so you can record notes, photos, and timers for your run.",
+      "anchor": "protocol.startSession",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "sessions",
+        "where": {
+          "protocolIds": {
+            "contains": "11111111-0000-4000-8000-000000000001"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "add-text-note",
+      "title": "Add a text note",
+      "body": "In the \"Overnight culture\" section, add a text note to record an observation.",
+      "anchor": "session.addTextNote",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "annotations",
+        "where": {
+          "annotationType": {
+            "equals": "text"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "attach-photo",
+      "title": "Attach a photo",
+      "body": "Attach a photo to a step in \"Overnight culture\". Photos stay inside the tutorial attachment folder.",
+      "anchor": "session.attachPhoto",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "annotations",
+        "where": {
+          "annotationType": {
+            "equals": "image"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "start-timer",
+      "title": "Start the step timer",
+      "body": "Open step 2 in \"Overnight culture\" and start the 4-hour incubation timer.",
+      "anchor": "session.stepTimer.11111111-0002-4000-8000-000000010002",
+      "completion": {
+        "kind": "recordExists",
+        "entity": "time_keepers",
+        "where": {
+          "stepId": {
+            "equals": "11111111-0002-4000-8000-000000010002"
+          },
+          "started": {
+            "equals": true
+          }
+        }
+      }
+    },
+    {
+      "id": "stop-timer",
+      "title": "Pause the step timer",
+      "body": "Stop or pause the 4-hour timer so you can see how Cupcake preserves remaining time.",
+      "anchor": "session.stepTimer.11111111-0002-4000-8000-000000010002",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "time_keepers",
+        "where": {
+          "stepId": {
+            "equals": "11111111-0002-4000-8000-000000010002"
+          },
+          "started": {
+            "equals": false
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "open-seeded-session",
+      "title": "Inspect an in-progress session",
+      "body": "Switch to the Sessions tab and open \"Rab10 Prep, Batch 12\" to see a session with notes, a photo, an audio clip, and a paused timer.",
+      "anchor": "tab.sessions",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "sessionDetail:33333333-0000-4000-8000-000000000001"
+      }
+    }
+  ]
+}

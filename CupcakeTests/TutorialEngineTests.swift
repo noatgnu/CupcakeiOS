@@ -1,0 +1,321 @@
+import CupcakeModels
+import Foundation
+import SwiftData
+import Testing
+
+@testable import Cupcake
+
+@MainActor
+struct TutorialEngineTests {
+    private func makeInMemoryContainer() throws -> ModelContainer {
+        try CupcakeApp.makeCupcakeStore(inMemoryOnly: true)
+    }
+
+    private func makeIsolatedEnvironment() throws -> (root: URL, defaults: UserDefaults, suiteName: String) {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cupcake-tutorial-engine-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let suiteName = "cupcake.tutorial.engine.test.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defaults.removePersistentDomain(forName: suiteName)
+        return (root, defaults, suiteName)
+    }
+
+    @Test func parsesAllFourBundledTutorialJSONFiles() throws {
+        let tutorials = try TutorialCatalog.loadBundled()
+        #expect(tutorials.map(\.id) == ["run-a-session", "use-a-reagent", "project-and-job", "template-reagents"])
+        #expect(tutorials[0].steps.count == 8)
+        #expect(tutorials[1].steps.count == 5)
+        #expect(tutorials[2].steps.count == 5)
+        #expect(tutorials[3].steps.count == 6)
+        #expect(tutorials[1].steps[0].resolvedAnchor == "tab.inventory")
+    }
+
+    @Test func legacyProgressUsesFrozenStepOrderAndCompletionVersions() throws {
+        let env = try makeIsolatedEnvironment()
+        defer {
+            env.defaults.removePersistentDomain(forName: env.suiteName)
+            try? FileManager.default.removeItem(at: env.root)
+        }
+        let bundled = try TutorialCatalog.loadBundled()
+        let original = try #require(bundled.first)
+        let reordered = TutorialDefinition(
+            id: original.id,
+            version: original.version,
+            title: original.title,
+            summary: original.summary,
+            estimatedMinutes: original.estimatedMinutes,
+            steps: Array(original.steps.reversed())
+        )
+        let legacy = TutorialProgress(
+            activeTutorialID: original.id,
+            stepIndexByTutorial: [original.id: 1],
+            completedTutorialIDs: [bundled[1].id, bundled[2].id]
+        )
+        env.defaults.set(try JSONEncoder().encode(legacy), forKey: TutorialNotebook.progressDefaultsKey)
+        let migrated = TutorialProgressStore.load(
+            tutorials: [reordered] + bundled.dropFirst(),
+            defaults: env.defaults
+        )
+        #expect(migrated.stepIndexByTutorial[original.id] == original.steps.count - 2)
+        #expect(migrated.completedTutorialIDs == legacy.completedTutorialIDs)
+
+        let edited = bundled[1]
+        let revised = TutorialDefinition(
+            id: edited.id,
+            version: edited.version + 1,
+            title: edited.title,
+            summary: edited.summary,
+            estimatedMinutes: edited.estimatedMinutes,
+            steps: edited.steps
+        )
+        let resumed = TutorialProgressStore.load(tutorials: [reordered, revised, bundled[2]], defaults: env.defaults)
+        #expect(resumed.stepIndexByTutorial == migrated.stepIndexByTutorial)
+        #expect(resumed.completedTutorialIDs == [bundled[2].id])
+    }
+
+    @Test func rejectsUnknownCompletionKind() {
+        let json = """
+        {
+          "id": "bad-tutorial",
+          "version": 1,
+          "title": "Bad",
+          "summary": "Invalid completion",
+          "estimatedMinutes": 1,
+          "steps": [
+            {
+              "id": "step-1",
+              "title": "Step 1",
+              "body": "Body",
+              "completion": { "kind": "futureMagicKind" }
+            }
+          ]
+        }
+        """
+        #expect(throws: TutorialDecodeError.unknownCompletionKind("futureMagicKind")) {
+            _ = try TutorialCatalog.decode(Data(json.utf8))
+        }
+    }
+
+    @Test func evaluatesAllFiveCompletionKindsAgainstInMemoryStore() throws {
+        let container = try makeInMemoryContainer()
+        let context = ModelContext(container)
+
+        #expect(TutorialCompletionEvaluator.isComplete(
+            .screenVisible(screen: "protocolList"),
+            visibleScreens: ["protocolList"],
+            baselineCount: nil,
+            in: container
+        ))
+        #expect(!TutorialCompletionEvaluator.isComplete(
+            .screenVisible(screen: "protocolList"),
+            visibleScreens: ["jobList"],
+            baselineCount: nil,
+            in: container
+        ))
+
+        let protoID = UUID(uuidString: "11111111-0000-4000-8000-000000000001")!
+        let existsCondition = TutorialCompletion.recordExists(
+            entity: "sessions",
+            whereConditions: ["protocolIds": .contains(protoID.uuidString.lowercased())]
+        )
+        #expect(!TutorialCompletionEvaluator.isComplete(existsCondition, visibleScreens: [], baselineCount: nil, in: container))
+
+        let session1 = CachedSession(name: "Seeded", enabled: true, isRunning: false, status: "active", protocolClientIDs: [protoID])
+        context.insert(session1)
+        try context.save()
+        #expect(TutorialCompletionEvaluator.isComplete(existsCondition, visibleScreens: [], baselineCount: nil, in: container))
+
+        let countCondition = TutorialCompletion.recordCount(
+            entity: "sessions",
+            whereConditions: ["protocolIds": .contains(protoID.uuidString.lowercased())],
+            delta: 1
+        )
+        #expect(!TutorialCompletionEvaluator.isComplete(countCondition, visibleScreens: [], baselineCount: 1, in: container))
+
+        let session2 = CachedSession(name: "Created", enabled: true, isRunning: false, status: "draft", protocolClientIDs: [protoID])
+        context.insert(session2)
+        try context.save()
+        #expect(TutorialCompletionEvaluator.isComplete(countCondition, visibleScreens: [], baselineCount: 1, in: container))
+
+        let fieldCondition = TutorialCompletion.fieldEquals(
+            entity: "sessions",
+            id: session2.clientID.uuidString.lowercased(),
+            field: "status",
+            value: .string("draft")
+        )
+        #expect(TutorialCompletionEvaluator.isComplete(fieldCondition, visibleScreens: [], baselineCount: nil, in: container))
+        #expect(!TutorialCompletionEvaluator.isComplete(
+            .fieldEquals(entity: "sessions", id: session2.clientID.uuidString.lowercased(), field: "status", value: .string("active")),
+            visibleScreens: [],
+            baselineCount: nil,
+            in: container
+        ))
+
+        let proto = CachedProtocol(protocolTitle: "Rab10", enabled: true, isLocallyAuthored: true)
+        let section = CachedProtocolSection(sectionDescription: "Phosphorylation", order: 0, protocolModel: proto)
+        let step = CachedProtocolStep(stepDescription: "<p>Plain step</p>", order: 0, section: section)
+        let reagent = CachedReagent(name: "His-MST3 protein", unit: "mg")
+        let stepReagent = CachedStepReagent(
+            stepClientID: step.clientID,
+            reagentClientID: reagent.clientID,
+            quantity: 4,
+            scalable: true,
+            scalableFactor: 1
+        )
+        context.insert(proto)
+        context.insert(section)
+        context.insert(step)
+        context.insert(reagent)
+        context.insert(stepReagent)
+        try context.save()
+
+        let scaleCondition = TutorialCompletion.fieldEquals(
+            entity: "step_reagents",
+            id: stepReagent.clientID.uuidString.lowercased(),
+            field: "scalableFactor",
+            value: .number(2)
+        )
+        #expect(!TutorialCompletionEvaluator.isComplete(scaleCondition, visibleScreens: [], baselineCount: nil, in: container))
+        stepReagent.scalableFactor = 2
+        try context.save()
+        #expect(TutorialCompletionEvaluator.isComplete(scaleCondition, visibleScreens: [], baselineCount: nil, in: container))
+
+        let tokenCondition = TutorialCompletion.fieldEquals(
+            entity: "steps",
+            id: step.clientID.uuidString.lowercased(),
+            field: "hasReagentToken",
+            value: .bool(true)
+        )
+        #expect(!TutorialCompletionEvaluator.isComplete(tokenCondition, visibleScreens: [], baselineCount: nil, in: container))
+        step.stepDescription = "<p>Add %\(stepReagent.clientID.uuidString.lowercased()).scaled_quantity% mg</p>"
+        try context.save()
+        #expect(TutorialCompletionEvaluator.isComplete(tokenCondition, visibleScreens: [], baselineCount: nil, in: container))
+
+        #expect(!TutorialCompletionEvaluator.isComplete(.manual, visibleScreens: ["protocolList"], baselineCount: nil, in: container))
+    }
+
+    @Test func finishDialogBackToNotebookAndKeepExploringBehavePerD6() async throws {
+        let env = try makeIsolatedEnvironment()
+        defer {
+            try? FileManager.default.removeItem(at: env.root)
+            env.defaults.removePersistentDomain(forName: env.suiteName)
+            PendingAnnotationFileStorage.removeContext(TutorialNotebook.attachmentContextKey)
+        }
+
+        let instance = KnownInstance(
+            id: UUID(),
+            label: "Lab Server",
+            baseURLString: "https://lab.example.org/api/v1/"
+        )
+        KnownInstanceRegistry.add(instance, defaults: env.defaults)
+        let container = try CupcakeApp.makeCupcakeStore(
+            storeFileName: instance.storeFileName,
+            inMemoryOnly: false,
+            storeDirectory: env.root
+        )
+        let session = AppSession(
+            modelContainer: container,
+            activeContext: .instance(instance),
+            isUITesting: false,
+            storeDirectory: env.root,
+            defaults: env.defaults
+        )
+        await session.setForceOffline(false)
+
+        let miniTutorial = TutorialDefinition(
+            id: "mini-1",
+            version: 1,
+            title: "Mini One",
+            summary: "Test tutorial",
+            estimatedMinutes: 1,
+            steps: [
+                TutorialStep(
+                    id: "only-step",
+                    title: "Step 1",
+                    body: "Tap next.",
+                    anchor: nil,
+                    anchorOverrides: nil,
+                    completion: .manual
+                )
+            ]
+        )
+        let engine = TutorialEngine(tutorials: [miniTutorial], defaults: env.defaults)
+        try await engine.startOrResume(tutorialID: "mini-1", appSession: session)
+        #expect(session.isTutorialNotebook)
+        #expect(session.isForceOffline)
+
+        engine.completeManualStep()
+        #expect(engine.completedDialogTutorial?.id == "mini-1")
+        #expect(engine.isCompleted("mini-1"))
+
+        engine.finishKeepExploring()
+        #expect(engine.completedDialogTutorial == nil)
+        #expect(engine.isExploringAfterCompletion)
+        #expect(session.isTutorialNotebook)
+
+        try await engine.startOrResume(tutorialID: "mini-1", appSession: session)
+        engine.completeManualStep()
+        #expect(engine.completedDialogTutorial?.id == "mini-1")
+
+        await engine.finishBackToNotebook(appSession: session)
+        #expect(engine.completedDialogTutorial == nil)
+        #expect(session.activeContext == .instance(instance))
+        #expect(!session.isForceOffline)
+        #expect(await session.currentAPIClientForceOfflineState() == false)
+    }
+
+    @Test func savingARecordInTheTutorialStoreAdvancesARecordStep() async throws {
+        let env = try makeIsolatedEnvironment()
+        defer {
+            try? FileManager.default.removeItem(at: env.root)
+            env.defaults.removePersistentDomain(forName: env.suiteName)
+            PendingAnnotationFileStorage.removeContext(TutorialNotebook.attachmentContextKey)
+        }
+        let container = try CupcakeApp.makeCupcakeStore(inMemoryOnly: false, storeDirectory: env.root)
+        let session = AppSession(
+            modelContainer: container,
+            activeContext: .standalone,
+            isUITesting: false,
+            storeDirectory: env.root,
+            defaults: env.defaults
+        )
+        let tutorial = TutorialDefinition(
+            id: "save-driven",
+            version: 1,
+            title: "Save driven",
+            summary: "Test tutorial",
+            estimatedMinutes: 1,
+            steps: [
+                TutorialStep(
+                    id: "add-project",
+                    title: "Add a project",
+                    body: "Create a project.",
+                    anchor: nil,
+                    anchorOverrides: nil,
+                    completion: .recordCount(entity: "projects", whereConditions: [:], delta: 1)
+                ),
+                TutorialStep(
+                    id: "done",
+                    title: "Done",
+                    body: "Tap next.",
+                    anchor: nil,
+                    anchorOverrides: nil,
+                    completion: .manual
+                )
+            ]
+        )
+        let engine = TutorialEngine(tutorials: [tutorial], defaults: env.defaults)
+        try await engine.startOrResume(tutorialID: "save-driven", appSession: session, seedURL: TutorialNotebook.bundledSeedURL())
+        #expect(engine.currentStepIndex == 0)
+
+        let context = session.modelContainer.mainContext
+        context.insert(CachedProject(clientID: UUID(), projectName: "Saved in tutorial"))
+        try context.save()
+
+        for _ in 0..<50 where engine.currentStepIndex == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(engine.currentStepIndex == 1)
+    }
+}

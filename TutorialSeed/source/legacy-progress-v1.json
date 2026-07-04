@@ -1,0 +1,26 @@
+{
+  "run-a-session": [
+    "open-protocols",
+    "open-rab10-protocol",
+    "start-session",
+    "add-text-note",
+    "attach-photo",
+    "start-timer",
+    "stop-timer",
+    "open-seeded-session"
+  ],
+  "use-a-reagent": [
+    "open-storage",
+    "open-freezer",
+    "open-kanamycin",
+    "reserve-kanamycin",
+    "view-protocol-usage"
+  ],
+  "project-and-job": [
+    "open-projects",
+    "open-seeded-project",
+    "open-jobs",
+    "create-job",
+    "server-features-note"
+  ]
+}

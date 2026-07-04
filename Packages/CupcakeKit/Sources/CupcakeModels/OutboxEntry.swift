@@ -1,0 +1,166 @@
+import Foundation
+import SwiftData
+
+@Model
+public final class OutboxEntry {
+    @Attribute(.unique) public var id: UUID
+    public var operationType: String
+    public var payloadJSON: Data
+    public var relatedClientID: UUID
+    public var status: String
+    public var retryCount: Int
+    public var lastError: String?
+    public var createdAt: Date
+    public var sequence: Int
+
+    public init(
+        id: UUID = UUID(),
+        operationType: String,
+        payloadJSON: Data,
+        relatedClientID: UUID,
+        status: String = OutboxEntryStatus.pending.rawValue,
+        retryCount: Int = 0,
+        lastError: String? = nil,
+        createdAt: Date = Date(),
+        sequence: Int = 0
+    ) {
+        self.id = id
+        self.operationType = operationType
+        self.payloadJSON = payloadJSON
+        self.relatedClientID = relatedClientID
+        self.status = status
+        self.retryCount = retryCount
+        self.lastError = lastError
+        self.createdAt = createdAt
+        self.sequence = sequence
+    }
+}
+
+public enum OutboxEntryStatus: String, Sendable {
+    case pending
+    case failed
+    case rejected
+}
+
+public enum OutboxOperationType: String, Sendable {
+    case createProtocol
+    case createSection
+    case createStep
+    case createSession
+    case createStepReagent
+    case createTextAnnotation
+    case createStoredReagent
+    case updateStoredReagent
+    case deleteStoredReagent
+    case createReagentAction
+    case createInstrumentUsage
+    case createProject
+    case createInstrumentJob
+    case createStepAudioAnnotation
+    case createSessionAudioAnnotation
+    case createStepImageAnnotation
+    case createSessionImageAnnotation
+    case createStepVideoAnnotation
+    case createSessionVideoAnnotation
+    case createStepSketchAnnotation
+    case createSessionSketchAnnotation
+    case syncTimeKeeperAction
+    case createFavouriteMetadataOption
+    case deleteFavouriteMetadataOption
+    case updateMetadataColumnValue
+    case addMetadataColumn
+    case updateStorageObjectAccess
+}
+
+public struct CreateProtocolPayload: Codable, Sendable {
+    public var title: String
+    public var description: String?
+    public var enabled: Bool
+
+    public init(title: String, description: String?, enabled: Bool) {
+        self.title = title
+        self.description = description
+        self.enabled = enabled
+    }
+}
+
+public struct EmptyOutboxPayload: Codable, Sendable {
+    public init() {}
+}
+
+public enum TimeKeeperActionKind: String, Codable, Sendable {
+    case start
+    case stop
+    case reset
+}
+
+public struct TimeKeeperActionPayload: Codable, Sendable {
+    public var action: TimeKeeperActionKind
+
+    public init(action: TimeKeeperActionKind) {
+        self.action = action
+    }
+}
+
+public struct DeleteFavouriteMetadataOptionPayload: Codable, Sendable {
+    public var serverID: Int64
+
+    public init(serverID: Int64) {
+        self.serverID = serverID
+    }
+}
+
+public struct UpdateMetadataColumnValuePayload: Codable, Sendable {
+    public var columnServerID: Int64
+    public var value: String
+    public var sampleIndices: [Int]?
+    public var valueType: String
+
+    public init(columnServerID: Int64, value: String, sampleIndices: [Int]? = nil, valueType: String = "default") {
+        self.columnServerID = columnServerID
+        self.value = value
+        self.sampleIndices = sampleIndices
+        self.valueType = valueType
+    }
+}
+
+public struct DeleteStoredReagentPayload: Codable, Sendable {
+    public var serverID: Int64
+
+    public init(serverID: Int64) {
+        self.serverID = serverID
+    }
+}
+
+public struct UpdateStorageObjectAccessPayload: Codable, Sendable {
+    public var serverID: Int64
+
+    public init(serverID: Int64) {
+        self.serverID = serverID
+    }
+}
+
+public struct AddMetadataColumnPayload: Codable, Sendable {
+    public var tableServerID: Int64
+    public var name: String
+    public var type: String
+    public var ontologyType: String?
+    public var value: String?
+    public var localColumnServerID: Int64?
+
+    public init(
+        tableServerID: Int64,
+        name: String,
+        type: String,
+        ontologyType: String? = nil,
+        value: String? = nil,
+        localColumnServerID: Int64? = nil
+    ) {
+        self.tableServerID = tableServerID
+        self.name = name
+        self.type = type
+        self.ontologyType = ontologyType
+        self.value = value
+        self.localColumnServerID = localColumnServerID
+    }
+}

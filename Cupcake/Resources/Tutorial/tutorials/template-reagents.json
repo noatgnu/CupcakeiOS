@@ -1,0 +1,82 @@
+{
+  "id": "template-reagents",
+  "version": 1,
+  "title": "Work with template reagents",
+  "summary": "Explore dynamic reagent badges in the Rab10 protocol, scale a reaction reagent, attach a new reagent, and insert dynamic tokens into a step.",
+  "estimatedMinutes": 5,
+  "steps": [
+    {
+      "id": "open-rab10-protocol",
+      "title": "Open the Rab10 protocol",
+      "body": "Open the Protocols tab and select \"Expression and purification of Rab10 (1-181)\". Its steps use dynamic reagent templates that render colored badges for quantities, units, and names.",
+      "anchor": "protocol.row.11111111-0000-4000-8000-000000000001",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "protocolDetail:11111111-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "open-phosphorylation-section",
+      "title": "Open the Phosphorylation section",
+      "body": "Select the \"Phosphorylation\" section. Step 1 renders six scalable reagent amounts inline (two for Rab10 protein, then His-MST3 protein, Tris, MgCl₂, and ATP) with pink scaled-quantity badges.",
+      "anchor": "protocol.section.11111111-0001-4000-8000-000000000002",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "protocolSection:11111111-0001-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "scale-reagent",
+      "title": "Scale a reaction reagent",
+      "body": "Open Phosphorylation step 1 (on iOS/macOS) or tap His-MST3 protein below the step (on Android), change Scale Factor to 2, and save. Watch the pink badge update from 4 to 8 mg.",
+      "anchor": "step.reagent.22222222-0002-4000-8000-000000000005",
+      "completion": {
+        "kind": "fieldEquals",
+        "entity": "step_reagents",
+        "id": "22222222-0002-4000-8000-000000000005",
+        "field": "scalableFactor",
+        "value": 2
+      }
+    },
+    {
+      "id": "attach-reagent",
+      "title": "Attach a reagent to Quality control",
+      "body": "Open the \"Quality control\" section, open step 1 (or its step actions menu on Android), and attach a new reagent such as Instant Blue (for example 20 mL).",
+      "anchor": "protocol.section.11111111-0001-4000-8000-000000000004",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "step_reagents",
+        "where": {
+          "stepId": {
+            "equals": "11111111-0002-4000-8000-000000040001"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "insert-reagent-token",
+      "title": "Insert a dynamic reagent token",
+      "body": "Edit Quality control step 1, tap Insert Reagent, pick any token (Name, Quantity, Scaled Quantity, or Unit), and save. Cupcake replaces the token with a live colored badge.",
+      "anchor": "step.edit",
+      "anchorOverrides": {
+        "android": "step.actions.11111111-0002-4000-8000-000000040001"
+      },
+      "completion": {
+        "kind": "fieldEquals",
+        "entity": "steps",
+        "id": "11111111-0002-4000-8000-000000040001",
+        "field": "hasReagentToken",
+        "value": true
+      }
+    },
+    {
+      "id": "review-live-rendering",
+      "title": "Dynamic badges across Cupcake",
+      "body": "Reagent tokens render live badges in Protocols, Sessions, and Bench Mode. Blue shows base quantity, pink shows scaled quantity, cyan shows name, and amber shows unit. When connected to a server, protocols.io export uses the same scaled values.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

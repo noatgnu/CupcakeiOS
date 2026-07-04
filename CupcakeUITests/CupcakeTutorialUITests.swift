@@ -1,0 +1,690 @@
+import XCTest
+
+#if os(iOS)
+import UIKit
+#endif
+
+final class CupcakeTutorialUITests: XCTestCase {
+    private static let samplePhotoBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    private static let rab10ProtocolID = "11111111-0000-4000-8000-000000000001"
+    private static let rab10ProtocolTitle = "Expression and purification of Rab10 (1-181)"
+    private static let overnightSectionID = "11111111-0001-4000-8000-000000000001"
+    private static let phosphorylationSectionID = "11111111-0001-4000-8000-000000000002"
+    private static let qualityControlSectionID = "11111111-0001-4000-8000-000000000004"
+    private static let phosphorylationStep1ID = "11111111-0002-4000-8000-000000020001"
+    private static let qualityControlStep1ID = "11111111-0002-4000-8000-000000040001"
+    private static let hisMst3StepReagentID = "22222222-0002-4000-8000-000000000005"
+    private static let timedStepID = "11111111-0002-4000-8000-000000010002"
+    private static let seededSessionName = "Rab10 Prep, Batch 12"
+    private static let seededProjectID = "44444444-0000-4000-8000-000000000001"
+    private static let seededProjectName = "Rab10 Structural Studies"
+    private static let userProtocolTitle = "User Bench Protocol"
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testRunASessionTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+
+        let startButton = app.buttons["tutorialStartButton_run-a-session"].firstMatch
+        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
+        startButton.press()
+
+        XCTAssertTrue(app.otherElements["tutorialNotebookBanner"].waitForExistence(timeout: 10) || elementContaining("Tutorial notebook:", in: app).waitForExistence(timeout: 10))
+
+        let rab10Row = firstExisting(
+            app.staticTexts["protocol.row.\(Self.rab10ProtocolID)"].firstMatch,
+            app.buttons["protocol.row.\(Self.rab10ProtocolID)"].firstMatch
+        )
+        XCTAssertTrue(rab10Row.waitForExistence(timeout: 10))
+        rab10Row.press()
+
+        XCTAssertTrue(waitForStepTitle("Start a new session", in: app))
+        attachScreenshot(named: "toolbar-anchor-protocol-startSession", in: app)
+
+        tapToolbarButton("startProtocolSessionButton", label: "New Session", in: app)
+        let confirmStartSession = app.buttons["startSessionButton"].firstMatch
+        XCTAssertTrue(confirmStartSession.waitForExistence(timeout: 5))
+        confirmStartSession.press()
+
+        XCTAssertTrue(waitForStepTitle("Add a text note", in: app))
+        let addAnnotationButton = app.buttons["addStepAnnotationButton"].firstMatch
+        XCTAssertTrue(addAnnotationButton.waitForExistence(timeout: 10))
+        addAnnotationButton.press()
+
+        let textKindButton = app.buttons["annotationKind_text"].firstMatch
+        XCTAssertTrue(textKindButton.waitForExistence(timeout: 5))
+        textKindButton.press()
+
+        let noteField = firstExisting(app.textViews["noteTextField"], app.textFields["noteTextField"])
+        XCTAssertTrue(noteField.waitForExistence(timeout: 5))
+        noteField.press()
+        noteField.typeText("Overnight culture inoculated.")
+        app.buttons["saveNoteButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Attach a photo", in: app))
+        XCTAssertTrue(addAnnotationButton.waitForExistence(timeout: 5))
+        addAnnotationButton.press()
+
+        let photoKindButton = app.buttons["annotationKind_photo"].firstMatch
+        XCTAssertTrue(photoKindButton.waitForExistence(timeout: 5))
+        photoKindButton.press()
+
+        let choosePhotoButton = app.buttons["addPhotoButton"].firstMatch
+        XCTAssertTrue(choosePhotoButton.waitForExistence(timeout: 5))
+        choosePhotoButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Start the step timer", in: app))
+        let startTimerButton = app.buttons["startStepTimerButton_\(Self.timedStepID)"].firstMatch
+        scrollUntilHittable(startTimerButton, in: app)
+        XCTAssertTrue(startTimerButton.waitForExistence(timeout: 5))
+        startTimerButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Pause the step timer", in: app))
+        let stopTimerButton = app.buttons["stopStepTimerButton_\(Self.timedStepID)"].firstMatch
+        scrollUntilHittable(stopTimerButton, in: app)
+        XCTAssertTrue(stopTimerButton.waitForExistence(timeout: 5))
+        stopTimerButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Inspect an in-progress session", in: app))
+        ensureTabBarVisible(in: app)
+        tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+
+        let seededSessionRow = elementContainingExcludingTutorialCard(Self.seededSessionName, in: app)
+        XCTAssertTrue(seededSessionRow.waitForExistence(timeout: 10))
+        seededSessionRow.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "run-a-session", in: app)
+    }
+
+    @MainActor
+    func testUseAReagentTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+
+        let startButton = app.buttons["tutorialStartButton_use-a-reagent"].firstMatch
+        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
+        startButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Open storage", in: app))
+        tapTab("tab_Inventory", fallbackLabel: "Inventory", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open -20°C Freezer", in: app))
+        let freezerRow = firstExisting(
+            app.buttons["storageLocationRow_-20°C Freezer"].firstMatch,
+            elementContaining("-20°C Freezer", in: app)
+        )
+        XCTAssertTrue(freezerRow.waitForExistence(timeout: 10))
+        freezerRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Open Kanamycin Monosulphate", in: app))
+        let kanamycinRow = firstExisting(
+            app.buttons["storedReagentRow_Kanamycin Monosulphate"].firstMatch,
+            elementContaining("Kanamycin Monosulphate", in: app)
+        )
+        XCTAssertTrue(kanamycinRow.waitForExistence(timeout: 10))
+        kanamycinRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Record a Reserve action", in: app))
+        attachScreenshot(named: "toolbar-anchor-reagent-recordAction", in: app)
+
+        tapToolbarButton("recordActionButton", label: "Record Action", in: app)
+        tapSegment("Reserve", in: app)
+
+        let quantityField = app.textFields["reagentActionQuantityField"].firstMatch
+        XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
+        quantityField.press()
+        quantityField.typeText("2")
+        app.buttons["saveReagentActionButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("See where it is used in the protocol", in: app))
+        ensureTabBarVisible(in: app)
+        tapTab("tab_Protocols", fallbackLabel: "Protocols", in: app)
+
+        let rab10Row = firstExisting(
+            app.staticTexts["protocol.row.\(Self.rab10ProtocolID)"].firstMatch,
+            app.buttons["protocol.row.\(Self.rab10ProtocolID)"].firstMatch
+        )
+        XCTAssertTrue(rab10Row.waitForExistence(timeout: 10))
+        rab10Row.press()
+
+        if !waitForCompletionDialog(in: app, timeout: 3) {
+            let sectionRow = firstExisting(
+                app.buttons["sectionRow_\(Self.overnightSectionID)"].firstMatch,
+                elementContaining("Overnight culture", in: app)
+            )
+            XCTAssertTrue(sectionRow.waitForExistence(timeout: 5))
+            sectionRow.press()
+        }
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "use-a-reagent", in: app)
+    }
+
+    @MainActor
+    func testProjectAndJobTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+
+        let startButton = app.buttons["tutorialStartButton_project-and-job"].firstMatch
+        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
+        startButton.press()
+
+        completeProjectAndJobSteps(captureAnchors: true, in: app)
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "project-and-job", in: app)
+    }
+
+    @MainActor
+    func testTemplateReagentsTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+
+        let startButton = app.buttons["tutorialStartButton_template-reagents"].firstMatch
+        scrollUntilHittable(startButton, in: app)
+        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
+        startButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Open the Rab10 protocol", in: app))
+        let rab10Row = firstExisting(
+            app.staticTexts["protocol.row.\(Self.rab10ProtocolID)"].firstMatch,
+            app.buttons["protocol.row.\(Self.rab10ProtocolID)"].firstMatch
+        )
+        XCTAssertTrue(rab10Row.waitForExistence(timeout: 10))
+        rab10Row.press()
+
+        XCTAssertTrue(waitForStepTitle("Open the Phosphorylation section", in: app))
+        let phosSection = firstExisting(
+            app.buttons["sectionRow_\(Self.phosphorylationSectionID.uppercased())"].firstMatch,
+            app.staticTexts["sectionRow_\(Self.phosphorylationSectionID.uppercased())"].firstMatch,
+            elementContainingExcludingTutorialCard("Phosphorylation", in: app)
+        )
+        XCTAssertTrue(phosSection.waitForExistence(timeout: 10))
+        phosSection.press()
+
+        XCTAssertTrue(waitForStepTitle("Scale a reaction reagent", in: app))
+        attachScreenshot(named: "tutorial-template-reagents", in: app)
+        let phosStep = firstExisting(
+            app.buttons["stepRow_\(Self.phosphorylationStep1ID.uppercased())"].firstMatch,
+            elementContainingExcludingTutorialCard("His-MST3 protein", in: app)
+        )
+        XCTAssertTrue(phosStep.waitForExistence(timeout: 10))
+        phosStep.press()
+
+        let hisMst3Button = firstExisting(
+            app.buttons["editReagentButton_\(Self.hisMst3StepReagentID.uppercased())"].firstMatch,
+            elementContainingExcludingTutorialCard("His-MST3 protein: 4", in: app)
+        )
+        scrollUntilHittable(hisMst3Button, in: app)
+        XCTAssertTrue(hisMst3Button.waitForExistence(timeout: 10))
+        hisMst3Button.press()
+
+        let factorField = app.textFields["editReagentScalableFactorField"].firstMatch
+        XCTAssertTrue(factorField.waitForExistence(timeout: 5))
+        replaceText(in: factorField, with: "2", app: app)
+        app.buttons["saveEditReagentButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Attach a reagent to Quality control", in: app))
+        XCTAssertTrue(elementContainingExcludingTutorialCard("8 mg", in: app).waitForExistence(timeout: 5))
+
+        navigateBack(in: app)
+        let qcSection = firstExisting(
+            app.buttons["sectionRow_\(Self.qualityControlSectionID.uppercased())"].firstMatch,
+            app.staticTexts["sectionRow_\(Self.qualityControlSectionID.uppercased())"].firstMatch,
+            elementContainingExcludingTutorialCard("Quality control", in: app),
+            timeout: 2
+        )
+        if !qcSection.exists {
+            navigateBack(in: app)
+        }
+        let resolvedQcSection = firstExisting(
+            app.buttons["sectionRow_\(Self.qualityControlSectionID.uppercased())"].firstMatch,
+            app.staticTexts["sectionRow_\(Self.qualityControlSectionID.uppercased())"].firstMatch,
+            elementContainingExcludingTutorialCard("Quality control", in: app)
+        )
+        XCTAssertTrue(resolvedQcSection.waitForExistence(timeout: 10))
+        resolvedQcSection.press()
+
+        let qcStep = firstExisting(
+            app.buttons["stepRow_\(Self.qualityControlStep1ID.uppercased())"].firstMatch,
+            elementContainingExcludingTutorialCard("Instant Blue", in: app)
+        )
+        XCTAssertTrue(qcStep.waitForExistence(timeout: 10))
+        qcStep.press()
+
+        let attachButton = app.buttons["attachReagentButton"].firstMatch
+        scrollUntilHittable(attachButton, in: app)
+        XCTAssertTrue(attachButton.waitForExistence(timeout: 10))
+        attachButton.press()
+
+        let nameField = app.textFields["reagentNameField"].firstMatch
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.press()
+        nameField.typeText("Instant Blue")
+
+        let unitPicker = firstExisting(
+            app.popUpButtons["reagentUnitPicker"].firstMatch,
+            app.buttons["reagentUnitPicker"].firstMatch
+        )
+        XCTAssertTrue(unitPicker.waitForExistence(timeout: 5))
+        unitPicker.press()
+        let mlOption = firstExisting(
+            app.menuItems["mL"].firstMatch,
+            app.buttons["mL"].firstMatch,
+            app.staticTexts["mL"].firstMatch
+        )
+        XCTAssertTrue(mlOption.waitForExistence(timeout: 5))
+        mlOption.press()
+
+        let qtyField = app.textFields["reagentQuantityField"].firstMatch
+        XCTAssertTrue(qtyField.waitForExistence(timeout: 5))
+        qtyField.press()
+        qtyField.typeText("20")
+        app.buttons["saveReagentButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Insert a dynamic reagent token", in: app))
+        tapToolbarButton("editStepButton", label: "Edit Step", in: app)
+
+        let insertTokenButton = app.buttons["insertReagentTokenButton"].firstMatch
+        XCTAssertTrue(insertTokenButton.waitForExistence(timeout: 10))
+        insertTokenButton.press()
+
+        let quantityOption = app.buttons["reagentTokenOption_Quantity"].firstMatch
+        XCTAssertTrue(quantityOption.waitForExistence(timeout: 5))
+        quantityOption.press()
+
+        let saveStepButton = app.buttons["addStepSaveButton"].firstMatch
+        XCTAssertTrue(saveStepButton.waitForExistence(timeout: 5))
+        saveStepButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Dynamic badges across Cupcake", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "template-reagents", in: app)
+    }
+
+    @MainActor
+    func testKeepExploringKeepsTutorialBannerVisible() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+
+        let startButton = app.buttons["tutorialStartButton_project-and-job"].firstMatch
+        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
+        startButton.press()
+
+        completeProjectAndJobSteps(captureAnchors: false, in: app)
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishKeepExploringButton"].firstMatch.press()
+
+        let dialogGone = waitForDisappearance(app.staticTexts["tutorialCompleteTitle"].firstMatch, timeout: 5)
+        XCTAssertTrue(dialogGone)
+        XCTAssertTrue(
+            app.otherElements["tutorialNotebookBanner"].exists
+                || elementContaining("Tutorial notebook:", in: app).waitForExistence(timeout: 5)
+        )
+
+        app.buttons["tutorialBannerExitButton"].firstMatch.press()
+        let confirmLeave = app.buttons["confirmExitTutorialButton"].firstMatch
+        XCTAssertTrue(confirmLeave.waitForExistence(timeout: 5))
+        confirmLeave.press()
+
+        assertUserNotebookIntact(in: app)
+    }
+
+    @MainActor
+    private func completeProjectAndJobSteps(captureAnchors: Bool, in app: XCUIApplication) {
+        XCTAssertTrue(waitForStepTitle("Open Projects", in: app))
+        tapTab("tab_Jobs", fallbackLabel: "Jobs", in: app)
+        if captureAnchors {
+            attachScreenshot(named: "toolbar-anchor-jobs-projects", in: app)
+        }
+
+        tapToolbarButton("projectsLink", label: "Projects", in: app)
+        XCTAssertTrue(waitForStepTitle("Open Rab10 Structural Studies", in: app))
+
+        let projectRow = firstExisting(
+            app.staticTexts["project.row.\(Self.seededProjectID)"].firstMatch,
+            app.buttons["project.row.\(Self.seededProjectID)"].firstMatch
+        )
+        XCTAssertTrue(projectRow.waitForExistence(timeout: 10))
+        projectRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Open Jobs", in: app))
+        if !app.buttons["Done"].firstMatch.waitForExistence(timeout: 2) {
+            navigateBack(in: app)
+        }
+        let doneButton = app.buttons["Done"].firstMatch
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 5))
+        doneButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Create a draft instrument job", in: app))
+        if captureAnchors {
+            attachScreenshot(named: "toolbar-anchor-jobs-newJob", in: app)
+        }
+
+        openNewJobSheet(in: app)
+        let jobNameField = app.textFields["newJobNameField"].firstMatch
+        XCTAssertTrue(jobNameField.waitForExistence(timeout: 5))
+        jobNameField.press()
+        jobNameField.typeText("Rab10 MS Run")
+
+        selectProjectInNewJobSheet(Self.seededProjectName, in: app)
+        app.buttons["createJobButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Next steps with a server", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+    }
+
+    @MainActor
+    private func launchInUserOfflineNotebook() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_SAMPLE_PHOTO_B64"] = Self.samplePhotoBase64
+        app.launch()
+
+        let continueOfflineButton = app.buttons["continueOfflineButton"].firstMatch
+        XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 10))
+        continueOfflineButton.press()
+
+        tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
+        let titleField = app.textFields["newProtocolTitleField"].firstMatch
+        XCTAssertTrue(titleField.waitForExistence(timeout: 5))
+        titleField.press()
+        titleField.typeText(Self.userProtocolTitle)
+        app.buttons["createProtocolButton"].firstMatch.press()
+
+        XCTAssertTrue(elementContaining(Self.userProtocolTitle, in: app).waitForExistence(timeout: 5))
+        return app
+    }
+
+    @MainActor
+    private func openTutorialsFromSettings(in app: XCUIApplication) {
+        ensureTabBarVisible(in: app)
+        #if os(macOS)
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 5))
+        let settingsRoot: XCUIElement = settingsWindow
+        #else
+        tapToolbarButton("settingsButton", label: "Settings", in: app)
+        let settingsRoot: XCUIElement = app
+        #endif
+
+        let helpItem = firstExisting(
+            settingsRoot.staticTexts["settingsSidebarItem_help"].firstMatch,
+            settingsRoot.buttons["settingsSidebarItem_help"].firstMatch,
+            elementContaining("Help", in: settingsRoot)
+        )
+        XCTAssertTrue(helpItem.waitForExistence(timeout: 10))
+        helpItem.press()
+
+        let tutorialButton = firstExisting(
+            settingsRoot.buttons["settingsTutorialButton"].firstMatch,
+            settingsRoot.buttons["Tutorial"].firstMatch
+        )
+        XCTAssertTrue(tutorialButton.waitForExistence(timeout: 10))
+        tutorialButton.press()
+
+        XCTAssertTrue(settingsRoot.buttons["tutorialStartButton_run-a-session"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    private func assertUserNotebookIntact(in app: XCUIApplication) {
+        XCTAssertTrue(waitForDisappearance(app.buttons["tutorialBannerExitButton"].firstMatch, timeout: 10))
+        ensureTabBarVisible(in: app)
+
+        tapTab("tab_Protocols", fallbackLabel: "Protocols", in: app)
+        XCTAssertTrue(elementContaining(Self.userProtocolTitle, in: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(elementContaining(Self.rab10ProtocolTitle, in: app).waitForExistence(timeout: 2))
+
+        tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+        XCTAssertTrue(elementContaining("No Sessions", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(elementContaining(Self.seededSessionName, in: app).waitForExistence(timeout: 1))
+
+        tapTab("tab_Jobs", fallbackLabel: "Jobs", in: app)
+        XCTAssertTrue(elementContaining("No Jobs", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(elementContaining("QC Metadata Review", in: app).waitForExistence(timeout: 1))
+
+        tapTab("tab_Protocols", fallbackLabel: "Protocols", in: app)
+    }
+
+    @MainActor
+    private func assertTutorialStatus(_ expected: String, for tutorialID: String, in app: XCUIApplication) {
+        let statusElement = app.staticTexts["tutorialStatus_\(tutorialID)"].firstMatch
+        XCTAssertTrue(statusElement.waitForExistence(timeout: 5))
+        let actual = (statusElement.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? statusElement.label
+        XCTAssertEqual(actual, expected)
+    }
+
+    @MainActor
+    private func openNewJobSheet(in app: XCUIApplication) {
+        #if os(macOS)
+        app.typeKey("n", modifierFlags: [.command, .shift])
+        if app.textFields["newJobNameField"].waitForExistence(timeout: 3) {
+            return
+        }
+        #endif
+        tapToolbarButton("newJobButton", label: "New Job", in: app)
+    }
+
+    @MainActor
+    private func selectProjectInNewJobSheet(_ projectName: String, in app: XCUIApplication) {
+        let picker = firstExisting(
+            app.popUpButtons["newJobExistingProjectPicker"].firstMatch,
+            app.buttons["newJobExistingProjectPicker"].firstMatch
+        )
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.press()
+
+        let option = firstExisting(
+            app.menuItems[projectName].firstMatch,
+            app.buttons[projectName].firstMatch,
+            app.staticTexts[projectName].firstMatch
+        )
+        XCTAssertTrue(option.waitForExistence(timeout: 5))
+        option.press()
+    }
+
+    @MainActor
+    private func waitForStepTitle(_ expected: String, in app: XCUIApplication, timeout: TimeInterval = 10) -> Bool {
+        let predicate = NSPredicate(format: "label == %@ OR value == %@", expected, expected)
+        let matching = app.staticTexts.matching(predicate).firstMatch
+        return matching.waitForExistence(timeout: timeout)
+    }
+
+    @MainActor
+    private func waitForCompletionDialog(in app: XCUIApplication, timeout: TimeInterval = 10) -> Bool {
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.waitForExistence(timeout: timeout)
+    }
+
+    @MainActor
+    private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !element.exists { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return !element.exists
+    }
+
+    @MainActor
+    private func attachScreenshot(named name: String, in app: XCUIApplication) {
+        #if os(macOS)
+        let mainWindow = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "main")).firstMatch
+        let target = mainWindow.exists ? mainWindow : app.windows.firstMatch
+        let screenshot = target.exists ? target.screenshot() : XCUIScreen.main.screenshot()
+        #else
+        let screenshot = app.windows.firstMatch.exists ? app.windows.firstMatch.screenshot() : XCUIScreen.main.screenshot()
+        #endif
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    private func ensureTabBarVisible(in app: XCUIApplication) {
+        #if os(iOS)
+        for _ in 0..<4 {
+            if app.buttons["tab_Protocols"].exists && app.buttons["tab_Protocols"].isHittable {
+                return
+            }
+            navigateBack(in: app)
+        }
+        #endif
+    }
+
+    @MainActor
+    private func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<6 {
+            if element.exists && element.isHittable {
+                let frame = element.frame
+                let card = app.otherElements["tutorialCalloutCard"].firstMatch
+                if !card.exists || !card.frame.intersects(frame) {
+                    return
+                }
+            }
+            #if os(macOS)
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -180)
+            #else
+            app.swipeUp(velocity: .slow)
+            #endif
+        }
+    }
+
+    private func firstExisting(_ candidates: XCUIElement..., timeout: TimeInterval = 5) -> XCUIElement {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            for candidate in candidates where candidate.waitForExistence(timeout: 0.4) {
+                return candidate
+            }
+        } while Date() < deadline
+        return candidates[0]
+    }
+
+    private func elementContainingExcludingTutorialCard(_ substring: String, in root: XCUIElement) -> XCUIElement {
+        let predicate = NSPredicate(
+            format: "(label CONTAINS %@ OR value CONTAINS %@) AND identifier != %@ AND identifier != %@",
+            substring,
+            substring,
+            "tutorialStepBody",
+            "tutorialStepTitle"
+        )
+        return firstExisting(root.staticTexts.matching(predicate).firstMatch, root.buttons.matching(predicate).firstMatch, timeout: 1.5)
+    }
+
+    private func elementContaining(_ substring: String, in root: XCUIElement) -> XCUIElement {
+        let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", substring, substring)
+        return firstExisting(root.staticTexts.matching(predicate).firstMatch, root.buttons.matching(predicate).firstMatch, timeout: 1.5)
+    }
+
+    @MainActor
+    private func tapTab(_ identifier: String, fallbackLabel: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
+        let byID = app.buttons[identifier].firstMatch
+        if byID.waitForExistence(timeout: timeout) {
+            byID.press()
+            return
+        }
+        let fallback = firstExisting(app.buttons[fallbackLabel].firstMatch, app.tabBars.buttons[fallbackLabel].firstMatch)
+        XCTAssertTrue(fallback.waitForExistence(timeout: timeout))
+        fallback.press()
+    }
+
+    @MainActor
+    private func replaceText(in field: XCUIElement, with text: String, app: XCUIApplication) {
+        field.press()
+        #if os(macOS)
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText(text)
+        #else
+        let existing = (field.value as? String) ?? ""
+        if !existing.isEmpty {
+            let deleteString = String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count + 2)
+            field.typeText(deleteString)
+        }
+        field.typeText(text)
+        #endif
+    }
+
+    @MainActor
+    private func tapSegment(_ label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
+        let segment = firstExisting(app.radioButtons[label].firstMatch, app.buttons[label].firstMatch)
+        XCTAssertTrue(segment.waitForExistence(timeout: timeout))
+        segment.press()
+    }
+
+    @MainActor
+    private func navigateBack(in app: XCUIApplication) {
+        for bar in app.navigationBars.allElementsBoundByIndex.reversed() {
+            let systemBack = bar.buttons["BackButton"].firstMatch
+            if systemBack.exists && systemBack.isHittable {
+                systemBack.press()
+                return
+            }
+            let buttons = bar.buttons.allElementsBoundByIndex
+            if let backButton = buttons.first(where: {
+                !$0.label.isEmpty
+                    && !$0.label.localizedCaseInsensitiveContains("sidebar")
+                    && !$0.label.localizedCaseInsensitiveContains("more")
+            }) {
+                backButton.press()
+                return
+            }
+        }
+        let macBack = firstExisting(app.buttons["chevron.backward"].firstMatch, app.buttons["Back"].firstMatch, timeout: 0.5)
+        if macBack.exists {
+            macBack.press()
+        }
+    }
+
+    @MainActor
+    private func tapToolbarButton(_ identifier: String, label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
+        let direct = app.buttons[identifier].firstMatch
+        if direct.waitForExistence(timeout: timeout) && direct.isHittable {
+            direct.press()
+            return
+        }
+        let overflow = firstExisting(app.popUpButtons["more toolbar items"].firstMatch, app.buttons["More"].firstMatch, timeout: 2)
+        if overflow.exists {
+            overflow.press()
+            let item = firstExisting(
+                app.menuItems[label].firstMatch,
+                app.buttons[label].firstMatch,
+                app.staticTexts[label].firstMatch,
+                timeout: 3
+            )
+            XCTAssertTrue(item.waitForExistence(timeout: 3))
+            item.press()
+            return
+        }
+        XCTAssertTrue(direct.waitForExistence(timeout: timeout))
+        direct.press()
+    }
+}

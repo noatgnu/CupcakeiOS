@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Cupcake records audio annotations for sessions and steps.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Cupcake records video annotations and scans reagent barcodes.</string>
+	<key>NFCReaderUsageDescription</key>
+	<string>Cupcake reads and writes passive NFC tags on reagent bottles, storage locations, and lab instruments.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Cupcake connects to Bluetooth Low Energy lab instruments such as balances, pH meters, and temperature probes to log readings into your protocol steps.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Cupcake transcribes audio annotations on-device.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.cupcake.oauth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>cupcake</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Cupcake Encrypted Notebook Backup</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>info.proteo.cupcake.backup</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Cupcake Encrypted Notebook Backup</string>
+			<key>UTTypeIdentifier</key>
+			<string>info.proteo.cupcake.backup</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cupcakebackup</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.cupcake.backup</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>
