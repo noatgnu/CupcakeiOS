@@ -13,6 +13,8 @@ struct ReagentPickerField: View {
     var suggestionButtonIdentifier = "reagentSuggestionButton"
     var unitPickerIdentifier = "reagentUnitPicker"
 
+    @FocusState private var isNameFieldFocused: Bool
+
     static let unitOptions = ["nL", "uL", "mL", "L", "ng", "ug", "mg", "g", "kg", "nM", "uM", "mM", "M", "ea", "pieces", "other"]
 
     private var suggestions: [CachedReagent] {
@@ -22,6 +24,7 @@ struct ReagentPickerField: View {
 
     var body: some View {
         TextField("Reagent name", text: $nameQuery)
+            .focused($isNameFieldFocused)
             .accessibilityIdentifier(nameFieldIdentifier)
             .onChange(of: nameQuery) { matchedReagentID = nil }
         ForEach(suggestions) { reagent in
@@ -29,6 +32,7 @@ struct ReagentPickerField: View {
                 nameQuery = reagent.name
                 unit = reagent.unit
                 matchedReagentID = reagent.clientID
+                isNameFieldFocused = false
             } label: {
                 Text("\(reagent.name) (\(reagent.unit))")
             }
@@ -41,6 +45,7 @@ struct ReagentPickerField: View {
             }
         }
         .accessibilityIdentifier(unitPickerIdentifier)
+        .onChange(of: unit) { isNameFieldFocused = false }
     }
 
     static func resolveReagent(

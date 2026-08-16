@@ -1899,6 +1899,119 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testStepReagentOfflineQueueThenDrainSyncsLive() throws {
+        let unique = Int(Date().timeIntervalSince1970)
+        let protocolTitle = "Step Reagent Queue Test Protocol \(unique)"
+        let reagentName = "QueueTestReagent \(unique)"
+        let seed = try seedProtocolWithStepViaAPI(protocolTitle: protocolTitle)
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+        signIn(app)
+
+        // The floating tab selector (which carries the Settings entry point on iOS/iPadOS) is
+        // deliberately hidden once a list view has drilled past its own root level, so Work
+        // Offline must be toggled here, at the Protocols root, before navigating into the step.
+        tapTab("Protocols", in: app, timeout: 10)
+        openConnectionSettings(in: app)
+        tapWorkOfflineToggle(in: app)
+        closeSettings(in: app)
+
+        tapTab("Protocols", in: app, timeout: 10)
+        let searchField = app.textFields["protocolSearchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 10))
+        replaceText(in: searchField, with: protocolTitle, in: app)
+
+        let protocolRow = waitForMatchAcrossTypes(
+            NSPredicate(format: "label == %@ OR value == %@", protocolTitle, protocolTitle),
+            in: app, timeout: 15
+        )
+        XCTAssertTrue(protocolRow.exists, "The protocol seeded via the API should sync down and appear once filtered by name")
+        protocolRow.tap()
+
+        let sectionRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sectionRow_'")).firstMatch
+        XCTAssertTrue(sectionRow.waitForExistence(timeout: 15), "The seeded section should sync down and render as a jump-nav row")
+        sectionRow.tap()
+
+        let stepRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'stepRow_'")).firstMatch
+        XCTAssertTrue(stepRow.waitForExistence(timeout: 15), "The seeded step should sync down and render as a row once its section is selected")
+        stepRow.tap()
+
+        let attachButton = app.buttons["attachReagentButton"]
+        XCTAssertTrue(attachButton.waitForExistence(timeout: 10), "Attach Reagent should be reachable regardless of Work Offline state")
+        attachButton.tap()
+
+        let nameField = app.textFields["reagentNameField"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 10))
+        nameField.tap()
+        nameField.typeText(reagentName)
+
+        selectPickerOption("reagentUnitPicker", option: "mg", in: app)
+
+        // Tapping the unit picker (a plain Button/Menu, not another text field) while the
+        // reagent-name field's keyboard was up should resign it via ReagentPickerField's own
+        // @FocusState wiring, rather than leaving it lingering over the Quantity field below.
+        let quantityField = app.textFields["reagentQuantityField"]
+        XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
+        quantityField.tap()
+        XCTAssertTrue(quantityField.isHittable, "The Quantity field should be reachable and not obscured by a keyboard that failed to dismiss")
+        quantityField.typeText("5")
+
+        app.buttons["saveReagentButton"].tap()
+
+        XCTAssertTrue(
+            waitForTextAppearing("\(reagentName): 5 mg", in: app, timeout: 10),
+            "The reagent should attach locally immediately, even while Work Offline is on"
+        )
+        XCTAssertFalse(
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'deleteReagentButton_'")).firstMatch.exists,
+            "A step reagent queued while offline shouldn't have a server ID yet, so its delete action shouldn't be reachable"
+        )
+
+        // Pop back out to the Protocols root so the floating tab selector (and Settings within
+        // it) is reachable again, then drain the outbox by turning Work Offline back off.
+        popBackToProtocolsRoot(in: app)
+        openConnectionSettings(in: app)
+        tapWorkOfflineToggle(in: app)
+        closeSettings(in: app)
+
+        tapTab("Protocols", in: app, timeout: 10)
+        replaceText(in: app.textFields["protocolSearchField"], with: protocolTitle, in: app)
+        waitForMatchAcrossTypes(
+            NSPredicate(format: "label == %@ OR value == %@", protocolTitle, protocolTitle),
+            in: app, timeout: 15
+        ).tap()
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sectionRow_'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'stepRow_'")).firstMatch.tap()
+
+        let deleteButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'deleteReagentButton_'")).firstMatch
+        XCTAssertTrue(
+            deleteButton.waitForExistence(timeout: 15),
+            "Turning Work Offline back off should replay the outbox and attach a real server ID to the queued step reagent"
+        )
+
+        let stepReagentsJSON = try getJSON("step-reagents/?step=\(seed.stepID)", deviceToken: seed.deviceToken)
+        let results = stepReagentsJSON["results"] as? [[String: Any]] ?? []
+        XCTAssertFalse(results.isEmpty, "The drained step reagent should now exist server-side under step-reagents/")
+        XCTAssertTrue(results.contains { ($0["step"] as? Int) == Int(seed.stepID) }, "The drained step reagent should reference the seeded step")
+    }
+
+    /// Pops out of a deeply-pushed Protocols detail stack (protocol -> section -> step) back to
+    /// the Protocols list root, where the floating tab selector reappears.
+    @MainActor
+    private func popBackToProtocolsRoot(in app: XCUIApplication, maxAttempts: Int = 5) {
+        for _ in 0..<maxAttempts {
+            if app.textFields["protocolSearchField"].exists { return }
+            let backButton = app.navigationBars.buttons.element(boundBy: 0)
+            guard backButton.exists else { break }
+            backButton.tap()
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(app.textFields["protocolSearchField"].waitForExistence(timeout: 10), "Should be able to pop back to the Protocols list root")
+    }
+
+    @MainActor
     func testEditCaptionsOnAudioAnnotationSyncsLive() throws {
         let unique = Int(Date().timeIntervalSince1970)
         let seed = try seedStepAudioAnnotationWithTranscriptionViaAPI(
@@ -3150,6 +3263,24 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         guard let sessionID = sessionJSON["id"] as? Int else { throw APISeedError.missingField("id") }
 
         return (deviceToken, Int64(sessionID), Int64(stepID), sessionName)
+    }
+
+    private func seedProtocolWithStepViaAPI(protocolTitle: String) throws -> (deviceToken: String, protocolID: Int64, stepID: Int64) {
+        let deviceToken = try fetchDeviceTokenViaAPI()
+        let protocolJSON = try postJSON("protocols/", body: ["protocol_title": protocolTitle, "enabled": false], deviceToken: deviceToken)
+        guard let protocolID = protocolJSON["id"] as? Int else { throw APISeedError.missingField("id") }
+
+        let sectionJSON = try postJSON("sections/", body: ["protocol": protocolID, "section_description": "Reagent Queue Section", "section_duration": 0], deviceToken: deviceToken)
+        guard let sectionID = sectionJSON["id"] as? Int else { throw APISeedError.missingField("id") }
+
+        let stepJSON = try postJSON(
+            "steps/",
+            body: ["protocol": protocolID, "step_section": sectionID, "step_description": "Reagent Queue Step", "order": 0],
+            deviceToken: deviceToken
+        )
+        guard let stepID = stepJSON["id"] as? Int else { throw APISeedError.missingField("id") }
+
+        return (deviceToken, Int64(protocolID), Int64(stepID))
     }
 
     private func findTimeKeeperIDViaAPI(sessionID: Int64, stepID: Int64, deviceToken: String) throws -> Int64 {
