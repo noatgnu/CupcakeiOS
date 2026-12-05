@@ -63,6 +63,7 @@ struct MolarityCalculatorAnnotationView: View {
     @State private var reagentSearchText = ""
     @State private var reagentSuggestions: [StoredReagentDTO] = []
     @State private var isSearchingReagents = false
+    @State private var resolvedBreadcrumbs: [Int64: String] = [:]
 
     private var showsMolecularWeightLookup: Bool {
         mode != .volumeFromStockVolumeAndConcentration
@@ -193,7 +194,7 @@ struct MolarityCalculatorAnnotationView: View {
                                 if let mw = reagent.molecularWeight.flatMap(Double.init) {
                                     Text("\(reagent.reagentName ?? "Unknown") (\(String(format: "%.2f", mw)) g/mol)")
                                 }
-                                if let breadcrumb = storageBreadcrumb(for: reagent.storageObject) ?? reagent.storageObjectName {
+                                if let breadcrumb = reagent.storageObject.flatMap({ resolvedBreadcrumbs[$0] }) ?? reagent.storageObjectName {
                                     Label(breadcrumb, systemImage: "shippingbox")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -214,6 +215,12 @@ struct MolarityCalculatorAnnotationView: View {
             isSearchingReagents = true
             defer { isSearchingReagents = false }
             reagentSuggestions = (try? await appSession.makeSyncServices().inventorySync.searchStoredReagentsWithMolecularWeight(search: reagentSearchText)) ?? []
+            for reagent in reagentSuggestions {
+                guard let storageObjectServerID = reagent.storageObject, resolvedBreadcrumbs[storageObjectServerID] == nil else { continue }
+                if let breadcrumb = await resolveBreadcrumb(for: storageObjectServerID) {
+                    resolvedBreadcrumbs[storageObjectServerID] = breadcrumb
+                }
+            }
         }
     }
 
@@ -224,14 +231,19 @@ struct MolarityCalculatorAnnotationView: View {
         reagentSuggestions = []
     }
 
-    private func storageBreadcrumb(for storageObjectServerID: Int64?) -> String? {
-        guard var current = storageObjectServerID.flatMap({ id in cachedStorageObjects.first { $0.serverID == id } }) else { return nil }
-        var names = [current.objectName]
-        while let parentID = current.storedAtServerID, let parent = cachedStorageObjects.first(where: { $0.serverID == parentID }) {
-            names.append(parent.objectName)
-            current = parent
-        }
-        return names.reversed().joined(separator: " › ")
+    private func resolveBreadcrumb(for storageObjectServerID: Int64) async -> String? {
+        await StorageBreadcrumbResolver.resolve(
+            startingAt: storageObjectServerID,
+            cacheLookup: { id in
+                cachedStorageObjects.first { $0.serverID == id }.map {
+                    StorageBreadcrumbResolver.Node(id: $0.serverID, name: $0.objectName, parentID: $0.storedAtServerID)
+                }
+            },
+            fetch: { id in
+                guard let dto = try? await appSession.makeSyncServices().inventorySync.fetchStorageObject(serverID: id) else { return nil }
+                return StorageBreadcrumbResolver.Node(id: dto.id, name: dto.objectName, parentID: dto.storedAt)
+            }
+        )
     }
 
     @ViewBuilder

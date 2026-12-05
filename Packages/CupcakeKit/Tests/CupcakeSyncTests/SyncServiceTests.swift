@@ -2554,6 +2554,28 @@ struct SyncServiceTests {
         #expect(remaining.isEmpty)
     }
 
+    @Test("InventorySyncService.fetchStorageObject GETs by ID and caches the result")
+    func storageObjectFetchCachesResult() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.httpMethod == "GET")
+            #expect(request.url!.path.hasSuffix("/storage-objects/5"))
+            let json = Data(#"{"id": 5, "object_type": "freezer", "object_name": "Freezer A", "object_description": null, "stored_at": 2}"#.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let container = try makeInMemoryContainer(for: [CachedStorageObject.self])
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let inventorySync = InventorySyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
+
+        let dto = try await inventorySync.fetchStorageObject(serverID: 5)
+        #expect(dto.objectName == "Freezer A")
+        #expect(dto.storedAt == 2)
+
+        let cached = try ModelContext(container).fetch(FetchDescriptor<CachedStorageObject>(predicate: #Predicate { $0.serverID == 5 })).first
+        #expect(cached?.objectName == "Freezer A")
+        #expect(cached?.storedAtServerID == 2)
+    }
+
     @Test("InstrumentSyncService.createInstrument POSTs the right body and caches the result")
     func instrumentCreateCachesResult() async throws {
         StubURLProtocol.handler = { request in
@@ -2574,6 +2596,57 @@ struct SyncServiceTests {
 
         let cached = try ModelContext(container).fetch(FetchDescriptor<CachedInstrument>(predicate: #Predicate { $0.serverID == 9 })).first
         #expect(cached?.instrumentName == "Test Centrifuge")
+    }
+
+    @Test("ProtocolsIOAccountSyncService.fetchStatus GETs the account endpoint")
+    func protocolsIOAccountFetchStatusNotConnected() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.httpMethod == "GET")
+            #expect(request.url!.path.hasSuffix("/protocols-io/account"))
+            let json = Data(#"{"connected": false}"#.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolsIOAccountSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let status = try await service.fetchStatus()
+        #expect(status.connected == false)
+        #expect(status.username == nil)
+    }
+
+    @Test("ProtocolsIOAccountSyncService.connect POSTs the token and returns the connected account")
+    func protocolsIOAccountConnectSavesToken() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.httpMethod == "POST")
+            #expect(request.url!.path.hasSuffix("/protocols-io/account"))
+            let body = try #require(request.httpBodyStream).readAllData()
+            let sentJSON = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            #expect(sentJSON["access_token"] as? String == "secret-token")
+            let json = Data(#"{"connected": true, "username": "jdoe", "name": "Jane Doe", "connected_at": "2026-10-25T00:00:00Z", "last_used_at": null}"#.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolsIOAccountSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let status = try await service.connect(accessToken: "secret-token")
+        #expect(status.connected == true)
+        #expect(status.username == "jdoe")
+    }
+
+    @Test("ProtocolsIOAccountSyncService.disconnect DELETEs the disconnect endpoint")
+    func protocolsIOAccountDisconnectRemovesToken() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.httpMethod == "DELETE")
+            #expect(request.url!.path.hasSuffix("/protocols-io/account/disconnect"))
+            return (HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolsIOAccountSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        try await service.disconnect()
     }
 
     @Test("InstrumentSyncService.updateInstrument PATCHes the right path and updates the cache")
@@ -4316,6 +4389,7 @@ struct SyncServiceTests {
     @Test("ProtocolSyncService.importFromProtocolsIO POSTs the URL and caches the imported protocol")
     func protocolImportFromProtocolsIOCachesResult() async throws {
         StubURLProtocol.handler = { request in
+            #expect(request.url!.path.hasSuffix("/protocols-io/protocols/import"))
             let body = try #require(request.httpBodyStream).readAllData()
             let sentJSON = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
             #expect(sentJSON["url"] as? String == "https://www.protocols.io/view/example")
@@ -4335,6 +4409,87 @@ struct SyncServiceTests {
         let cached = try context.fetch(FetchDescriptor<CachedProtocol>(predicate: #Predicate { $0.clientID == clientID })).first
         #expect(cached?.serverID == 99)
         #expect(cached?.protocolTitle == "Imported Protocol")
+    }
+
+    @Test("ProtocolSyncService.importFromProtocolsIOAccount POSTs the protocol reference and caches the result")
+    func protocolImportFromProtocolsIOAccountCachesResult() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.url!.path.hasSuffix("/protocols-io/protocols/import_from_account"))
+            let body = try #require(request.httpBodyStream).readAllData()
+            let sentJSON = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            #expect(sentJSON["protocol"] as? String == "my-protocol-uri")
+            let json = Data("""
+            {"id": 101, "protocol_title": "From My Account", "enabled": false, "sections": []}
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let container = try makeInMemoryContainer(for: [CachedProtocol.self, CachedProtocolSection.self, CachedProtocolStep.self])
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
+
+        let clientID = try await service.importFromProtocolsIOAccount(reference: "my-protocol-uri")
+
+        let context = ModelContext(container)
+        let cached = try context.fetch(FetchDescriptor<CachedProtocol>(predicate: #Predicate { $0.clientID == clientID })).first
+        #expect(cached?.serverID == 101)
+    }
+
+    @Test("ProtocolsIOBrowseSyncService.workspaceItems GETs with the workspace query and decodes folders")
+    func protocolsIOBrowseWorkspaceItemsDecodesFolders() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.httpMethod == "GET")
+            #expect(request.url!.path.hasSuffix("/protocols-io/browse/workspace_items"))
+            let query = try #require(request.url?.query)
+            #expect(query.contains("workspace=my-workspace"))
+            let json = Data("""
+            {
+                "items": [{"kind": "folder", "title": "Sample Prep", "guid": "abc", "parent_guid": null, "has_subfolders": false, "workspace": {"id": 1, "title": "My Workspace"}}],
+                "page": 1, "total_pages": 1, "total_results": 1, "has_next": false
+            }
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolsIOBrowseSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let page = try await service.workspaceItems(workspace: "my-workspace")
+        #expect(page.items.count == 1)
+        #expect(page.items.first?.isFolder == true)
+        #expect(page.items.first?.title == "Sample Prep")
+        #expect(page.items.first?.guid == "abc")
+        #expect(page.items.first?.hasSubfolders == false)
+        #expect(page.items.first?.workspace?.title == "My Workspace")
+    }
+
+    @Test("ProtocolsIOBrowseSyncService.folderItems decodes a mix of folders and protocols")
+    func protocolsIOBrowseFolderItemsDecodesMixedKinds() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.url!.path.hasSuffix("/protocols-io/browse/folder_items"))
+            let json = Data("""
+            {
+                "items": [
+                    {"kind": "folder", "title": "Nested", "guid": "nested-guid", "parent_guid": "abc", "has_subfolders": false, "workspace": null},
+                    {"kind": "protocol", "title": "Extraction Protocol", "id": 55, "uri": "extraction-protocol", "protocol_type": "protocol", "importable": true, "workspace": null}
+                ],
+                "page": 1, "total_pages": 1, "total_results": 2, "has_next": false
+            }
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolsIOBrowseSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let page = try await service.folderItems(folder: "abc")
+        #expect(page.items.count == 2)
+        #expect(page.items[0].isFolder == true)
+        #expect(page.items[0].parentGuid == "abc")
+        #expect(page.items[1].isFolder == false)
+        #expect(page.items[1].uri == "extraction-protocol")
+        #expect(page.items[1].protocolType == "protocol")
+        #expect(page.items[1].importable == true)
     }
 
     @Test("ProtocolSyncService.fetchExportURL parses the signed download URL")
@@ -4915,6 +5070,208 @@ struct SyncServiceTests {
         } catch {
             #expect(error.userFacingMessage == "Permission denied: cannot view this metadata table")
         }
+    }
+
+    @Test("ProtocolsIOExportSyncService.exportProtocol POSTs the target and scaling factor and returns the task id")
+    func protocolsIOExportProtocolQueuesTask() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.url!.path.hasSuffix("/protocols-io/protocols/40/export"))
+            let body = try #require(request.httpBodyStream).readAllData()
+            let sentJSON = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            #expect(sentJSON["target"] as? String == "some-protocol-uri")
+            #expect(sentJSON["scaling_factor"] as? Double == 2.0)
+            let json = Data(#"{"task_id": "11111111-1111-1111-1111-111111111111", "message": "protocols.io export queued"}"#.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 202, httpVersion: nil, headerFields: nil)!, json)
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolsIOExportSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let taskID = try await service.exportProtocol(protocolServerID: 40, target: "some-protocol-uri", scalingFactor: 2.0)
+        #expect(taskID == "11111111-1111-1111-1111-111111111111")
+    }
+
+    @Test("ProtocolsIOExportSyncService.fetchExports decodes the protocols.io identifiers of a past export")
+    func protocolsIOExportFetchExportsDecodesResult() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.url!.path.hasSuffix("/protocols-io/protocols/40/exports"))
+            let json = Data("""
+            [{
+                "id": 1, "protocol": 40, "session": null, "variation_hash": "",
+                "exported_by": 7, "exported_by_username": "jdoe",
+                "protocols_io_id": 555, "protocols_io_guid": "guid-555",
+                "protocols_io_uri": "my-protocol", "protocols_io_url": "https://www.protocols.io/view/my-protocol",
+                "step_ids": [1, 2, 3], "exported_at": "2026-10-25T00:00:00Z"
+            }]
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolsIOExportSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let exports = try await service.fetchExports(protocolServerID: 40)
+        #expect(exports.count == 1)
+        #expect(exports[0].protocolID == 40)
+        #expect(exports[0].protocolsIoGuid == "guid-555")
+        #expect(exports[0].protocolsIoUrl == "https://www.protocols.io/view/my-protocol")
+        #expect(exports[0].exportedByUsername == "jdoe")
+        #expect(exports[0].stepIds == [1, 2, 3])
+    }
+
+    @Test("ProtocolsIOExportSyncService.exportSession POSTs the session export body and returns the task id")
+    func protocolsIOExportSessionQueuesTask() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.url!.path.hasSuffix("/protocols-io/sessions/9/export"))
+            let body = try #require(request.httpBodyStream).readAllData()
+            let sentJSON = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            #expect(sentJSON["protocols"] as? [Int] == [40, 41])
+            #expect(sentJSON["new_runs"] as? Bool == true)
+            #expect(sentJSON["folder"] as? String == "folder-guid")
+            let json = Data(#"{"task_id": "task-9", "message": "protocols.io session export queued"}"#.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 202, httpVersion: nil, headerFields: nil)!, json)
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolsIOExportSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let taskID = try await service.exportSession(sessionServerID: 9, protocolIDs: [40, 41], newRuns: true, folder: "folder-guid")
+        #expect(taskID == "task-9")
+    }
+
+    @Test("ProtocolsIOExportSyncService.fetchSessionStatus decodes per-protocol export readiness")
+    func protocolsIOExportFetchSessionStatusDecodesResult() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.url!.path.hasSuffix("/protocols-io/sessions/9/status"))
+            let json = Data("""
+            [{
+                "protocol": 40, "protocol_title": "Sample Prep",
+                "protocol_export": null, "varied_steps": 2,
+                "run": {
+                    "id": 3, "session": 9, "protocol": 40, "protocol_title": "Sample Prep",
+                    "protocol_export": null, "exported_by": 7, "exported_by_username": "jdoe",
+                    "record_id": 77, "record_guid": "run-guid", "record_url": "https://www.protocols.io/run/run-guid",
+                    "item_id": 1, "title": "Run", "comment_count": 4,
+                    "created_at": "2026-10-25T00:00:00Z", "exported_at": "2026-10-25T00:00:00Z"
+                },
+                "run_is_current": false
+            }]
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = ProtocolsIOExportSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let entries = try await service.fetchSessionStatus(sessionServerID: 9)
+        #expect(entries.count == 1)
+        #expect(entries[0].protocolID == 40)
+        #expect(entries[0].variedSteps == 2)
+        #expect(entries[0].runIsCurrent == false)
+        #expect(entries[0].run?.recordGuid == "run-guid")
+        #expect(entries[0].run?.commentCount == 4)
+    }
+
+    @Test("VocabularySyncService.list GETs with filters and decodes a paginated page")
+    func vocabularyListDecodesPaginatedResult() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.url!.path.hasSuffix("/vocabularies"))
+            let query = try #require(request.url?.query)
+            #expect(query.contains("search=prot"))
+            #expect(query.contains("provider=addon"))
+            let json = Data("""
+            {
+                "count": 1, "next": null, "previous": null,
+                "results": [{
+                    "id": 1, "key": "protocols_io_reagent", "label": "protocols.io Reagent", "kind": "reagent",
+                    "description": "", "provider": "addon", "storage": "terms", "status": "active",
+                    "approved": true, "lab_group": null, "lab_group_name": null, "owner": null, "owner_username": null,
+                    "plugin": null, "plugin_name": null, "sdrf_short_name": "", "live_search": true, "can_manage": false,
+                    "term_count": 12, "last_loaded_at": null, "last_error": null,
+                    "created_at": "2026-11-18T00:00:00Z", "updated_at": "2026-11-18T00:00:00Z"
+                }]
+            }
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = VocabularySyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let page = try await service.list(provider: "addon", search: "prot")
+        #expect(page.count == 1)
+        #expect(page.results.first?.key == "protocols_io_reagent")
+        #expect(page.results.first?.termCount == 12)
+        #expect(page.results.first?.liveSearch == true)
+    }
+
+    @Test("VocabularySyncService.fetchTerms GETs with the vocabulary key and decodes terms")
+    func vocabularyFetchTermsDecodesResult() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.url!.path.hasSuffix("/vocabulary-terms"))
+            let query = try #require(request.url?.query)
+            #expect(query.contains("vocabulary=mondo"))
+            let json = Data("""
+            {
+                "count": 1, "next": null, "previous": null,
+                "results": [{
+                    "id": 5, "vocabulary": "mondo", "external_id": "MONDO:0005015", "name": "diabetes mellitus",
+                    "description": "A disease of abnormal carbohydrate metabolism", "synonyms": ["DM"],
+                    "obsolete": false, "fetched_at": "2026-11-18T00:00:00Z"
+                }]
+            }
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = VocabularySyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let page = try await service.fetchTerms(vocabularyKey: "mondo")
+        #expect(page.results.first?.name == "diabetes mellitus")
+        #expect(page.results.first?.synonyms == ["DM"])
+    }
+
+    @Test("MetadataTableSyncService.fetchDetail decodes a share token when the table has one")
+    func metadataTableFetchDetailDecodesShareToken() async throws {
+        StubURLProtocol.handler = { request in
+            let json = Data("""
+            {
+                "id": 7, "name": "Sample Table", "description": null, "sample_count": 3, "version": "1.0",
+                "owner": 1, "owner_username": "jdoe", "lab_group": null, "lab_group_name": null,
+                "is_published": false, "is_locked": false, "column_count": 0, "sample_range": null,
+                "can_edit": true, "columns": [], "share_token": "11111111-1111-1111-1111-111111111111"
+            }
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = MetadataTableSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let dto = try await service.fetchDetail(tableServerID: 7)
+        #expect(dto.shareToken == "11111111-1111-1111-1111-111111111111")
+    }
+
+    @Test("MetadataTableSyncService.generateShareToken POSTs and returns the new token")
+    func metadataTableGenerateShareTokenReturnsToken() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.httpMethod == "POST")
+            #expect(request.url!.path.hasSuffix("/metadata-tables/7/generate_share_token"))
+            let json = Data(#"{"share_token": "22222222-2222-2222-2222-222222222222"}"#.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = MetadataTableSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        let token = try await service.generateShareToken(tableServerID: 7)
+        #expect(token == "22222222-2222-2222-2222-222222222222")
+    }
+
+    @Test("MetadataTableSyncService.revokeShareToken DELETEs the revoke endpoint")
+    func metadataTableRevokeShareTokenSendsDelete() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.httpMethod == "DELETE")
+            #expect(request.url!.path.hasSuffix("/metadata-tables/7/revoke_share_token"))
+            return (HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = MetadataTableSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        try await service.revokeShareToken(tableServerID: 7)
     }
 
 }

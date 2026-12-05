@@ -45,6 +45,10 @@ struct SyncServices {
     let userProfileSync: UserProfileSyncService
     let deviceTokenSync: DeviceTokenSyncService
     let asyncTaskSync: AsyncTaskSyncService
+    let protocolsIOAccountSync: ProtocolsIOAccountSyncService
+    let protocolsIOBrowseSync: ProtocolsIOBrowseSyncService
+    let protocolsIOExportSync: ProtocolsIOExportSyncService
+    let vocabularySync: VocabularySyncService
 }
 
 @Observable
@@ -690,6 +694,10 @@ final class AppSession {
         let userProfileSync = UserProfileSyncService(apiClient: client, deviceToken: { tokenSnapshot })
         let deviceTokenSync = DeviceTokenSyncService(apiClient: client, deviceToken: { tokenSnapshot })
         let asyncTaskSync = AsyncTaskSyncService(apiClient: client, deviceToken: { tokenSnapshot })
+        let protocolsIOAccountSync = ProtocolsIOAccountSyncService(apiClient: client, deviceToken: { tokenSnapshot })
+        let protocolsIOBrowseSync = ProtocolsIOBrowseSyncService(apiClient: client, deviceToken: { tokenSnapshot })
+        let protocolsIOExportSync = ProtocolsIOExportSyncService(apiClient: client, deviceToken: { tokenSnapshot })
+        let vocabularySync = VocabularySyncService(apiClient: client, deviceToken: { tokenSnapshot })
         return SyncServices(
             protocolSync: protocolSync,
             sessionSync: sessionSync,
@@ -720,7 +728,11 @@ final class AppSession {
             ontologySearchSync: ontologySearchSync,
             userProfileSync: userProfileSync,
             deviceTokenSync: deviceTokenSync,
-            asyncTaskSync: asyncTaskSync
+            asyncTaskSync: asyncTaskSync,
+            protocolsIOAccountSync: protocolsIOAccountSync,
+            protocolsIOBrowseSync: protocolsIOBrowseSync,
+            protocolsIOExportSync: protocolsIOExportSync,
+            vocabularySync: vocabularySync
         )
     }
 

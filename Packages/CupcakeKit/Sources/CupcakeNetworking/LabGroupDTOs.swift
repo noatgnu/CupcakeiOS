@@ -143,3 +143,19 @@ public struct RemoveLabGroupMemberRequest: Encodable, Sendable {
         self.userID = userID
     }
 }
+
+public struct AddLabGroupMemberRequest: Encodable, Sendable {
+    public var userID: Int64
+
+    private enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+    }
+
+    public init(userID: Int64) {
+        self.userID = userID
+    }
+}
+
+public struct AddLabGroupMemberResponse: Decodable, Sendable {
+    public let message: String
+}

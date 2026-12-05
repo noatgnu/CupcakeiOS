@@ -2,13 +2,19 @@ import SwiftUI
 
 struct SettingsView: View {
     private enum Section: Hashable {
-        case appearance, account, deviceTokens, connection, metadata, offlineOntologyData, ontologyBrowser, transcription
+        case appearance, account, deviceTokens, connection, protocolsIOAccount, metadata, offlineOntologyData, ontologyBrowser, vocabularyBrowser, transcription
     }
 
     @Environment(AppSession.self) private var appSession
     @State private var selectedSection: Section?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dismissWindow) private var dismissWindow
+
+    #if os(macOS)
+    private let helpManualURL = URL(string: "https://noatgnu.github.io/cupcake-manual/cupcake-macos/latest/index.html")!
+    #else
+    private let helpManualURL = URL(string: "https://noatgnu.github.io/cupcake-manual/cupcake-ios/latest/index.html")!
+    #endif
 
     private func close() {
         if PlatformWindowPreference.prefersSeparateWindow {
@@ -52,6 +58,9 @@ struct SettingsView: View {
                     Label("Connection", systemImage: "wifi.slash")
                         .tag(Section.connection)
                         .accessibilityIdentifier("settingsSidebarItem_connection")
+                    Label("protocols.io", systemImage: "link")
+                        .tag(Section.protocolsIOAccount)
+                        .accessibilityIdentifier("settingsSidebarItem_protocolsIOAccount")
                 }
                 Label("Metadata", systemImage: "tablecells")
                     .tag(Section.metadata)
@@ -62,9 +71,18 @@ struct SettingsView: View {
                 Label("Ontology Browser", systemImage: "magnifyingglass")
                     .tag(Section.ontologyBrowser)
                     .accessibilityIdentifier("settingsSidebarItem_ontologyBrowser")
+                if appSession.isAuthenticated {
+                    Label("Vocabularies", systemImage: "character.book.closed")
+                        .tag(Section.vocabularyBrowser)
+                        .accessibilityIdentifier("settingsSidebarItem_vocabularyBrowser")
+                }
                 Label("Transcription", systemImage: "waveform")
                     .tag(Section.transcription)
                     .accessibilityIdentifier("settingsSidebarItem_transcription")
+                Link(destination: helpManualURL) {
+                    Label("Help", systemImage: "questionmark.circle")
+                }
+                .accessibilityIdentifier("settingsSidebarItem_help")
             }
             .accessibilityIdentifier("settingsSidebarList")
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
@@ -84,12 +102,16 @@ struct SettingsView: View {
                     DeviceTokensView()
                 case .connection:
                     ConnectionSettingsView()
+                case .protocolsIOAccount:
+                    ProtocolsIOAccountSettingsView()
                 case .metadata:
                     MetadataSettingsView()
                 case .offlineOntologyData:
                     OfflineOntologyDataView()
                 case .ontologyBrowser:
                     OntologyBrowserView()
+                case .vocabularyBrowser:
+                    VocabularyBrowserView()
                 case .transcription:
                     TranscriptionSettingsView()
                 case nil:

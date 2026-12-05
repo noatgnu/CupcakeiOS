@@ -158,6 +158,19 @@ public actor LabGroupSyncService {
     }
 
     @discardableResult
+    public func addMember(labGroupServerID: Int64, userServerID: Int64) async throws -> AddLabGroupMemberResponse {
+        guard let token = deviceToken() else {
+            throw LabGroupSyncError.noDeviceToken
+        }
+        return try await apiClient.send(
+            "lab-groups/\(labGroupServerID)/add_member/",
+            method: .post,
+            body: AddLabGroupMemberRequest(userID: userServerID),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+    }
+
+    @discardableResult
     public func inviteUser(labGroupServerID: Int64, email: String, message: String?) async throws -> LabGroupInvitationDTO {
         guard let token = deviceToken() else {
             throw LabGroupSyncError.noDeviceToken

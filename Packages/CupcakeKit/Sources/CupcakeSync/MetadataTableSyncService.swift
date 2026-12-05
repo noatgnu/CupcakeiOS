@@ -92,6 +92,44 @@ public actor MetadataTableSyncService {
     }
 
     @discardableResult
+    public func generateShareToken(tableServerID: Int64) async throws -> String {
+        guard let token = deviceToken() else {
+            throw MetadataTableSyncError.noDeviceToken
+        }
+        let response: ShareTokenResponse = try await apiClient.send(
+            "metadata-tables/\(tableServerID)/generate_share_token/",
+            method: .post,
+            body: EmptyEncodable(),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        return response.shareToken
+    }
+
+    @discardableResult
+    public func removeSamples(tableServerID: Int64, sampleIndices: [Int]) async throws -> SamplesRemovedResponse {
+        guard let token = deviceToken() else {
+            throw MetadataTableSyncError.noDeviceToken
+        }
+        return try await apiClient.send(
+            "metadata-tables/\(tableServerID)/remove_samples/",
+            method: .post,
+            body: RemoveSamplesRequest(sampleIndices: sampleIndices),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+    }
+
+    public func revokeShareToken(tableServerID: Int64) async throws {
+        guard let token = deviceToken() else {
+            throw MetadataTableSyncError.noDeviceToken
+        }
+        try await apiClient.sendNoContent(
+            "metadata-tables/\(tableServerID)/revoke_share_token/",
+            method: .delete,
+            authorizationHeader: "DeviceToken \(token)"
+        )
+    }
+
+    @discardableResult
     public func advancedAutofill(tableServerID: Int64, request: AdvancedAutofillRequest) async throws -> AdvancedAutofillResponse {
         guard let token = deviceToken() else {
             throw MetadataTableSyncError.noDeviceToken
@@ -108,3 +146,5 @@ public actor MetadataTableSyncService {
 public enum MetadataTableSyncError: Error {
     case noDeviceToken
 }
+
+private struct EmptyEncodable: Encodable, Sendable {}

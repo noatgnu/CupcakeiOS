@@ -80,6 +80,7 @@ struct MetadataTableDetailView: View {
     @State private var isShowingExportedTaskMessage = false
     @State private var isShowingImportPicker = false
     @State private var isImporting = false
+    @State private var isShowingShareSheet = false
     @State private var replaceExistingOnImport = false
     @State private var importScope: AsyncMetadataImportScope = .userMetadata
     @State private var pendingAsyncTaskCount = 0
@@ -181,6 +182,15 @@ struct MetadataTableDetailView: View {
             }
             if canEdit {
                 ToolbarItem {
+                    Button {
+                        isShowingShareSheet = true
+                    } label: {
+                        Label("Share", systemImage: "link")
+                    }
+                    .accessibilityIdentifier("shareMetadataTableButton")
+                    .help("Share Table")
+                }
+                ToolbarItem {
                     Menu {
                         Toggle("Replace Existing Data", isOn: $replaceExistingOnImport)
                             .accessibilityIdentifier("importReplaceExistingToggle")
@@ -241,6 +251,9 @@ struct MetadataTableDetailView: View {
             NavigationStack {
                 AsyncTaskCenterView()
             }
+        }
+        .sheet(isPresented: $isShowingShareSheet) {
+            ShareMetadataTableSheet(metadataTableServerID: metadataTableServerID)
         }
         .onChange(of: isShowingAsyncTaskCenter) { _, isShowing in
             if !isShowing {

@@ -20,6 +20,7 @@ struct ProtocolListView: View {
     @State private var isShowingNewProtocolSheet = false
     @State private var isShowingSyncIssues = false
     @State private var isShowingImportSheet = false
+    @State private var isShowingBrowseSheet = false
     @State private var pathStack: [BreadcrumbSegment] = [BreadcrumbSegment(id: nil, name: "All Protocols")]
     @State private var listFilter: ProtocolListFilter?
     @State private var filteredServerIDs: Set<Int64> = []
@@ -114,8 +115,9 @@ struct ProtocolListView: View {
                         .accessibilityIdentifier("protocolFilterMenu")
                     }
                     ToolbarItem {
-                        Button {
-                            isShowingImportSheet = true
+                        Menu {
+                            Button("From a Link…") { isShowingImportSheet = true }
+                            Button("Browse My Account…") { isShowingBrowseSheet = true }
                         } label: {
                             Label("Import from protocols.io…", systemImage: "square.and.arrow.down")
                         }
@@ -180,6 +182,9 @@ struct ProtocolListView: View {
             }
             .sheet(isPresented: $isShowingImportSheet) {
                 ImportProtocolFromURLSheet()
+            }
+            .sheet(isPresented: $isShowingBrowseSheet) {
+                ProtocolsIOBrowseSheet()
             }
             .sheet(isPresented: $isShowingSyncIssues) {
                 NavigationStack {

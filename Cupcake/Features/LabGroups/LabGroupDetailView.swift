@@ -19,6 +19,10 @@ struct LabGroupDetailView: View {
     @State private var isSendingInvite = false
     @State private var errorMessage: String?
     @State private var isShowingError = false
+    @State private var addMemberSearchText = ""
+    @State private var addMemberSearchResults: [UserDTO] = []
+    @State private var isSearchingUsersToAdd = false
+    @State private var isAddingMember = false
 
     private var group: CachedLabGroup? {
         groups.first(where: { $0.serverID == labGroupServerID })
@@ -87,6 +91,34 @@ struct LabGroupDetailView: View {
                         }
                     }
 
+                    if appSession.isStaff {
+                        Section("Add Member (Staff)") {
+                            TextField("Search users…", text: $addMemberSearchText)
+                                .accessibilityIdentifier("addMemberSearchField")
+                                #if os(iOS)
+                                .textInputAutocapitalization(.never)
+                                #endif
+                            if isSearchingUsersToAdd {
+                                ProgressView()
+                            } else {
+                                ForEach(addMemberSearchResults) { user in
+                                    HStack {
+                                        Text(user.username)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Button("Add") {
+                                            Task { await addMemberDirectly(user) }
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .disabled(isAddingMember)
+                                        .accessibilityIdentifier("addMemberDirectlyButton_\(user.username)")
+                                    }
+                                    .accessibilityIdentifier("addMemberSearchRow_\(user.username)")
+                                }
+                            }
+                        }
+                    }
+
                     if !group.isCreator && group.isMember {
                         Section {
                             Button("Leave Lab Group", role: .destructive) {
@@ -111,6 +143,17 @@ struct LabGroupDetailView: View {
                 }
                 .task(id: labGroupServerID) {
                     await loadMembers()
+                }
+                .task(id: addMemberSearchText) {
+                    guard !addMemberSearchText.isEmpty else {
+                        addMemberSearchResults = []
+                        return
+                    }
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    guard !Task.isCancelled else { return }
+                    isSearchingUsersToAdd = true
+                    defer { isSearchingUsersToAdd = false }
+                    addMemberSearchResults = (try? await appSession.makeSyncServices().userProfileSync.searchUsers(query: addMemberSearchText)) ?? []
                 }
                 .sheet(isPresented: $isShowingInviteSheet) {
                     inviteSheet
@@ -195,6 +238,20 @@ struct LabGroupDetailView: View {
             isShowingInviteSheet = false
         } catch {
             errorMessage = error.userFacingMessage
+        }
+    }
+
+    private func addMemberDirectly(_ user: UserDTO) async {
+        isAddingMember = true
+        defer { isAddingMember = false }
+        do {
+            try await appSession.makeSyncServices().labGroupSync.addMember(labGroupServerID: labGroupServerID, userServerID: user.id)
+            addMemberSearchText = ""
+            addMemberSearchResults = []
+            await loadMembers()
+        } catch {
+            errorMessage = error.userFacingMessage
+            isShowingError = true
         }
     }
 

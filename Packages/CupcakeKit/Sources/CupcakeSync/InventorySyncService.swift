@@ -80,6 +80,16 @@ public actor InventorySyncService {
         return dto
     }
 
+    @discardableResult
+    public func fetchStorageObject(serverID: Int64) async throws -> StorageObjectDTO {
+        guard let token = deviceToken() else {
+            throw InventorySyncError.noDeviceToken
+        }
+        let dto: StorageObjectDTO = try await apiClient.get("storage-objects/\(serverID)/", authorizationHeader: "DeviceToken \(token)")
+        try await store.upsertStorageObjects([dto])
+        return dto
+    }
+
     public func deleteStorageObject(serverID: Int64) async throws {
         guard let token = deviceToken() else {
             throw InventorySyncError.noDeviceToken

@@ -37,9 +37,27 @@ public actor ProtocolSyncService {
             throw ProtocolSyncError.noDeviceToken
         }
         let dto: ProtocolDTO = try await apiClient.send(
-            "protocols/import_from_protocols_io/",
+            "protocols-io/protocols/import/",
             method: .post,
             body: ImportProtocolFromURLRequest(url: url),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.upsert([dto])
+        guard let clientID = try await store.clientID(serverID: dto.id) else {
+            throw ProtocolSyncError.importFailed
+        }
+        return clientID
+    }
+
+    @discardableResult
+    public func importFromProtocolsIOAccount(reference: String) async throws -> UUID {
+        guard let token = deviceToken() else {
+            throw ProtocolSyncError.noDeviceToken
+        }
+        let dto: ProtocolDTO = try await apiClient.send(
+            "protocols-io/protocols/import_from_account/",
+            method: .post,
+            body: ImportProtocolFromAccountRequest(protocolReference: reference),
             authorizationHeader: "DeviceToken \(token)"
         )
         try await store.upsert([dto])

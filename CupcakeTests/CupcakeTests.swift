@@ -107,6 +107,73 @@ struct CupcakeTests {
         #expect(UnimodMapping.modificationType(from: "Something else entirely") == nil)
     }
 
+    @Test("StorageBreadcrumbResolver builds the full chain from cache alone when every link is already cached")
+    func storageBreadcrumbResolverUsesCacheOnly() async {
+        let cache: [Int64: StorageBreadcrumbResolver.Node] = [
+            7: StorageBreadcrumbResolver.Node(id: 7, name: "Box 7", parentID: 2),
+            2: StorageBreadcrumbResolver.Node(id: 2, name: "Shelf 2", parentID: 1),
+            1: StorageBreadcrumbResolver.Node(id: 1, name: "Lab A Freezer", parentID: nil),
+        ]
+        var fetchCallCount = 0
+
+        let result = await StorageBreadcrumbResolver.resolve(
+            startingAt: 7,
+            cacheLookup: { cache[$0] },
+            fetch: { _ in fetchCallCount += 1; return nil }
+        )
+
+        #expect(result == "Lab A Freezer › Shelf 2 › Box 7")
+        #expect(fetchCallCount == 0)
+    }
+
+    @Test("StorageBreadcrumbResolver falls back to a network fetch for any ancestor missing from the cache")
+    func storageBreadcrumbResolverFallsBackToFetchForMissingAncestors() async {
+        let cache: [Int64: StorageBreadcrumbResolver.Node] = [
+            7: StorageBreadcrumbResolver.Node(id: 7, name: "Box 7", parentID: 2),
+        ]
+        let remote: [Int64: StorageBreadcrumbResolver.Node] = [
+            2: StorageBreadcrumbResolver.Node(id: 2, name: "Shelf 2", parentID: 1),
+            1: StorageBreadcrumbResolver.Node(id: 1, name: "Lab A Freezer", parentID: nil),
+        ]
+        var fetchedIDs: [Int64] = []
+
+        let result = await StorageBreadcrumbResolver.resolve(
+            startingAt: 7,
+            cacheLookup: { cache[$0] },
+            fetch: { id in fetchedIDs.append(id); return remote[id] }
+        )
+
+        #expect(result == "Lab A Freezer › Shelf 2 › Box 7")
+        #expect(fetchedIDs == [2, 1])
+    }
+
+    @Test("StorageBreadcrumbResolver stops at a self-referential parent chain instead of hanging")
+    func storageBreadcrumbResolverGuardsAgainstCycles() async {
+        let cache: [Int64: StorageBreadcrumbResolver.Node] = [
+            1: StorageBreadcrumbResolver.Node(id: 1, name: "A", parentID: 2),
+            2: StorageBreadcrumbResolver.Node(id: 2, name: "B", parentID: 1),
+        ]
+
+        let result = await StorageBreadcrumbResolver.resolve(
+            startingAt: 1,
+            cacheLookup: { cache[$0] },
+            fetch: { _ in nil }
+        )
+
+        #expect(result == "B › A")
+    }
+
+    @Test("StorageBreadcrumbResolver returns nil when the starting object is neither cached nor fetchable")
+    func storageBreadcrumbResolverReturnsNilWhenUnresolvable() async {
+        let result = await StorageBreadcrumbResolver.resolve(
+            startingAt: 99,
+            cacheLookup: { _ in nil },
+            fetch: { _ in nil }
+        )
+
+        #expect(result == nil)
+    }
+
     @Test("SampleIndexTextParser parses comma/range text into sorted unique indices")
     func sampleIndexTextParserParsesRangesAndCommas() {
         #expect(SampleIndexTextParser.parse("1-3, 5") == [1, 2, 3, 5])

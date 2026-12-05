@@ -122,6 +122,7 @@ public struct MetadataTableDTO: Decodable, Sendable, Identifiable {
     public let sampleRange: String?
     public let canEdit: Bool
     public let columns: [MetadataColumnDTO]
+    public let shareToken: String?
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -140,11 +141,12 @@ public struct MetadataTableDTO: Decodable, Sendable, Identifiable {
         sampleRange = try container.decodeIfPresent(String.self, forKey: .sampleRange)
         canEdit = try container.decode(Bool.self, forKey: .canEdit)
         columns = try container.decode([MetadataColumnDTO].self, forKey: .columns)
+        shareToken = try container.decodeIfPresent(String.self, forKey: .shareToken)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, description, sampleCount, version, owner, ownerUsername
-        case labGroup, labGroupName, isPublished, isLocked, columnCount, sampleRange, canEdit, columns
+        case labGroup, labGroupName, isPublished, isLocked, columnCount, sampleRange, canEdit, columns, shareToken
     }
 }
 
@@ -628,4 +630,22 @@ public struct AdvancedAutofillResponse: Decodable, Sendable {
     public let columnsModified: Int?
     public let variationsCombinations: Int?
     public let strategy: String?
+}
+
+public struct ShareTokenResponse: Decodable, Sendable {
+    public let shareToken: String
+}
+
+public struct RemoveSamplesRequest: Encodable, Sendable {
+    public let sampleIndices: [Int]
+
+    public init(sampleIndices: [Int]) {
+        self.sampleIndices = sampleIndices
+    }
+}
+
+public struct SamplesRemovedResponse: Decodable, Sendable {
+    public let oldSampleCount: Int
+    public let newSampleCount: Int
+    public let removed: [Int]
 }

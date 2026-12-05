@@ -55,6 +55,7 @@ struct ProtocolDetailView: View {
     @State private var stepDetailTarget: UUID?
     @State private var selectedSectionID: UUID?
     @State private var isShowingAccessSheet = false
+    @State private var isShowingProtocolsIOExportSheet = false
 
     private var sections: [CachedProtocolSection] {
         protocolModel.sections.sorted { $0.order < $1.order }
@@ -143,6 +144,11 @@ struct ProtocolDetailView: View {
         .sheet(isPresented: $isShowingAccessSheet) {
             if let protocolServerID = protocolModel.serverID {
                 AccessManagementView(target: .protocolResource(serverID: protocolServerID))
+            }
+        }
+        .sheet(isPresented: $isShowingProtocolsIOExportSheet) {
+            if let protocolServerID = protocolModel.serverID {
+                ExportProtocolToProtocolsIOSheet(protocolServerID: protocolServerID)
             }
         }
         .task {
@@ -400,6 +406,14 @@ struct ProtocolDetailView: View {
                     .disabled(isLoadingExport)
                     .accessibilityIdentifier("exportProtocolButton_\(protocolServerID)")
                 }
+            }
+            ToolbarItem {
+                Button {
+                    isShowingProtocolsIOExportSheet = true
+                } label: {
+                    Label("Export to protocols.io…", systemImage: "link")
+                }
+                .accessibilityIdentifier("exportToProtocolsIOButton_\(protocolServerID)")
             }
         }
     }

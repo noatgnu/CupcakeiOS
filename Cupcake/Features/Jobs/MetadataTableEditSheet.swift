@@ -23,6 +23,10 @@ struct MetadataTableEditSheet: View {
     @State private var isShowingError = false
     @State private var pendingConfirmationMessage: String?
     @State private var isShowingSampleCountConfirmation = false
+    @State private var removeSamplesText = ""
+    @State private var isRemovingSamples = false
+    @State private var removeSamplesResultMessage: String?
+    @State private var isShowingRemoveSamplesResult = false
 
     init(table: MetadataTableDTO, onSaved: @escaping () async -> Void) {
         self.table = table
@@ -49,6 +53,15 @@ struct MetadataTableEditSheet: View {
                         .accessibilityIdentifier("metadataTableEditDescriptionField")
                     TextField("Sample Count", text: $sampleCountText)
                         .accessibilityIdentifier("metadataTableEditSampleCountField")
+                }
+                Section("Remove Samples") {
+                    TextField("Sample Indices (e.g. 1-3, 5)", text: $removeSamplesText)
+                        .accessibilityIdentifier("removeSamplesIndicesField")
+                    Button("Remove Samples") {
+                        Task { await removeSamples() }
+                    }
+                    .disabled(SampleIndexTextParser.parse(removeSamplesText).isEmpty || isRemovingSamples)
+                    .accessibilityIdentifier("removeSamplesButton")
                 }
                 Section("Lab Group") {
                     Picker("Lab Group", selection: $labGroupServerID) {
@@ -97,6 +110,11 @@ struct MetadataTableEditSheet: View {
         } message: {
             Text(pendingConfirmationMessage ?? "")
         }
+        .alert("Samples Removed", isPresented: $isShowingRemoveSamplesResult) {
+            Button("OK") {}
+        } message: {
+            Text(removeSamplesResultMessage ?? "")
+        }
     }
 
     private func save(confirmed: Bool) async {
@@ -127,6 +145,28 @@ struct MetadataTableEditSheet: View {
                 errorMessage = error.userFacingMessage
                 isShowingError = true
             }
+        } catch {
+            errorMessage = error.userFacingMessage
+            isShowingError = true
+        }
+    }
+
+    private func removeSamples() async {
+        let indices = SampleIndexTextParser.parse(removeSamplesText)
+        guard !indices.isEmpty else { return }
+        isRemovingSamples = true
+        defer { isRemovingSamples = false }
+        do {
+            let services = appSession.makeSyncServices()
+            let response = try await services.metadataTableSync.removeSamples(tableServerID: table.id, sampleIndices: indices)
+            sampleCountText = String(response.newSampleCount)
+            removeSamplesText = ""
+            removeSamplesResultMessage = "Removed \(response.removed.count) sample(s). New sample count: \(response.newSampleCount)."
+            isShowingRemoveSamplesResult = true
+            await onSaved()
+        } catch let error as APIError {
+            errorMessage = error.userFacingMessage
+            isShowingError = true
         } catch {
             errorMessage = error.userFacingMessage
             isShowingError = true

@@ -36,6 +36,8 @@ public enum OntologyRegistry {
         "psi_ms": "PSI-MS",
         "bto": "BRENDA Tissue Ontology",
         "doid": "Disease Ontology",
+        "protocols_io_reagent": "protocols.io Reagent",
+        "protocols_io_unit": "protocols.io Unit",
         "system": "Column Templates",
         "sdrf": "SDRF Schemas",
     ]
@@ -57,6 +59,8 @@ public enum OntologyRegistry {
         CachedPSIMSOntology.typeKey,
         CachedBTOTerm.typeKey,
         CachedDiseaseOntologyTerm.typeKey,
+        "protocols_io_reagent",
+        "protocols_io_unit",
     ]
 
     public static func importTable(_ table: OntologyManifestTable, using service: OntologyImportService) async throws {

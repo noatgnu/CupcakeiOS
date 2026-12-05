@@ -174,6 +174,7 @@ struct SessionDetailView: View {
     @State private var isDeleting = false
     @State private var isRefreshing = false
     @State private var isShowingAccessSheet = false
+    @State private var isShowingProtocolsIOExportSheet = false
 
     var focusedStepClientID: UUID? = nil
 
@@ -628,6 +629,14 @@ struct SessionDetailView: View {
                     }
                     .accessibilityIdentifier("editSessionButton")
                 }
+                ToolbarItem {
+                    Button {
+                        isShowingProtocolsIOExportSheet = true
+                    } label: {
+                        Label("Export to protocols.io…", systemImage: "link")
+                    }
+                    .accessibilityIdentifier("exportSessionToProtocolsIOButton")
+                }
                 if isOwner {
                     ToolbarItem {
                         Button {
@@ -661,6 +670,11 @@ struct SessionDetailView: View {
         .sheet(isPresented: $isShowingAccessSheet) {
             if let sessionServerID {
                 AccessManagementView(target: .session(serverID: sessionServerID))
+            }
+        }
+        .sheet(isPresented: $isShowingProtocolsIOExportSheet) {
+            if let sessionServerID {
+                ExportSessionToProtocolsIOSheet(sessionServerID: sessionServerID)
             }
         }
         .sheet(item: $annotationTargetStep) { step in
