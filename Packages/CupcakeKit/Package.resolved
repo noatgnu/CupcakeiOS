@@ -1,5 +1,5 @@
 {
-  "originHash" : "79a0d643ad829ccb1d4117731b7609b8f0ce714caa9b2dd4b9ab10cbc740dbdc",
+  "originHash" : "6c77bdbf484efff750b64acf48b7589af92a13cc9861c38270e6f09130fd8c37",
   "pins" : [
     {
       "identity" : "argmax-oss-swift",
@@ -7,6 +7,24 @@
       "location" : "https://github.com/yangzichao/argmax-oss-swift",
       "state" : {
         "revision" : "9e59d8d39ab95a69b886584b74d811bff1789882"
+      }
+    },
+    {
+      "identity" : "onnxruntime-libs",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/csukuangfj/onnxruntime-libs",
+      "state" : {
+        "revision" : "8ebc5ebf92190903c274a7621ba4c96a732335ec",
+        "version" : "1.28.2"
+      }
+    },
+    {
+      "identity" : "sherpa-onnx",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/k2-fsa/sherpa-onnx",
+      "state" : {
+        "revision" : "38016c6e0622e90bf417c35e8b47e0eb805af417",
+        "version" : "2.0.3"
       }
     },
     {

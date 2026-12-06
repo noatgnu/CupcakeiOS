@@ -17,6 +17,13 @@ struct TranscriptionSettingsView: View {
     @State private var vocabularyTerms: [TranscriptionVocabularyTerm] = TranscriptionVocabularyStore.allTerms()
     @State private var newTermText = ""
 
+    @AppStorage(BenchWakeWordModelStore.enabledDefaultsKey) private var wakeWordEnabled = false
+    @AppStorage(BenchWakeWordModelStore.phraseDefaultsKey) private var wakeWordPhrase = BenchWakeWordModelStore.defaultPhrase
+    @AppStorage(BenchWakeWordModelStore.sensitivityDefaultsKey) private var wakeWordSensitivityRaw = BenchWakeWordSensitivity.normalLab.rawValue
+    @State private var isWakeWordModelDownloaded = BenchWakeWordModelStore.isDownloaded()
+    @State private var isDownloadingWakeWordModel = false
+    @State private var wakeWordDownloadProgress: Double = 0
+
     private var engineKind: Binding<TranscriptionEngineKind> {
         Binding(
             get: { TranscriptionEngineKind(rawValue: engineKindRawValue) ?? .apple },
@@ -88,6 +95,49 @@ struct TranscriptionSettingsView: View {
                         }
                     }
                 }
+            }
+
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Offline Wake-Word Model")
+                        Text(isWakeWordModelDownloaded ? "sherpa-onnx GigaSpeech KWS (~5 MB, Ready)" : "sherpa-onnx GigaSpeech KWS (~15 MB download)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if isDownloadingWakeWordModel {
+                        ProgressView(value: wakeWordDownloadProgress)
+                            .frame(width: 80)
+                    } else if isWakeWordModelDownloaded {
+                        Button("Delete", role: .destructive) {
+                            deleteWakeWordModel()
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("deleteWakeWordModelButton")
+                    } else {
+                        Button("Download") {
+                            Task { await downloadWakeWordModel() }
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("downloadWakeWordModelButton")
+                    }
+                }
+                Toggle("Enable Wake Word in Bench Mode", isOn: $wakeWordEnabled)
+                    .disabled(!isWakeWordModelDownloaded)
+                    .accessibilityIdentifier("enableWakeWordToggle")
+                TextField("Wake Phrase (e.g. Hey Cupcake)", text: $wakeWordPhrase)
+                    .accessibilityIdentifier("wakeWordPhraseField")
+                Picker("Sensitivity", selection: $wakeWordSensitivityRaw) {
+                    ForEach(BenchWakeWordSensitivity.allCases) { preset in
+                        Text(preset.label).tag(preset.rawValue)
+                    }
+                }
+                .accessibilityIdentifier("wakeWordSensitivityPicker")
+            } header: {
+                Text("Bench Mode Wake Word")
+            } footer: {
+                Text("Runs completely on-device while Bench Mode is open. Uses sherpa-onnx keyword spotting with no external network calls.")
             }
 
             Section("Custom Vocabulary") {
@@ -211,5 +261,33 @@ struct TranscriptionSettingsView: View {
     private func removeTerm(_ term: TranscriptionVocabularyTerm) {
         TranscriptionVocabularyStore.remove(id: term.id)
         vocabularyTerms = TranscriptionVocabularyStore.allTerms()
+    }
+
+    private func downloadWakeWordModel() async {
+        isDownloadingWakeWordModel = true
+        wakeWordDownloadProgress = 0
+        defer { isDownloadingWakeWordModel = false }
+        do {
+            try await BenchWakeWordModelStore.download { progress in
+                Task { @MainActor in
+                    wakeWordDownloadProgress = progress
+                }
+            }
+            isWakeWordModelDownloaded = BenchWakeWordModelStore.isDownloaded()
+        } catch {
+            errorMessage = "Couldn't download wake-word model: \(error.localizedDescription)"
+            isShowingError = true
+        }
+    }
+
+    private func deleteWakeWordModel() {
+        do {
+            try BenchWakeWordModelStore.deleteModel()
+            isWakeWordModelDownloaded = false
+            wakeWordEnabled = false
+        } catch {
+            errorMessage = "Couldn't delete wake-word model: \(error.localizedDescription)"
+            isShowingError = true
+        }
     }
 }

@@ -1,0 +1,200 @@
+import Foundation
+import Testing
+
+@testable import CupcakeTranscription
+
+@Suite("BenchCommandParser and BenchEntityResolver")
+struct BenchCommandParserTests {
+    @Test("Parses safety commands")
+    func parsesSafetyCommands() {
+        #expect(BenchCommandParser.parse("Confirm") == .confirm)
+        #expect(BenchCommandParser.parse("yes confirm.") == .confirm)
+        #expect(BenchCommandParser.parse("approve") == .confirm)
+        #expect(BenchCommandParser.parse("Cancel!") == .cancel)
+        #expect(BenchCommandParser.parse("never mind") == .cancel)
+        #expect(BenchCommandParser.parse("abort") == .cancel)
+        #expect(BenchCommandParser.parse("Undo last") == .undoLast)
+        #expect(BenchCommandParser.parse("undo") == .undoLast)
+    }
+
+    @Test("Parses navigation and readback commands")
+    func parsesNavigationCommands() {
+        #expect(BenchCommandParser.parse("Next step") == .nextStep)
+        #expect(BenchCommandParser.parse("next.") == .nextStep)
+        #expect(BenchCommandParser.parse("Advance step") == .nextStep)
+        #expect(BenchCommandParser.parse("Previous step") == .previousStep)
+        #expect(BenchCommandParser.parse("go back") == .previousStep)
+        #expect(BenchCommandParser.parse("Go to step 4") == .goToStep(4))
+        #expect(BenchCommandParser.parse("jump to step three") == .goToStep(3))
+        #expect(BenchCommandParser.parse("step 12") == .goToStep(12))
+        #expect(BenchCommandParser.parse("Read step") == .readStep)
+        #expect(BenchCommandParser.parse("Read instructions") == .readStep)
+        #expect(BenchCommandParser.parse("Read reagents") == .readReagents)
+        #expect(BenchCommandParser.parse("what reagents") == .readReagents)
+    }
+
+    @Test("Parses timer commands with digits and spoken words")
+    func parsesTimerCommands() {
+        #expect(BenchCommandParser.parse("Start timer") == .startTimer)
+        #expect(BenchCommandParser.parse("resume the timer") == .startTimer)
+        #expect(BenchCommandParser.parse("Stop timer") == .stopTimer)
+        #expect(BenchCommandParser.parse("Pause timer") == .stopTimer)
+        #expect(BenchCommandParser.parse("Reset timer") == .resetTimer)
+        #expect(BenchCommandParser.parse("Set 15 minute timer") == .setTimer(durationSeconds: 900))
+        #expect(BenchCommandParser.parse("set a ten minute timer") == .setTimer(durationSeconds: 600))
+        #expect(BenchCommandParser.parse("timer for 45 seconds") == .setTimer(durationSeconds: 45))
+        #expect(BenchCommandParser.parse("set 2 hour timer") == .setTimer(durationSeconds: 7200))
+        #expect(BenchCommandParser.parse("set half minute timer") == .setTimer(durationSeconds: 30))
+    }
+
+    @Test("Parses media, note, and variation commands")
+    func parsesMediaAndAnnotationCommands() {
+        #expect(BenchCommandParser.parse("Take photo") == .takePhoto)
+        #expect(BenchCommandParser.parse("take a picture") == .takePhoto)
+        #expect(BenchCommandParser.parse("Record audio") == .recordAudio)
+        #expect(BenchCommandParser.parse("voice memo") == .recordAudio)
+        #expect(BenchCommandParser.parse("Note: pellets lysed cleanly on ice.") == .addNote(text: "pellets lysed cleanly on ice"))
+        #expect(BenchCommandParser.parse("Add note supernatant was clear") == .addNote(text: "supernatant was clear"))
+        #expect(BenchCommandParser.parse("Log note: pH measured 7.42") == .addNote(text: "pH measured 7.42"))
+        #expect(BenchCommandParser.parse("Variation: incubated 25 minutes instead of 20") == .addVariation(text: "incubated 25 minutes instead of 20"))
+        #expect(BenchCommandParser.parse("Deviation: used 250 uL RIPA buffer") == .addVariation(text: "used 250 uL RIPA buffer"))
+    }
+
+    @Test("Parses reagent deduction commands across SI units")
+    func parsesReagentDeductions() {
+        #expect(
+            BenchCommandParser.parse("Used 20 micrograms of Trypsin Gold") ==
+                .deductReagent(quantity: 20, unit: "µg", reagentQuery: "Trypsin Gold")
+        )
+        #expect(
+            BenchCommandParser.parse("Deduct 200 microliters of RIPA buffer") ==
+                .deductReagent(quantity: 200, unit: "µL", reagentQuery: "RIPA buffer")
+        )
+        #expect(
+            BenchCommandParser.parse("Reserve 5 mL acetonitrile") ==
+                .deductReagent(quantity: 5, unit: "mL", reagentQuery: "acetonitrile")
+        )
+        #expect(
+            BenchCommandParser.parse("took 1.5 mg DTT") ==
+                .deductReagent(quantity: 1.5, unit: "mg", reagentQuery: "DTT")
+        )
+        #expect(
+            BenchCommandParser.parse("use ten ul formic acid") ==
+                .deductReagent(quantity: 10, unit: "µL", reagentQuery: "formic acid")
+        )
+    }
+
+    @Test("Parses SDRF metadata edits")
+    func parsesMetadataEdits() {
+        #expect(
+            BenchCommandParser.parse("Set instrument to Orbitrap Velos") ==
+                .setMetadata(columnQuery: "instrument", valueQuery: "Orbitrap Velos")
+        )
+        #expect(
+            BenchCommandParser.parse("Update tool metadata to SDRF tool version") ==
+                .setMetadata(columnQuery: "tool metadata", valueQuery: "SDRF tool version")
+        )
+        #expect(
+            BenchCommandParser.parse("Set metadata organism to Homo sapiens") ==
+                .setMetadata(columnQuery: "organism", valueQuery: "Homo sapiens")
+        )
+    }
+
+    @Test("Parses molarity calculator commands")
+    func parsesMolarityCommands() {
+        #expect(
+            BenchCommandParser.parse("Molarity 50 millimolar Tris in 100 milliliters") ==
+                .calculateMolarity(concentration: 50, concentrationUnit: "mM", volume: 100, volumeUnit: "mL", reagentQuery: "Tris")
+        )
+        #expect(
+            BenchCommandParser.parse("Calculate molarity 10 mM DTT in 5 mL") ==
+                .calculateMolarity(concentration: 10, concentrationUnit: "mM", volume: 5, volumeUnit: "mL", reagentQuery: "DTT")
+        )
+        #expect(
+            BenchCommandParser.parse("Molarity 100 uM in 500 uL of EDTA") ==
+                .calculateMolarity(concentration: 100, concentrationUnit: "µM", volume: 500, volumeUnit: "µL", reagentQuery: "EDTA")
+        )
+    }
+
+    @Test("Marks mutating commands as requiring confirmation and unknown utterances safely")
+    func confirmationPolicyAndUnknowns() {
+        #expect(BenchCommand.nextStep.requiresConfirmation == false)
+        #expect(BenchCommand.startTimer.requiresConfirmation == false)
+        #expect(BenchCommand.deductReagent(quantity: 20, unit: "µg", reagentQuery: "Trypsin").requiresConfirmation == true)
+        #expect(BenchCommand.setMetadata(columnQuery: "instrument", valueQuery: "Velos").requiresConfirmation == true)
+        #expect(BenchCommand.addVariation(text: "25 min").requiresConfirmation == true)
+        #expect(BenchCommandParser.parse("hello bench") == .unknown(transcript: "hello bench"))
+        #expect(BenchCommandParser.parse("   ") == .unknown(transcript: ""))
+    }
+
+    @Test("Resolves fuzzy reagents, SDRF columns, favourites, ontology terms, and molarity mass")
+    func resolvesEntitiesAndMolarity() {
+        let trypsinID = UUID()
+        let riaID = UUID()
+        let reagents = [
+            BenchReagentCandidate(clientID: trypsinID, name: "Trypsin Gold (MS Grade)", molecularWeight: 23300, currentQuantity: 80, unit: "µg"),
+            BenchReagentCandidate(clientID: riaID, name: "RIPA Lysis Buffer", molecularWeight: nil, currentQuantity: 50, unit: "mL"),
+        ]
+        #expect(BenchEntityResolver.bestReagentMatch(query: "Trypsin Gold", candidates: reagents)?.clientID == trypsinID)
+        #expect(BenchEntityResolver.bestReagentMatch(query: "trypsin", candidates: reagents)?.clientID == trypsinID)
+        #expect(BenchEntityResolver.bestReagentMatch(query: "completely unrelated chemical", candidates: reagents) == nil)
+
+        let columns = [
+            BenchMetadataColumnCandidate(serverID: 1, name: "comment[instrument]", displayName: "comment[instrument]", ontologyType: "ms_unique_vocabularies"),
+            BenchMetadataColumnCandidate(serverID: 2, name: "comment[tool metadata]", displayName: "comment[tool metadata]", ontologyType: nil),
+        ]
+        #expect(BenchEntityResolver.bestColumnMatch(query: "instrument", candidates: columns)?.serverID == 1)
+        #expect(BenchEntityResolver.bestColumnMatch(query: "tool metadata", candidates: columns)?.serverID == 2)
+
+        let favourites = [
+            BenchFavouriteCandidate(columnName: "comment[tool metadata]", value: "lesSDRF v0.1.0", displayValue: "SDRF tool version"),
+        ]
+        let ontology = [
+            BenchOntologyCandidate(displayName: "LTQ Orbitrap Velos", formattedValue: "NT=LTQ Orbitrap Velos;AC=MS:1001742"),
+        ]
+
+        let favHit = BenchEntityResolver.resolveMetadataValue(
+            query: "SDRF tool version",
+            columnName: "comment[tool metadata]",
+            favourites: favourites,
+            ontologyCandidates: []
+        )
+        #expect(favHit.value == "lesSDRF v0.1.0")
+        #expect(favHit.sourceLabel == "favourite")
+
+        let ontoHit = BenchEntityResolver.resolveMetadataValue(
+            query: "Orbitrap Velos",
+            columnName: "comment[instrument]",
+            favourites: favourites,
+            ontologyCandidates: ontology
+        )
+        #expect(ontoHit.value == "NT=LTQ Orbitrap Velos;AC=MS:1001742")
+        #expect(ontoHit.sourceLabel == "ontology")
+
+        let molarity = BenchEntityResolver.calculateMolarityMass(
+            concentration: 50,
+            concentrationUnit: "mM",
+            volume: 100,
+            volumeUnit: "mL",
+            molecularWeight: 121.14,
+            reagentName: "Tris"
+        )
+        #expect(molarity != nil)
+        #expect(molarity?.displayUnit == "mg")
+        #expect(abs((molarity?.displayValue ?? 0) - 605.7) < 0.1)
+        #expect(molarity?.spokenSummary.contains("Tris") == true)
+    }
+
+    @Test("Builds deduplicated contextual vocabulary with static bench commands")
+    func buildsContextualVocabulary() {
+        let vocab = BenchContextualVocabulary.build(
+            protocolTerms: ["HEp-3 Cell Lysis", "Trypsin Gold"],
+            storedReagentNames: ["Trypsin Gold", "RIPA Buffer"],
+            favouriteDisplayNames: ["SDRF tool version"]
+        )
+        #expect(vocab.contains("Next step"))
+        #expect(vocab.contains("HEp-3 Cell Lysis"))
+        #expect(vocab.contains("SDRF tool version"))
+        #expect(vocab.filter { $0.lowercased() == "trypsin gold" }.count == 1)
+    }
+}

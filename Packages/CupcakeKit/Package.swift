@@ -17,6 +17,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/yangzichao/argmax-oss-swift", revision: "9e59d8d39ab95a69b886584b74d811bff1789882"),
+        .package(url: "https://github.com/k2-fsa/sherpa-onnx", exact: "2.0.3"),
     ],
     targets: [
         // Foundation + SwiftData only. No networking, no UI.
@@ -44,12 +45,17 @@ let package = Package(
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
 
-        // Speech/Translation wrappers, WebVTT formatting.
+        .target(
+            name: "CBZip2",
+            linkerSettings: [.linkedLibrary("bz2")]
+        ),
         .target(
             name: "CupcakeTranscription",
             dependencies: [
                 "CupcakeModels",
+                "CBZip2",
                 .product(name: "WhisperKit", package: "argmax-oss-swift"),
+                .product(name: "sherpa-onnx", package: "sherpa-onnx"),
             ]
         ),
 

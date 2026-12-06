@@ -179,6 +179,7 @@ struct SessionDetailView: View {
     @State private var isRefreshing = false
     @State private var isShowingAccessSheet = false
     @State private var isShowingProtocolsIOExportSheet = false
+    @State private var isShowingBenchMode = false
 
     var focusedStepClientID: UUID? = nil
 
@@ -594,6 +595,20 @@ struct SessionDetailView: View {
                     .accessibilityIdentifier("sessionProtocolPicker")
                 }
             }
+            if focusedStepClientID == nil, !steps.isEmpty {
+                ToolbarItem {
+                    Button {
+                        #if os(macOS)
+                        openWindow(id: "bench-mode-window", value: BenchModeWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID))
+                        #else
+                        isShowingBenchMode = true
+                        #endif
+                    } label: {
+                        Label("Bench Mode", systemImage: "mic.badge.plus")
+                    }
+                    .accessibilityIdentifier("openBenchModeButton")
+                }
+            }
             ToolbarItem {
                 Toggle(isOn: $hideScratched) {
                     Label("Hide Scratched", systemImage: hideScratched ? "eye.slash.fill" : "eye.slash")
@@ -681,6 +696,34 @@ struct SessionDetailView: View {
                 ExportSessionToProtocolsIOSheet(sessionServerID: sessionServerID)
             }
         }
+        #if os(iOS)
+        .fullScreenCover(isPresented: $isShowingBenchMode) {
+            BenchModeView(
+                sessionClientID: sessionClientID,
+                sessionServerID: sessionServerID,
+                sessionName: currentSession?.name ?? "Session",
+                protocols: protocols,
+                onTakePhoto: { step, data in Task { await handleStepPhoto(step: step, data: data) } },
+                onSaveAudio: { step, fileURL, transcription, language, translation in
+                    let services = appSession.makeSyncServices()
+                    let clientID = try await services.stepAnnotationSync.createAudioAnnotation(
+                        sessionClientID: sessionClientID,
+                        stepClientID: step.clientID,
+                        recordedFileURL: fileURL,
+                        transcription: transcription,
+                        language: language,
+                        translation: translation
+                    )
+                    Task { await syncStepAudioAnnotation(clientID: clientID) }
+                },
+                onRefreshTimeKeepers: {
+                    if let sessionServerID {
+                        await refreshTimeKeepers(sessionServerID: sessionServerID)
+                    }
+                }
+            )
+        }
+        #endif
         .sheet(item: $annotationTargetStep) { step in
             let onSaveStepAudio: (URL, String?, String?, String?) async throws -> Void = { fileURL, transcription, language, translation in
                 let services = appSession.makeSyncServices()

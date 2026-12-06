@@ -91,6 +91,7 @@ struct RootNavigationView: View {
                 }
             }
         }
+        .environment(\.benchOntologyStore, ontologyStore)
         .alert(
             "Import Local Notebook?",
             isPresented: Binding(

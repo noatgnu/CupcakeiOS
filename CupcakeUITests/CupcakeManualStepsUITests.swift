@@ -70,6 +70,46 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureBenchModeManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        captureBenchMode(in: app)
+    }
+
+    @MainActor
+    func testCaptureIPadBenchModeManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        let openBenchButton = app.buttons["openBenchModeButton"]
+        XCTAssertTrue(openBenchButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(openBenchButton)
+        XCTAssertTrue(app.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.8)
+        captureScreenshot(
+            lineup: "gui-ipados",
+            name: "bench-mode-ipad",
+            caption: "On iPadOS, Bench Mode uses a two-pane layout with rich step instructions and timers on the left and live status, hotkeys, notes, and command history on the right.",
+            in: app
+        )
+    }
+
+    @MainActor
     private func captureProtocols(in app: XCUIApplication) {
         openTab("Protocols", in: app)
 
@@ -129,6 +169,8 @@ final class CupcakeManualStepsUITests: XCTestCase {
         XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
         captureScreenshot(lineup: "steps-ios", name: "protocol-07-step-added", caption: "The saved step appears inside the section with its 20 minute duration.", in: app)
 
+        captureReagentTemplateTokens(in: app)
+
         let sectionBack = app.navigationBars.buttons.element(boundBy: 0)
         if sectionBack.waitForExistence(timeout: 5) {
             waitUntilHittableAndTap(sectionBack)
@@ -163,6 +205,81 @@ final class CupcakeManualStepsUITests: XCTestCase {
         }
 
         popBackToTabs(in: app)
+    }
+
+    @MainActor
+    private func captureReagentTemplateTokens(in app: XCUIApplication) {
+        let stepRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "stepRow_")).firstMatch
+        XCTAssertTrue(stepRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(stepRow)
+
+        let attachReagentButton = app.buttons["attachReagentButton"]
+        XCTAssertTrue(attachReagentButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(attachReagentButton)
+
+        let reagentNameField = app.textFields["reagentNameField"]
+        XCTAssertTrue(reagentNameField.waitForExistence(timeout: 10))
+        reagentNameField.tap()
+        reagentNameField.typeText("Trypsin")
+        let suggestionButton = app.buttons["reagentSuggestionButton"]
+        if suggestionButton.waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(suggestionButton)
+        } else {
+            reagentNameField.typeText(" Gold (MS Grade)")
+            dismissKeyboardIfPresent(in: app)
+            let unitPicker = firstExisting(app.buttons["reagentUnitPicker"], app.otherElements["reagentUnitPicker"])
+            if unitPicker.waitForExistence(timeout: 3) {
+                waitUntilHittableAndTap(unitPicker)
+                let ugOption = app.buttons["ug"]
+                if ugOption.waitForExistence(timeout: 3) {
+                    waitUntilHittableAndTap(ugOption)
+                }
+            }
+        }
+
+        let quantityField = app.textFields["reagentQuantityField"]
+        XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
+        quantityField.tap()
+        quantityField.typeText("20")
+        dismissKeyboardIfPresent(in: app)
+
+        waitUntilHittableAndTap(app.buttons["saveReagentButton"])
+        Thread.sleep(forTimeInterval: 0.8)
+
+        let editStepButton = app.buttons["editStepButton"]
+        XCTAssertTrue(editStepButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(editStepButton)
+
+        let stepDescField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
+        XCTAssertTrue(stepDescField.waitForExistence(timeout: 10))
+        replaceText(in: stepDescField, with: "Resuspend pellet in ice-cold RIPA buffer and incubate on ice. Add ", in: app)
+        captureScreenshot(lineup: "steps-ios", name: "protocol-13-insert-reagent-button", caption: "The Insert Reagent button opens a picker of attached reagents and their properties.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["insertReagentTokenButton"])
+        XCTAssertTrue(app.buttons["reagentTokenOption_Quantity"].waitForExistence(timeout: 5))
+        captureScreenshot(lineup: "steps-ios", name: "protocol-14-reagent-token-picker", caption: "Picking a property inserts the matching %id.property% token at the cursor.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["reagentTokenOption_Quantity"])
+        stepDescField.typeText(" ")
+        waitUntilHittableAndTap(app.buttons["insertReagentTokenButton"])
+        waitUntilHittableAndTap(app.buttons["reagentTokenOption_Unit"])
+        stepDescField.typeText(" of ")
+        waitUntilHittableAndTap(app.buttons["insertReagentTokenButton"])
+        waitUntilHittableAndTap(app.buttons["reagentTokenOption_Name"])
+        stepDescField.typeText(".")
+        dismissKeyboardIfPresent(in: app)
+        captureScreenshot(lineup: "steps-ios", name: "protocol-15-tokens-filled", caption: "A description built from literal text and inserted reagent tokens.", in: app)
+
+        waitUntilHittableAndTap(app.buttons["addStepSaveButton"])
+        XCTAssertTrue(waitForTextAppearing("Trypsin Gold", in: app, timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-ios", name: "protocol-16-tokens-rendered", caption: "The saved step shows the resolved reagent values highlighted in place of the raw tokens.", in: app)
+
+        let stepBack = app.navigationBars.buttons.element(boundBy: 0)
+        if stepBack.waitForExistence(timeout: 5) {
+            waitUntilHittableAndTap(stepBack)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 
     @MainActor
@@ -605,6 +722,108 @@ final class CupcakeManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(resetTimerButton)
         Thread.sleep(forTimeInterval: 1.0)
         captureScreenshot(lineup: "steps-ios", name: "timer-04-reset", caption: "Reset restores the timer to the step's original 20:00 duration.", in: app)
+    }
+
+    @MainActor
+    private func captureBenchMode(in app: XCUIApplication) {
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        let openBenchButton = app.buttons["openBenchModeButton"]
+        XCTAssertTrue(openBenchButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(openBenchButton)
+        XCTAssertTrue(app.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-01-open",
+            caption: "Bench Mode displays the active protocol step, its reagents, an embedded timer, status bar, and push-to-talk controls.",
+            in: app
+        )
+
+        let commandField = app.textFields["benchCommandTextField"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        replaceText(in: commandField, with: "Note: pellets lysed cleanly on ice", in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
+        XCTAssertTrue(waitForTextAppearing("pellets lysed cleanly on ice", in: app, timeout: 10))
+
+        replaceText(in: commandField, with: "Start 5 minute timer", in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
+        XCTAssertTrue(waitForTextAppearing("Timer started", in: app, timeout: 10))
+        Thread.sleep(forTimeInterval: 1.0)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-02-command-timer",
+            caption: "Voice or typed commands update timers and append timestamped step notes offline, logged in the command audit trail.",
+            in: app
+        )
+
+        replaceText(in: commandField, with: "Reset timer", in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
+        Thread.sleep(forTimeInterval: 0.5)
+
+        replaceText(in: commandField, with: "Variation: incubated 25 minutes instead of 20", in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
+        let confirmButton = app.buttons["benchConfirmButton"]
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-03-confirmation",
+            caption: "State-changing commands such as variations, reagent deductions, and metadata edits require explicit Confirm or Cancel approval.",
+            in: app
+        )
+
+        waitUntilHittableAndTap(confirmButton)
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertFalse(confirmButton.exists)
+
+        let verbosityMenu = app.buttons["benchVerbosityMenu"]
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(verbosityMenu)
+        XCTAssertTrue(waitForTextAppearing("Full Readback", in: app, timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-04-controls-menu",
+            caption: "Switch audio feedback verbosity, toggle on-device wake word, and adjust lab noise sensitivity directly inside Bench Mode.",
+            in: app
+        )
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 0.4)
+        waitUntilHittableAndTap(app.buttons["closeBenchModeButton"])
+        Thread.sleep(forTimeInterval: 0.6)
+        popBackToTabs(in: app)
+
+        let settingsButton = firstExisting(app.buttons["settingsButton"], app.navigationBars.buttons["Settings"])
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(settingsButton)
+        let transcriptionRow = firstExisting(
+            app.buttons["settingsSidebarItem_transcription"],
+            app.staticTexts["Transcription"],
+            app.cells["settingsSidebarItem_transcription"]
+        )
+        scrollDownUntilVisible(transcriptionRow, in: app)
+        XCTAssertTrue(transcriptionRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(transcriptionRow)
+        let wakeWordField = app.textFields["wakeWordPhraseField"]
+        scrollDownUntilVisible(wakeWordField, in: app)
+        XCTAssertTrue(wakeWordField.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-05-settings",
+            caption: "Settings > Transcription lets you download the offline sherpa-onnx wake-word model, customize the wake phrase, choose lab noise sensitivity, and add domain vocabulary.",
+            in: app
+        )
     }
 
     private func importCanonicalSDRFIntoLatestJobTable() {

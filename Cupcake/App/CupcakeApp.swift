@@ -211,6 +211,7 @@ struct CupcakeApp: App {
                 ProtocolDetailWindowContent(windowID: windowID)
                     .environment(session)
                     .environment(\.namespaceID, windowID.namespaceID)
+                    .environment(\.benchOntologyStore, cupcakeOntologyStore)
                     .modelContainer(session.modelContainer)
                     .preferredColorScheme(resolvedColorScheme(for: session))
             } else {
@@ -245,6 +246,7 @@ struct CupcakeApp: App {
                 SessionDetailWindowContent(windowID: windowID)
                     .environment(session)
                     .environment(\.namespaceID, windowID.namespaceID)
+                    .environment(\.benchOntologyStore, cupcakeOntologyStore)
                     .modelContainer(session.modelContainer)
                     .preferredColorScheme(resolvedColorScheme(for: session))
             } else {
@@ -257,11 +259,30 @@ struct CupcakeApp: App {
         .defaultLaunchBehavior(.suppressed)
         #endif
 
+        #if os(macOS)
+        WindowGroup("Bench Mode", id: "bench-mode-window", for: BenchModeWindowID.self) { $windowID in
+            if let windowID, let session = NamespaceRegistry.shared.session(for: windowID.namespaceID) {
+                BenchModeWindowContent(windowID: windowID)
+                    .environment(session)
+                    .environment(\.namespaceID, windowID.namespaceID)
+                    .environment(\.benchOntologyStore, cupcakeOntologyStore)
+                    .modelContainer(session.modelContainer)
+                    .preferredColorScheme(resolvedColorScheme(for: session))
+            } else {
+                OrphanedAuxiliaryWindowView()
+            }
+        }
+        .defaultSize(width: 960, height: 660)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        #endif
+
         WindowGroup("Step", id: "step-session-window", for: StepSessionWindowID.self) { $windowID in
             if let windowID, let session = NamespaceRegistry.shared.session(for: windowID.namespaceID) {
                 StepSessionWindowContent(windowID: windowID)
                     .environment(session)
                     .environment(\.namespaceID, windowID.namespaceID)
+                    .environment(\.benchOntologyStore, cupcakeOntologyStore)
                     .modelContainer(session.modelContainer)
                     .preferredColorScheme(resolvedColorScheme(for: session))
             } else {

@@ -10,11 +10,18 @@ import AppKit
 enum RichTextHTMLCodec {
     static func attributedString(from html: String) -> NSAttributedString? {
         guard let data = html.data(using: .utf8) else { return nil }
-        return try? NSAttributedString(
+        guard let parsed = try? NSAttributedString(
             data: data,
             options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue],
             documentAttributes: nil
-        )
+        ) else { return nil }
+        let normalized = NSMutableAttributedString(attributedString: parsed)
+        #if os(iOS)
+        normalized.addAttribute(.foregroundColor, value: UIColor.label, range: NSRange(location: 0, length: normalized.length))
+        #elseif os(macOS)
+        normalized.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: 0, length: normalized.length))
+        #endif
+        return normalized
     }
 
     static func html(from attributedString: NSAttributedString) -> String {

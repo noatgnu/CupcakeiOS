@@ -1,0 +1,1435 @@
+import CupcakeModels
+import CupcakeNetworking
+import CupcakeOntology
+import CupcakeSync
+import CupcakeTranscription
+import SwiftData
+import SwiftUI
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
+
+#if os(macOS)
+struct BenchModeWindowID: Codable, Hashable {
+    let namespaceID: UUID
+    let sessionClientID: UUID
+}
+
+struct BenchModeWindowContent: View {
+    let windowID: BenchModeWindowID?
+
+    @Environment(AppSession.self) private var appSession
+    @Query private var sessions: [CachedSession]
+    @Query private var protocols: [CachedProtocol]
+
+    private var session: CachedSession? {
+        guard let windowID else { return nil }
+        return sessions.first { $0.clientID == windowID.sessionClientID }
+    }
+
+    private var attachedProtocols: [CachedProtocol] {
+        guard let session else { return [] }
+        return session.protocolClientIDs.compactMap { clientID in
+            protocols.first { $0.clientID == clientID }
+        }
+    }
+
+    var body: some View {
+        if let session {
+            BenchModeView(
+                sessionClientID: session.clientID,
+                sessionServerID: session.serverID,
+                sessionName: session.name ?? "Session",
+                protocols: attachedProtocols,
+                onTakePhoto: { _, _ in },
+                onSaveAudio: { step, fileURL, transcription, language, translation in
+                    let services = appSession.makeSyncServices()
+                    let clientID = try await services.stepAnnotationSync.createAudioAnnotation(
+                        sessionClientID: session.clientID,
+                        stepClientID: step.clientID,
+                        recordedFileURL: fileURL,
+                        transcription: transcription,
+                        language: language,
+                        translation: translation
+                    )
+                    if appSession.isForceOffline {
+                        try? await services.outboxSync.enqueueCreateStepAudioAnnotation(clientID: clientID)
+                    } else {
+                        do {
+                            try await services.stepAnnotationSync.syncLocallyCreatedAudioAnnotation(clientID: clientID)
+                        } catch {
+                            try? await services.outboxSync.enqueueCreateStepAudioAnnotation(clientID: clientID)
+                        }
+                    }
+                },
+                onRefreshTimeKeepers: {
+                    guard let serverID = session.serverID else { return }
+                    let services = appSession.makeSyncServices()
+                    _ = try? await services.timeKeeperSync.fetchTimeKeepers(sessionServerID: serverID)
+                }
+            )
+        } else {
+            ContentUnavailableView("Session Not Found", systemImage: "questionmark.square.dashed")
+        }
+    }
+}
+
+private struct MacOSWindowLevelAccessor: NSViewRepresentable {
+    let isFloating: Bool
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            applyLevel(to: view.window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            applyLevel(to: nsView.window)
+        }
+    }
+
+    private func applyLevel(to window: NSWindow?) {
+        guard let window else { return }
+        window.level = isFloating ? .floating : .normal
+    }
+}
+#endif
+
+private struct BenchOntologyStoreKey: EnvironmentKey {
+    static let defaultValue: ModelContainer? = nil
+}
+
+extension EnvironmentValues {
+    var benchOntologyStore: ModelContainer? {
+        get { self[BenchOntologyStoreKey.self] }
+        set { self[BenchOntologyStoreKey.self] = newValue }
+    }
+}
+
+struct BenchModeView: View {
+    let sessionClientID: UUID
+    let sessionServerID: Int64?
+    let sessionName: String
+    let protocols: [CachedProtocol]
+    let onTakePhoto: (CachedProtocolStep, Data) -> Void
+    let onSaveAudio: (CachedProtocolStep, URL, String?, String?, String?) async throws -> Void
+    let onRefreshTimeKeepers: () async -> Void
+
+    @Environment(AppSession.self) private var appSession
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.benchOntologyStore) private var ontologyStore
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    private var usesTwoPaneLayout: Bool {
+        #if os(macOS)
+        true
+        #else
+        horizontalSizeClass == .regular
+        #endif
+    }
+
+    @AppStorage("benchFeedbackVerbosity") private var verbosityRawValue = BenchFeedbackVerbosity.fullReadback.rawValue
+    @AppStorage("spokenLanguageCode") private var spokenLanguageCode = Locale.current.identifier
+    @AppStorage(BenchWakeWordModelStore.enabledDefaultsKey) private var wakeWordEnabled = false
+    @AppStorage(BenchWakeWordModelStore.phraseDefaultsKey) private var wakeWordPhrase = BenchWakeWordModelStore.defaultPhrase
+    @AppStorage(BenchWakeWordModelStore.sensitivityDefaultsKey) private var wakeWordSensitivityRaw = BenchWakeWordSensitivity.normalLab.rawValue
+
+    @Query private var allStepAnnotations: [CachedStepAnnotation]
+    @Query private var allStepReagents: [CachedStepReagent]
+    @Query private var allReagents: [CachedReagent]
+    @Query private var allStoredReagents: [CachedStoredReagent]
+    @Query private var allTimeKeepers: [CachedTimeKeeper]
+    @Query private var allMetadataColumns: [CachedMetadataColumn]
+    @Query private var allFavourites: [CachedFavouriteMetadataOption]
+
+    @State private var currentStepIndex = 0
+    @State private var speechEngine = BenchLiveSpeechEngine()
+    @State private var wakeWordEngine = BenchWakeWordEngine()
+    @State private var resumeWakeWordTask: Task<Void, Never>?
+    @State private var feedback = BenchAudioFeedback()
+    @State private var bluetoothTrigger = BenchBluetoothTrigger()
+    @State private var statusBanner = "Ready for voice or hotkey command"
+    @State private var auditLog: [BenchAuditEntry] = []
+    @State private var pendingConfirmation: PendingBenchMutation?
+    @State private var lastUndoAction: BenchUndoAction?
+    @State private var manualCommandText = ""
+    @State private var isShowingCamera = false
+    @State private var isShowingAudioRecorder = false
+    #if os(macOS)
+    @State private var isFloatingOnTop = false
+    #endif
+
+    private static let commonBufferMolecularWeights: [String: Double] = [
+        "tris": 121.14,
+        "nacl": 58.44,
+        "sodium chloride": 58.44,
+        "hepes": 238.30,
+        "edta": 292.24,
+        "dtt": 154.25,
+        "iaa": 184.96,
+        "iodoacetamide": 184.96,
+        "urea": 60.06,
+        "sds": 288.38,
+        "ammonium bicarbonate": 79.06,
+    ]
+
+    private enum PendingBenchMutation {
+        case deductReagent(storedReagentClientID: UUID, reagentName: String, quantity: Double, unit: String, transcript: String)
+        case setMetadata(columnServerID: Int64, columnLabel: String, value: String, sourceLabel: String, transcript: String)
+        case addVariation(stepClientID: UUID, text: String, transcript: String)
+
+        var promptText: String {
+            switch self {
+            case .deductReagent(_, let reagentName, let quantity, let unit, _):
+                return "Deduct \(quantity.formatted()) \(unit) of \(reagentName). Confirm?"
+            case .setMetadata(_, let columnLabel, let value, _, _):
+                return "Set \(columnLabel) to \(value). Confirm?"
+            case .addVariation(_, let text, _):
+                return "Log variation: \(text). Confirm?"
+            }
+        }
+    }
+
+    private enum BenchUndoAction {
+        case annotation(clientID: UUID)
+        case reagentAction(actionClientID: UUID, storedReagentClientID: UUID, previousQuantity: Double)
+    }
+
+    private var verbosity: BenchFeedbackVerbosity {
+        get { BenchFeedbackVerbosity(rawValue: verbosityRawValue) ?? .fullReadback }
+        nonmutating set { verbosityRawValue = newValue.rawValue }
+    }
+
+    private var wakeWordSensitivity: BenchWakeWordSensitivity {
+        BenchWakeWordSensitivity(rawValue: wakeWordSensitivityRaw) ?? .normalLab
+    }
+
+    private var orderedSteps: [(sectionTitle: String, step: CachedProtocolStep)] {
+        protocols.flatMap { proto in
+            proto.sections
+                .sorted { $0.order < $1.order }
+                .flatMap { section in
+                    let title = section.sectionDescription?.isEmpty == false ? section.sectionDescription! : proto.protocolTitle
+                    return section.steps
+                        .sorted { $0.order < $1.order }
+                        .map { (sectionTitle: title, step: $0) }
+                }
+        }
+    }
+
+    private var currentEntry: (sectionTitle: String, step: CachedProtocolStep)? {
+        guard orderedSteps.indices.contains(currentStepIndex) else { return orderedSteps.first }
+        return orderedSteps[currentStepIndex]
+    }
+
+    private var currentStep: CachedProtocolStep? {
+        currentEntry?.step
+    }
+
+    private func stepReagents(for step: CachedProtocolStep) -> [(stepReagent: CachedStepReagent, reagent: CachedReagent)] {
+        allStepReagents
+            .filter { $0.stepClientID == step.clientID }
+            .compactMap { sr in
+                guard let reagent = allReagents.first(where: { $0.clientID == sr.reagentClientID }) else { return nil }
+                return (sr, reagent)
+            }
+    }
+
+    private func annotations(for step: CachedProtocolStep) -> [CachedStepAnnotation] {
+        allStepAnnotations
+            .filter { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID && !$0.scratched }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                if let entry = currentEntry {
+                    if usesTwoPaneLayout {
+                        twoPaneBenchBody(entry: entry)
+                    } else {
+                        compactBenchScrollBody(entry: entry)
+                    }
+                } else {
+                    ContentUnavailableView("No Protocol Steps", systemImage: "list.bullet.clipboard")
+                }
+
+                Divider()
+                bottomControls
+            }
+            #if os(macOS)
+            .navigationTitle("Bench Mode: \(sessionName)")
+            .background(MacOSWindowLevelAccessor(isFloating: isFloatingOnTop))
+            #else
+            .navigationTitle("Bench Mode")
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                #if os(iOS)
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("closeBenchModeButton")
+                }
+                #else
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        isFloatingOnTop.toggle()
+                    } label: {
+                        Label(
+                            isFloatingOnTop ? "Floating on Top" : "Float on Top",
+                            systemImage: isFloatingOnTop ? "pin.fill" : "pin"
+                        )
+                    }
+                    .help("Keep the Bench Mode window above other apps")
+                    .accessibilityIdentifier("benchFloatOnTopToggle")
+                }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .accessibilityIdentifier("closeBenchModeButton")
+                }
+                #endif
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Picker("Audio Feedback", selection: $verbosityRawValue) {
+                            ForEach(BenchFeedbackVerbosity.allCases) { option in
+                                Text(option.label).tag(option.rawValue)
+                            }
+                        }
+                        Divider()
+                        Toggle("Wake Word (\"\(wakeWordPhrase)\")", isOn: $wakeWordEnabled)
+                            .disabled(!BenchWakeWordModelStore.isDownloaded())
+                        if !BenchWakeWordModelStore.isDownloaded() {
+                            Text("Download wake-word model in Settings > Transcription")
+                        }
+                        Picker("Wake Sensitivity", selection: $wakeWordSensitivityRaw) {
+                            ForEach(BenchWakeWordSensitivity.allCases) { preset in
+                                Text(preset.label).tag(preset.rawValue)
+                            }
+                        }
+                    } label: {
+                        Label(
+                            verbosity.label,
+                            systemImage: wakeWordEngine.isArmed ? "waveform.badge.mic" : (verbosity == .quiet ? "speaker.slash" : "speaker.wave.2")
+                        )
+                    }
+                    .accessibilityIdentifier("benchVerbosityMenu")
+                }
+            }
+            .onKeyPress(.rightArrow) {
+                handleHardwareTrigger(.nextStep)
+                return .handled
+            }
+            .onKeyPress(.leftArrow) {
+                handleHardwareTrigger(.previousStep)
+                return .handled
+            }
+            .onKeyPress(.space) {
+                handleHardwareTrigger(.pushToTalkToggle)
+                return .handled
+            }
+            .onKeyPress(.return) {
+                handleHardwareTrigger(.pushToTalkToggle)
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                handleHardwareTrigger(.cancel)
+                return .handled
+            }
+            .onKeyPress(characters: CharacterSet(charactersIn: "tT")) { _ in
+                handleHardwareTrigger(.toggleTimer)
+                return .handled
+            }
+            .onKeyPress(characters: CharacterSet(charactersIn: "cC")) { _ in
+                handleHardwareTrigger(.confirm)
+                return .handled
+            }
+            .onAppear {
+                #if os(iOS)
+                UIApplication.shared.isIdleTimerDisabled = true
+                if let pendingShortcut = PendingBenchShortcutStore.consume() {
+                    Task { await handleUtterance(pendingShortcut) }
+                }
+                #endif
+                bluetoothTrigger.activate { trigger in
+                    handleHardwareTrigger(trigger)
+                }
+                syncWakeWordState()
+            }
+            .onChange(of: wakeWordEnabled) { _, _ in
+                syncWakeWordState(restartIfNeeded: true)
+            }
+            .onChange(of: wakeWordPhrase) { _, _ in
+                syncWakeWordState(restartIfNeeded: true)
+            }
+            .onChange(of: wakeWordSensitivityRaw) { _, _ in
+                syncWakeWordState(restartIfNeeded: true)
+            }
+            .onChange(of: speechEngine.isListening) { _, _ in
+                syncWakeWordState()
+            }
+            .onChange(of: feedback.isSpeaking) { _, _ in
+                syncWakeWordState()
+            }
+            .onChange(of: isShowingCamera) { _, _ in
+                syncWakeWordState()
+            }
+            .onChange(of: isShowingAudioRecorder) { _, _ in
+                syncWakeWordState()
+            }
+            .onDisappear {
+                resumeWakeWordTask?.cancel()
+                resumeWakeWordTask = nil
+                wakeWordEngine.stop()
+                speechEngine.stopListening(deliverPartial: false)
+                feedback.stopSpeaking()
+                bluetoothTrigger.deactivate()
+                #if os(iOS)
+                UIApplication.shared.isIdleTimerDisabled = false
+                #endif
+            }
+            #if os(iOS)
+            .fullScreenCover(isPresented: $isShowingCamera) {
+                CameraPhotoCaptureView(
+                    onCapture: { data in
+                        isShowingCamera = false
+                        if let step = currentStep {
+                            onTakePhoto(step, data)
+                            recordAudit(transcript: "Take photo", summary: "Saved photo to step \(currentStepIndex + 1).")
+                            feedback.playEarcon(.captured, verbosity: verbosity)
+                            feedback.speak("Photo saved.", verbosity: verbosity)
+                        }
+                    },
+                    onCancel: {
+                        isShowingCamera = false
+                    }
+                )
+                .ignoresSafeArea()
+            }
+            #endif
+            .sheet(isPresented: $isShowingAudioRecorder) {
+                if let step = currentStep {
+                    RecordMediaAnnotationSheet(
+                        initialMode: .audio,
+                        onSaveLocally: { _, url, transcription, language, translation in
+                            try await onSaveAudio(step, url, transcription, language, translation)
+                        },
+                        onSaved: {
+                            isShowingAudioRecorder = false
+                            recordAudit(transcript: "Record audio", summary: "Saved audio note to step \(currentStepIndex + 1).")
+                            feedback.playEarcon(.captured, verbosity: verbosity)
+                        },
+                        contextualVocabulary: contextualVocabulary()
+                    )
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 780, minHeight: 540)
+        #endif
+    }
+
+    @ViewBuilder
+    private func compactBenchScrollBody(entry: (sectionTitle: String, step: CachedProtocolStep)) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                stepHeader(sectionTitle: entry.sectionTitle)
+                stepStageContent(entry: entry)
+                if let pending = pendingConfirmation {
+                    confirmationBanner(pending)
+                }
+                statusCard
+                recentNotesSection(for: entry.step)
+                commandAuditSection
+            }
+            .padding()
+        }
+    }
+
+    @ViewBuilder
+    private func twoPaneBenchBody(entry: (sectionTitle: String, step: CachedProtocolStep)) -> some View {
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    stepHeader(sectionTitle: entry.sectionTitle)
+                    stepStageContent(entry: entry)
+                    if let pending = pendingConfirmation {
+                        confirmationBanner(pending)
+                    }
+                }
+                .padding(20)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    statusCard
+                    hotkeysCard
+                    recentNotesSection(for: entry.step)
+                    commandAuditSection
+                }
+                .padding(16)
+            }
+            .frame(width: 320)
+            .background(.quaternary.opacity(0.18))
+        }
+    }
+
+    private var hotkeysCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("HOTKEYS")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+            hotkeyRow(keys: "← / →", action: "Previous / Next step")
+            hotkeyRow(keys: "Space", action: "Start / Stop voice")
+            hotkeyRow(keys: "T", action: "Start / Pause timer")
+            hotkeyRow(keys: "C / Esc", action: "Confirm / Cancel")
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func hotkeyRow(keys: String, action: String) -> some View {
+        HStack {
+            Text(keys)
+                .font(.caption.monospaced().weight(.semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.background, in: RoundedRectangle(cornerRadius: 4))
+            Spacer()
+            Text(action)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func stepStageContent(entry: (sectionTitle: String, step: CachedProtocolStep)) -> some View {
+        let reagents = stepReagents(for: entry.step)
+        let renderedHTML = StepTemplateRenderer.render(stepDescription: entry.step.stepDescription, reagents: reagents)
+
+        VStack(alignment: .leading, spacing: 8) {
+            Text("INSTRUCTIONS")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+            if renderedHTML.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("No instructions provided")
+                    .italic()
+                    .foregroundStyle(.secondary)
+            } else {
+                HTMLText(html: renderedHTML, baseFontSize: usesTwoPaneLayout ? 20 : 19)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("benchStepInstructions")
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.separator.opacity(0.6), lineWidth: 1))
+
+        if !reagents.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("REAGENTS REQUIRED")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                ForEach(reagents, id: \.stepReagent.clientID) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.reagent.name)
+                            .font(.body.weight(.semibold))
+                        Text("Quantity: \(StepTemplateRenderer.formatQuantity(item.stepReagent.quantity)) \(item.reagent.unit)")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        if item.stepReagent.scalable {
+                            let scaled = item.stepReagent.quantity * item.stepReagent.scalableFactor
+                            Text("Scalable (factor \(StepTemplateRenderer.formatQuantity(item.stepReagent.scalableFactor))): \(StepTemplateRenderer.formatQuantity(scaled)) \(item.reagent.unit)")
+                                .font(.caption)
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        }
+
+        StepTimerView(
+            sessionServerID: sessionServerID,
+            sessionClientID: sessionClientID,
+            step: entry.step,
+            onTimeKeeperChanged: onRefreshTimeKeepers
+        )
+        .padding()
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder
+    private func recentNotesSection(for step: CachedProtocolStep) -> some View {
+        let stepNotes = annotations(for: step)
+        if !stepNotes.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("RECENT STEP NOTES")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                ForEach(stepNotes.prefix(3)) { note in
+                    Text(!note.annotationText.isEmpty ? note.annotationText : (note.transcription ?? "[\(note.annotationType)]"))
+                        .font(.callout)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var commandAuditSection: some View {
+        if !auditLog.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("VOICE & COMMAND LOG")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                ForEach(auditLog.prefix(5)) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\"\(item.transcript)\"")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(item.summary)
+                            .font(.callout)
+                            .foregroundStyle(item.isError ? .red : .primary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    private func stepHeader(sectionTitle: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(sectionTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text("Step \(currentStepIndex + 1) of \(max(orderedSteps.count, 1))")
+                    .font(.headline)
+                    .accessibilityIdentifier("benchStepCounter")
+            }
+            Spacer()
+            HStack(spacing: 12) {
+                Button {
+                    goToPreviousStep()
+                } label: {
+                    Label("Previous", systemImage: "chevron.left")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(currentStepIndex <= 0)
+                .accessibilityIdentifier("benchPreviousStepButton")
+
+                Button {
+                    goToNextStep()
+                } label: {
+                    Label("Next", systemImage: "chevron.right")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(currentStepIndex >= orderedSteps.count - 1)
+                .accessibilityIdentifier("benchNextStepButton")
+            }
+        }
+    }
+
+    private func confirmationBanner(_ pending: PendingBenchMutation) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(pending.promptText)
+                .font(.headline)
+            HStack(spacing: 12) {
+                Button {
+                    Task { await commitPendingConfirmation() }
+                } label: {
+                    Label("Confirm", systemImage: "checkmark.circle.fill")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+                .accessibilityIdentifier("benchConfirmButton")
+
+                Button(role: .destructive) {
+                    cancelPendingConfirmation()
+                } label: {
+                    Label("Cancel", systemImage: "xmark.circle.fill")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("benchCancelButton")
+            }
+        }
+        .padding()
+        .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Circle()
+                    .fill(speechEngine.isListening ? Color.red : (wakeWordEngine.isArmed ? Color.teal : Color.green))
+                    .frame(width: 10, height: 10)
+                Text(speechEngine.isListening ? "Listening…" : statusBanner)
+                    .font(.callout.weight(.medium))
+                    .accessibilityIdentifier("benchStatusBanner")
+            }
+            if wakeWordEnabled {
+                HStack(spacing: 6) {
+                    Image(systemName: wakeWordEngine.isArmed ? "waveform" : "waveform.slash")
+                        .font(.caption)
+                        .foregroundStyle(wakeWordEngine.isArmed ? .teal : .secondary)
+                    Text(
+                        wakeWordEngine.isArmed
+                            ? "Wake word armed: say \"\(wakeWordPhrase)\""
+                            : (BenchWakeWordModelStore.isDownloaded() ? "Wake word paused while busy" : "Wake-word model not downloaded")
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("benchWakeWordStatusLabel")
+                }
+            }
+            if speechEngine.isListening {
+                ProgressView(value: Double(speechEngine.audioLevel), total: 1.0)
+                    .tint(.red)
+                if !speechEngine.partialTranscript.isEmpty {
+                    Text(speechEngine.partialTranscript)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let speechError = speechEngine.lastError {
+                Text(speechError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            if let wakeError = wakeWordEngine.lastError {
+                Text(wakeError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var bottomControls: some View {
+        Group {
+            if usesTwoPaneLayout {
+                HStack(spacing: 10) {
+                    TextField("Type a command (e.g. \"Start timer\", \"Note: lysed on ice\")", text: $manualCommandText)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("benchCommandTextField")
+                        .onSubmit {
+                            submitManualCommand()
+                        }
+                    Button("Run") {
+                        submitManualCommand()
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("benchRunCommandButton")
+
+                    Button {
+                        togglePushToTalk()
+                    } label: {
+                        Label(
+                            speechEngine.isListening ? "Stop Listening" : "Speak (Space)",
+                            systemImage: speechEngine.isListening ? "stop.circle.fill" : "mic.fill"
+                        )
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(speechEngine.isListening ? .red : .accentColor)
+                    .accessibilityIdentifier("benchPushToTalkButton")
+
+                    #if os(iOS)
+                    if CameraPhotoCaptureAvailability.isAvailable {
+                        Button {
+                            isShowingCamera = true
+                        } label: {
+                            Image(systemName: "camera.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("benchCameraButton")
+                    }
+                    #endif
+                }
+                .padding(12)
+                .background(.bar)
+            } else {
+                VStack(spacing: 10) {
+                    HStack(spacing: 8) {
+                        TextField("Type a command (e.g. \"Start timer\", \"Note: lysed on ice\")", text: $manualCommandText)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityIdentifier("benchCommandTextField")
+                            .onSubmit {
+                                submitManualCommand()
+                            }
+                        Button("Run") {
+                            submitManualCommand()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("benchRunCommandButton")
+                    }
+
+                    HStack(spacing: 12) {
+                        Button {
+                            togglePushToTalk()
+                        } label: {
+                            Label(
+                                speechEngine.isListening ? "Stop Listening" : "Tap to Speak Command",
+                                systemImage: speechEngine.isListening ? "stop.circle.fill" : "mic.fill"
+                            )
+                            .font(.title3.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(speechEngine.isListening ? .red : .accentColor)
+                        .accessibilityIdentifier("benchPushToTalkButton")
+
+                        #if os(iOS)
+                        if CameraPhotoCaptureAvailability.isAvailable {
+                            Button {
+                                isShowingCamera = true
+                            } label: {
+                                Image(systemName: "camera.fill")
+                                    .font(.title2)
+                                    .frame(width: 60, height: 60)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("benchCameraButton")
+                        }
+                        #endif
+                    }
+                }
+                .padding()
+                .background(.bar)
+            }
+        }
+    }
+
+    private func submitManualCommand() {
+        let trimmed = manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        manualCommandText = ""
+        Task { await handleUtterance(trimmed) }
+    }
+
+    private func togglePushToTalk() {
+        if speechEngine.isListening {
+            speechEngine.stopListening(deliverPartial: true)
+        } else {
+            resumeWakeWordTask?.cancel()
+            wakeWordEngine.pause()
+            feedback.stopSpeaking()
+            feedback.playEarcon(.listening, verbosity: verbosity)
+            Task {
+                await speechEngine.startListening(
+                    localeIdentifier: spokenLanguageCode,
+                    vocabulary: contextualVocabulary()
+                ) { transcript in
+                    Task { @MainActor in
+                        await handleUtterance(transcript)
+                    }
+                }
+            }
+        }
+    }
+
+    private func handleWakeWordTriggered(_ keyword: String) {
+        resumeWakeWordTask?.cancel()
+        statusBanner = "Heard \"\(keyword)\". Listening…"
+        if !speechEngine.isListening {
+            togglePushToTalk()
+        }
+    }
+
+    private func syncWakeWordState(restartIfNeeded: Bool = false) {
+        resumeWakeWordTask?.cancel()
+        resumeWakeWordTask = nil
+
+        guard wakeWordEnabled,
+              BenchWakeWordModelStore.isDownloaded(),
+              !isShowingCamera,
+              !isShowingAudioRecorder else {
+            wakeWordEngine.stop()
+            return
+        }
+
+        if speechEngine.isListening || feedback.isSpeaking {
+            wakeWordEngine.pause()
+            return
+        }
+
+        if restartIfNeeded {
+            wakeWordEngine.stop()
+        }
+
+        if wakeWordEngine.isPaused {
+            resumeWakeWordTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                guard !Task.isCancelled,
+                      wakeWordEnabled,
+                      !speechEngine.isListening,
+                      !feedback.isSpeaking,
+                      !isShowingCamera,
+                      !isShowingAudioRecorder else { return }
+                wakeWordEngine.resume()
+            }
+        } else if !wakeWordEngine.isArmed {
+            let phrase = wakeWordPhrase
+            let sensitivity = wakeWordSensitivity
+            resumeWakeWordTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled,
+                      wakeWordEnabled,
+                      !speechEngine.isListening,
+                      !feedback.isSpeaking,
+                      !isShowingCamera,
+                      !isShowingAudioRecorder else { return }
+                await wakeWordEngine.start(phrase: phrase, sensitivity: sensitivity) { keyword in
+                    handleWakeWordTriggered(keyword)
+                }
+            }
+        }
+    }
+
+    private func handleHardwareTrigger(_ trigger: BenchCommandTrigger) {
+        switch trigger {
+        case .pushToTalkToggle:
+            togglePushToTalk()
+        case .pushToTalkStart:
+            if !speechEngine.isListening { togglePushToTalk() }
+        case .pushToTalkStop:
+            if speechEngine.isListening { speechEngine.stopListening(deliverPartial: true) }
+        case .nextStep:
+            goToNextStep()
+        case .previousStep:
+            goToPreviousStep()
+        case .toggleTimer:
+            Task { await toggleCurrentStepTimer() }
+        case .takePhoto:
+            #if os(iOS)
+            if CameraPhotoCaptureAvailability.isAvailable {
+                isShowingCamera = true
+            }
+            #endif
+        case .confirm:
+            Task { await commitPendingConfirmation() }
+        case .cancel:
+            cancelPendingConfirmation()
+        }
+    }
+
+    private func contextualVocabulary() -> [String] {
+        let protocolTerms = ProtocolTranscriptionContext.vocabulary(
+            protocols: protocols,
+            stepReagents: allStepReagents,
+            reagents: allReagents,
+            additionalContextText: sessionName
+        )
+        let storedNames = allStoredReagents.compactMap(\.reagentName)
+        let favDisplay = allFavourites.compactMap { $0.displayValue ?? $0.value }
+        return BenchContextualVocabulary.build(
+            protocolTerms: protocolTerms,
+            storedReagentNames: storedNames,
+            favouriteDisplayNames: favDisplay
+        )
+    }
+
+    private func handleUtterance(_ transcript: String) async {
+        let command = BenchCommandParser.parse(transcript)
+        switch command {
+        case .confirm:
+            await commitPendingConfirmation()
+        case .cancel:
+            cancelPendingConfirmation()
+        case .undoLast:
+            await undoLastAction(transcript: transcript)
+        case .nextStep:
+            goToNextStep()
+            recordAudit(transcript: transcript, summary: "Moved to step \(currentStepIndex + 1).")
+        case .previousStep:
+            goToPreviousStep()
+            recordAudit(transcript: transcript, summary: "Moved to step \(currentStepIndex + 1).")
+        case .goToStep(let number):
+            if number >= 1, number <= orderedSteps.count {
+                currentStepIndex = number - 1
+                statusBanner = "Step \(number) of \(orderedSteps.count)"
+                feedback.playEarcon(.captured, verbosity: verbosity)
+                feedback.speak("Step \(number).", verbosity: verbosity)
+                recordAudit(transcript: transcript, summary: "Jumped to step \(number).")
+            } else {
+                reportError("Step \(number) is out of range.", transcript: transcript)
+            }
+        case .readStep:
+            if let step = currentStep {
+                let text = plainStepText(for: step)
+                statusBanner = "Reading step \(currentStepIndex + 1)"
+                feedback.speak(text, verbosity: verbosity)
+                recordAudit(transcript: transcript, summary: "Read step \(currentStepIndex + 1).")
+            }
+        case .readReagents:
+            if let step = currentStep {
+                let list = stepReagents(for: step)
+                let summary = list.isEmpty
+                    ? "No reagents attached to this step."
+                    : list.map { "\($0.stepReagent.quantity.formatted()) \($0.reagent.unit) \($0.reagent.name)" }.joined(separator: ", ")
+                statusBanner = summary
+                feedback.speak(summary, verbosity: verbosity)
+                recordAudit(transcript: transcript, summary: summary)
+            }
+        case .startTimer:
+            await mutateCurrentTimer(action: .start, customDuration: nil, transcript: transcript)
+        case .stopTimer:
+            await mutateCurrentTimer(action: .stop, customDuration: nil, transcript: transcript)
+        case .resetTimer:
+            await mutateCurrentTimer(action: .reset, customDuration: nil, transcript: transcript)
+        case .setTimer(let durationSeconds):
+            await mutateCurrentTimer(action: .start, customDuration: durationSeconds, transcript: transcript)
+        case .addNote(let text):
+            await saveLocalNote(text: text, transcript: transcript)
+        case .addVariation(let text):
+            guard let step = currentStep else { return }
+            let mutation = PendingBenchMutation.addVariation(stepClientID: step.clientID, text: text, transcript: transcript)
+            pendingConfirmation = mutation
+            statusBanner = mutation.promptText
+            feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
+            feedback.speak(mutation.promptText, verbosity: verbosity)
+        case .takePhoto:
+            #if os(iOS)
+            if CameraPhotoCaptureAvailability.isAvailable {
+                isShowingCamera = true
+                statusBanner = "Camera ready"
+                feedback.playEarcon(.captured, verbosity: verbosity)
+            } else {
+                reportError("Camera is not available on this device.", transcript: transcript)
+            }
+            #else
+            reportError("Live camera capture is only available on iOS.", transcript: transcript)
+            #endif
+        case .recordAudio:
+            isShowingAudioRecorder = true
+            feedback.playEarcon(.captured, verbosity: verbosity)
+        case .deductReagent(let quantity, let unit, let reagentQuery):
+            let candidates = allStoredReagents.compactMap { item -> BenchReagentCandidate? in
+                guard let name = item.reagentName, !name.isEmpty else { return nil }
+                return BenchReagentCandidate(
+                    clientID: item.clientID,
+                    name: name,
+                    molecularWeight: item.molecularWeight,
+                    currentQuantity: item.currentQuantity,
+                    unit: item.reagentUnit ?? unit
+                )
+            }
+            guard let match = BenchEntityResolver.bestReagentMatch(query: reagentQuery, candidates: candidates) else {
+                reportError("No cached reagent matched \"\(reagentQuery)\".", transcript: transcript)
+                return
+            }
+            let mutation = PendingBenchMutation.deductReagent(
+                storedReagentClientID: match.clientID,
+                reagentName: match.name,
+                quantity: quantity,
+                unit: unit,
+                transcript: transcript
+            )
+            pendingConfirmation = mutation
+            statusBanner = mutation.promptText
+            feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
+            feedback.speak(mutation.promptText, verbosity: verbosity)
+        case .setMetadata(let columnQuery, let valueQuery):
+            let colCandidates = allMetadataColumns
+                .filter { !$0.readonly && !$0.hidden }
+                .map { BenchMetadataColumnCandidate(serverID: $0.serverID, name: $0.name, displayName: $0.displayName, ontologyType: $0.ontologyType) }
+            guard let matchedCol = BenchEntityResolver.bestColumnMatch(query: columnQuery, candidates: colCandidates) else {
+                reportError("No metadata column matched \"\(columnQuery)\".", transcript: transcript)
+                return
+            }
+            let favCandidates = allFavourites
+                .filter { !$0.pendingDeletion }
+                .map { BenchFavouriteCandidate(columnName: $0.name, value: $0.value ?? "", displayValue: $0.displayValue) }
+            let ontologyOptions = await ontologyCandidates(forColumnName: matchedCol.name, explicitType: matchedCol.ontologyType, query: valueQuery)
+            let resolved = BenchEntityResolver.resolveMetadataValue(
+                query: valueQuery,
+                columnName: matchedCol.name,
+                favourites: favCandidates,
+                ontologyCandidates: ontologyOptions
+            )
+            let label = matchedCol.displayName ?? matchedCol.name
+            let mutation = PendingBenchMutation.setMetadata(
+                columnServerID: matchedCol.serverID,
+                columnLabel: label,
+                value: resolved.value,
+                sourceLabel: resolved.sourceLabel,
+                transcript: transcript
+            )
+            pendingConfirmation = mutation
+            statusBanner = mutation.promptText
+            feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
+            feedback.speak(mutation.promptText, verbosity: verbosity)
+        case .calculateMolarity(let concentration, let concentrationUnit, let volume, let volumeUnit, let reagentQuery):
+            let candidates = allStoredReagents.compactMap { item -> BenchReagentCandidate? in
+                guard let name = item.reagentName, !name.isEmpty else { return nil }
+                return BenchReagentCandidate(clientID: item.clientID, name: name, molecularWeight: item.molecularWeight)
+            }
+            let matchedReagent = BenchEntityResolver.bestReagentMatch(query: reagentQuery, candidates: candidates)
+            let mw = matchedReagent?.molecularWeight ?? Self.commonBufferMolecularWeights[reagentQuery.lowercased()]
+            guard let mw,
+                  let result = BenchEntityResolver.calculateMolarityMass(
+                      concentration: concentration,
+                      concentrationUnit: concentrationUnit,
+                      volume: volume,
+                      volumeUnit: volumeUnit,
+                      molecularWeight: mw,
+                      reagentName: matchedReagent?.name ?? (reagentQuery.isEmpty ? nil : reagentQuery)
+                  ) else {
+                reportError("Need molecular weight for \"\(reagentQuery)\" to compute molarity.", transcript: transcript)
+                return
+            }
+            statusBanner = result.spokenSummary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(result.spokenSummary, verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: result.spokenSummary)
+        case .unknown(let text):
+            reportError("Unrecognized command: \"\(text)\"", transcript: transcript)
+        }
+    }
+
+    private func commitPendingConfirmation() async {
+        guard let pending = pendingConfirmation else { return }
+        pendingConfirmation = nil
+        let services = appSession.makeSyncServices()
+
+        switch pending {
+        case .deductReagent(let storedReagentClientID, let reagentName, let quantity, let unit, let transcript):
+            guard let stored = allStoredReagents.first(where: { $0.clientID == storedReagentClientID }) else { return }
+            let previousQuantity = stored.currentQuantity
+            stored.currentQuantity = max(0, stored.currentQuantity - quantity)
+            let action = CachedReagentAction(
+                storedReagentClientID: storedReagentClientID,
+                actionType: "reserve",
+                quantity: quantity,
+                notes: "Bench voice command: \(transcript)"
+            )
+            modelContext.insert(action)
+            try? modelContext.save()
+            lastUndoAction = .reagentAction(
+                actionClientID: action.clientID,
+                storedReagentClientID: storedReagentClientID,
+                previousQuantity: previousQuantity
+            )
+            if appSession.isForceOffline {
+                try? await services.outboxSync.enqueueCreateReagentAction(clientID: action.clientID)
+            } else {
+                do {
+                    try await services.inventorySync.syncLocallyCreatedReagentAction(clientID: action.clientID)
+                } catch {
+                    try? await services.outboxSync.enqueueCreateReagentAction(clientID: action.clientID)
+                }
+            }
+            let summary = "Reserved \(quantity.formatted()) \(unit) of \(reagentName)."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(summary, verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: summary)
+
+        case .setMetadata(let columnServerID, let columnLabel, let value, _, let transcript):
+            if let column = allMetadataColumns.first(where: { $0.serverID == columnServerID }) {
+                column.value = value
+                try? modelContext.save()
+            }
+            try? await services.metadataColumnSync.applyLocalValueUpdate(columnServerID: columnServerID, value: value)
+            if appSession.isForceOffline || columnServerID < 0 {
+                try? await services.outboxSync.enqueueUpdateMetadataColumnValue(columnServerID: columnServerID, value: value)
+            } else {
+                do {
+                    _ = try await services.metadataColumnSync.updateColumnValue(columnServerID: columnServerID, value: value)
+                } catch {
+                    try? await services.outboxSync.enqueueUpdateMetadataColumnValue(columnServerID: columnServerID, value: value)
+                }
+            }
+            let summary = "Updated \(columnLabel) to \(value)."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(summary, verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: summary)
+
+        case .addVariation(let stepClientID, let text, let transcript):
+            let note = CachedStepAnnotation(
+                sessionClientID: sessionClientID,
+                stepClientID: stepClientID,
+                annotationText: "Variation: \(text)",
+                annotationType: "text"
+            )
+            modelContext.insert(note)
+            try? modelContext.save()
+            lastUndoAction = .annotation(clientID: note.clientID)
+            if appSession.isForceOffline {
+                try? await services.outboxSync.enqueueCreateTextAnnotation(clientID: note.clientID)
+            } else {
+                do {
+                    try await services.stepAnnotationSync.syncLocallyCreatedTextAnnotation(clientID: note.clientID)
+                } catch {
+                    try? await services.outboxSync.enqueueCreateTextAnnotation(clientID: note.clientID)
+                }
+            }
+            let summary = "Logged variation on step \(currentStepIndex + 1)."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(summary, verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: summary)
+        }
+    }
+
+    private func cancelPendingConfirmation() {
+        guard pendingConfirmation != nil else { return }
+        pendingConfirmation = nil
+        statusBanner = "Cancelled"
+        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.speak("Cancelled.", verbosity: verbosity)
+    }
+
+    private func undoLastAction(transcript: String) async {
+        guard let undo = lastUndoAction else {
+            reportError("Nothing to undo.", transcript: transcript)
+            return
+        }
+        lastUndoAction = nil
+        switch undo {
+        case .annotation(let clientID):
+            if let existing = allStepAnnotations.first(where: { $0.clientID == clientID }) {
+                modelContext.delete(existing)
+                try? modelContext.save()
+            }
+            statusBanner = "Undid last note"
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak("Undid last note.", verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: "Undid last note.")
+        case .reagentAction(_, let storedReagentClientID, let previousQuantity):
+            if let stored = allStoredReagents.first(where: { $0.clientID == storedReagentClientID }) {
+                stored.currentQuantity = previousQuantity
+                try? modelContext.save()
+            }
+            statusBanner = "Restored reagent quantity"
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak("Restored reagent quantity.", verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: "Restored reagent quantity.")
+        }
+    }
+
+    private func saveLocalNote(text: String, transcript: String) async {
+        guard let step = currentStep else { return }
+        let note = CachedStepAnnotation(
+            sessionClientID: sessionClientID,
+            stepClientID: step.clientID,
+            annotationText: text,
+            annotationType: "text"
+        )
+        modelContext.insert(note)
+        try? modelContext.save()
+        lastUndoAction = .annotation(clientID: note.clientID)
+        let services = appSession.makeSyncServices()
+        if appSession.isForceOffline {
+            try? await services.outboxSync.enqueueCreateTextAnnotation(clientID: note.clientID)
+        } else {
+            do {
+                try await services.stepAnnotationSync.syncLocallyCreatedTextAnnotation(clientID: note.clientID)
+            } catch {
+                try? await services.outboxSync.enqueueCreateTextAnnotation(clientID: note.clientID)
+            }
+        }
+        let summary = "Added note to step \(currentStepIndex + 1)."
+        statusBanner = summary
+        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.speak(summary, verbosity: verbosity)
+        recordAudit(transcript: transcript, summary: summary)
+    }
+
+    private func toggleCurrentStepTimer() async {
+        guard let step = currentStep else { return }
+        let existing = allTimeKeepers.first { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID }
+        if existing?.started == true {
+            await mutateCurrentTimer(action: .stop, customDuration: nil, transcript: "Stop timer")
+        } else {
+            await mutateCurrentTimer(action: .start, customDuration: nil, transcript: "Start timer")
+        }
+    }
+
+    private func mutateCurrentTimer(action: TimeKeeperActionKind, customDuration: Int?, transcript: String) async {
+        guard let step = currentStep else { return }
+        let existing = allTimeKeepers.first { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID }
+        let fallbackDuration = customDuration ?? step.stepDuration ?? 60
+        let nowString = ISO8601DateFormatter().string(from: Date())
+        let target: CachedTimeKeeper
+        switch action {
+        case .start:
+            if let existing {
+                if let customDuration {
+                    existing.originalDuration = customDuration
+                    existing.currentDuration = customDuration
+                } else if existing.currentDuration <= 0 {
+                    existing.currentDuration = fallbackDuration
+                }
+                existing.started = true
+                existing.startTime = nowString
+                target = existing
+            } else {
+                let created = CachedTimeKeeper(
+                    serverID: nil,
+                    sessionClientID: sessionClientID,
+                    stepClientID: step.clientID,
+                    started: true,
+                    startTime: nowString,
+                    currentDuration: fallbackDuration,
+                    originalDuration: fallbackDuration
+                )
+                modelContext.insert(created)
+                target = created
+            }
+            LocalTimerAlertScheduler.schedule(timerClientID: target.clientID, stepDescription: plainStepText(for: step), remainingSeconds: target.currentDuration)
+        case .stop:
+            guard let existing else {
+                reportError("No active timer on this step.", transcript: transcript)
+                return
+            }
+            if existing.started, let startTime = existing.startTime, let startDate = ISO8601DateFormatter().date(from: startTime) {
+                let elapsed = Int(Date().timeIntervalSince(startDate))
+                existing.currentDuration = max(0, existing.currentDuration - elapsed)
+            }
+            existing.started = false
+            existing.startTime = nil
+            target = existing
+            LocalTimerAlertScheduler.cancel(timerClientID: target.clientID)
+        case .reset:
+            guard let existing else {
+                reportError("No timer to reset on this step.", transcript: transcript)
+                return
+            }
+            existing.started = false
+            existing.startTime = nil
+            existing.currentDuration = existing.originalDuration
+            target = existing
+            LocalTimerAlertScheduler.cancel(timerClientID: target.clientID)
+        }
+        try? modelContext.save()
+        let services = appSession.makeSyncServices()
+        if appSession.isForceOffline {
+            try? await services.outboxSync.enqueueTimeKeeperAction(clientID: target.clientID, action: action)
+        } else {
+            do {
+                try await services.timeKeeperSync.syncLocalAction(clientID: target.clientID, action: action)
+                await onRefreshTimeKeepers()
+            } catch {
+                try? await services.outboxSync.enqueueTimeKeeperAction(clientID: target.clientID, action: action)
+            }
+        }
+        let summary: String
+        switch action {
+        case .start: summary = "Timer started (\(target.currentDuration / 60)m \(target.currentDuration % 60)s)."
+        case .stop: summary = "Timer paused."
+        case .reset: summary = "Timer reset."
+        }
+        statusBanner = summary
+        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.speak(summary, verbosity: verbosity)
+        recordAudit(transcript: transcript, summary: summary)
+    }
+
+    private func goToNextStep() {
+        guard currentStepIndex < orderedSteps.count - 1 else {
+            feedback.playEarcon(.error, verbosity: verbosity)
+            feedback.speak("Already on the last step.", verbosity: verbosity)
+            return
+        }
+        currentStepIndex += 1
+        statusBanner = "Step \(currentStepIndex + 1) of \(orderedSteps.count)"
+        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.speak("Step \(currentStepIndex + 1).", verbosity: verbosity)
+    }
+
+    private func goToPreviousStep() {
+        guard currentStepIndex > 0 else {
+            feedback.playEarcon(.error, verbosity: verbosity)
+            feedback.speak("Already on the first step.", verbosity: verbosity)
+            return
+        }
+        currentStepIndex -= 1
+        statusBanner = "Step \(currentStepIndex + 1) of \(orderedSteps.count)"
+        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.speak("Step \(currentStepIndex + 1).", verbosity: verbosity)
+    }
+
+    private func offlineOntologyType(forColumnName columnName: String, explicitType: String?) -> String? {
+        if let explicitType, !explicitType.isEmpty { return explicitType }
+        if let ontologyStore {
+            let context = ModelContext(ontologyStore)
+            if let template = try? context.fetch(
+                FetchDescriptor<CachedColumnTemplate>(predicate: #Predicate { $0.columnName == columnName })
+            ).first, let ontologyType = template.ontologyType {
+                return ontologyType
+            }
+        }
+        return SDRFColumnOntologyMapping.defaultConfig(for: columnName)?.ontologyType
+    }
+
+    private func ontologyCandidates(forColumnName columnName: String, explicitType: String?, query: String) async -> [BenchOntologyCandidate] {
+        guard let ontologyStore, let typeKey = offlineOntologyType(forColumnName: columnName, explicitType: explicitType) else { return [] }
+        let service = OfflineOntologySearchService(modelContainer: ontologyStore)
+        guard let buckets = try? await service.search(text: query, enabledTypeKeys: [typeKey], matchType: .contains, limitPerType: 10),
+              let results = buckets[typeKey] else {
+            return []
+        }
+        return results.map { result in
+            let title = result.searchTitle
+            switch result {
+            case .taxonomy:
+                return BenchOntologyCandidate(displayName: title, formattedValue: title)
+            case .simpleTerm(let term):
+                return BenchOntologyCandidate(displayName: title, formattedValue: SDRFColumnOntologyMapping.formatSuggestionValue(displayName: title, name: term.title, accession: term.accession))
+            case .chemicalCompound(let term):
+                return BenchOntologyCandidate(displayName: title, formattedValue: SDRFColumnOntologyMapping.formatSuggestionValue(displayName: title, name: term.name, accession: term.accession))
+            case .subcellularLocation(let term):
+                return BenchOntologyCandidate(displayName: title, formattedValue: SDRFColumnOntologyMapping.formatSuggestionValue(displayName: title, name: term.title, accession: term.accession))
+            case .unimod(let term):
+                return BenchOntologyCandidate(displayName: title, formattedValue: SDRFColumnOntologyMapping.formatSuggestionValue(displayName: title, name: term.name, accession: term.accession))
+            }
+        }
+    }
+
+    private func reportError(_ message: String, transcript: String) {
+        statusBanner = message
+        feedback.playEarcon(.error, verbosity: verbosity)
+        feedback.speak(message, verbosity: verbosity)
+        recordAudit(transcript: transcript, summary: message, isError: true)
+    }
+
+    private func recordAudit(transcript: String, summary: String, isError: Bool = false) {
+        auditLog.insert(BenchAuditEntry(transcript: transcript, summary: summary, isError: isError), at: 0)
+    }
+
+    private func plainStepText(for step: CachedProtocolStep) -> String {
+        StepTemplateRenderer.renderPlainText(stepDescription: step.stepDescription, reagents: stepReagents(for: step))
+    }
+}
