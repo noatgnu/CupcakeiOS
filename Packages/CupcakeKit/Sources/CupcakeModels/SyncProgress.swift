@@ -33,6 +33,11 @@ public extension OutboxOperationType {
         case .createStepImageAnnotation, .createSessionImageAnnotation: return "photo note"
         case .createStepVideoAnnotation, .createSessionVideoAnnotation: return "video note"
         case .createStepSketchAnnotation, .createSessionSketchAnnotation: return "sketch note"
+        case .syncTimeKeeperAction: return "timer"
+        case .createFavouriteMetadataOption: return "favourite"
+        case .deleteFavouriteMetadataOption: return "favourite removal"
+        case .updateMetadataColumnValue: return "metadata edit"
+        case .addMetadataColumn: return "metadata column"
         }
     }
 }

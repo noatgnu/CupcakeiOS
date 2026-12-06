@@ -58,6 +58,18 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureTimersManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        captureTimers(in: app)
+    }
+
+    @MainActor
     private func captureProtocols(in app: XCUIApplication) {
         openTab("Protocols", in: app)
 
@@ -562,6 +574,37 @@ final class CupcakeManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(app.buttons["manageFavouritesButton"])
         XCTAssertTrue(waitForTextAppearing("My Favourites", in: app, timeout: 10))
         captureScreenshot(lineup: "steps-ios", name: "favourite-04-management", caption: "My Favourites lists personal, lab group and global favourites, with a delete action for each.", in: app)
+    }
+
+    @MainActor
+    private func captureTimers(in app: XCUIApplication) {
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        let startTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "startStepTimerButton_")).firstMatch
+        XCTAssertTrue(startTimerButton.waitForExistence(timeout: 10))
+        scrollDownUntilVisible(startTimerButton, in: app)
+        captureScreenshot(lineup: "steps-ios", name: "timer-01-step", caption: "A timed protocol step displays its duration alongside Start Timer.", in: app)
+
+        waitUntilHittableAndTap(startTimerButton)
+        let stopTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "stopStepTimerButton_")).firstMatch
+        XCTAssertTrue(stopTimerButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2.5)
+        captureScreenshot(lineup: "steps-ios", name: "timer-02-running", caption: "Starting the timer counts down live with Stop and Reset controls and a pulsing running indicator.", in: app)
+
+        waitUntilHittableAndTap(stopTimerButton)
+        XCTAssertTrue(startTimerButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(lineup: "steps-ios", name: "timer-03-paused", caption: "Stopping the timer holds the remaining countdown, ready to Resume or Reset.", in: app)
+
+        let resetTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "resetStepTimerButton_")).firstMatch
+        XCTAssertTrue(resetTimerButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(resetTimerButton)
+        Thread.sleep(forTimeInterval: 1.0)
+        captureScreenshot(lineup: "steps-ios", name: "timer-04-reset", caption: "Reset restores the timer to the step's original 20:00 duration.", in: app)
     }
 
     private func importCanonicalSDRFIntoLatestJobTable() {

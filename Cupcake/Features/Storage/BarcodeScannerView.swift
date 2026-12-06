@@ -7,7 +7,7 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
     let onScan: (String) -> Void
 
     static let recognizedSymbologies: [VNBarcodeSymbology] = [
-        .ean13, .ean8, .code128, .code39, .code39Checksum, .codabar, .upce, .itf14,
+        .ean13, .ean8, .code128, .code39, .code39Checksum, .codabar, .upce, .itf14, .qr, .dataMatrix,
     ]
 
     func makeUIViewController(context: Context) -> DataScannerViewController {

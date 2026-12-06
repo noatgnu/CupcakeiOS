@@ -5,6 +5,9 @@ import CupcakeTranscription
 import PhotosUI
 import SwiftData
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 private struct PulsingTimerIndicator: View {
     @State private var isPulsing = false
@@ -145,6 +148,7 @@ struct SessionDetailView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.namespaceID) private var namespaceID
     @Environment(\.modelContext) private var modelContext
+    @AppStorage("keepScreenOnDuringSession") private var keepScreenOnDuringSession = false
     let sessionClientID: UUID
     let protocols: [CachedProtocol]
     var highlightAnnotationServerID: Int64? = nil
@@ -430,8 +434,8 @@ struct SessionDetailView: View {
                                 .help("Open Step in New Window")
                             }
                         }
-                        if let sessionServerID {
-                            StepTimerView(sessionServerID: sessionServerID, sessionClientID: sessionClientID, step: step) {
+                        StepTimerView(sessionServerID: sessionServerID, sessionClientID: sessionClientID, step: step) {
+                            if let sessionServerID {
                                 await refreshTimeKeepers(sessionServerID: sessionServerID)
                             }
                         }
@@ -807,6 +811,17 @@ struct SessionDetailView: View {
         .task(id: "\(sessionServerID ?? -1)_\(selectedProtocolIndex)") {
             await refetchStepVariations()
         }
+        #if os(iOS)
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = keepScreenOnDuringSession
+        }
+        .onChange(of: keepScreenOnDuringSession) { _, enabled in
+            UIApplication.shared.isIdleTimerDisabled = enabled
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        #endif
         }
     }
 
@@ -834,7 +849,9 @@ struct SessionDetailView: View {
         guard let dtos = try? await appSession.makeSyncServices().timeKeeperSync.fetchTimeKeepers(sessionServerID: sessionServerID) else { return }
         for dto in dtos {
             let stepClientID = dto.step.flatMap { stepServerID in allSteps.first(where: { $0.serverID == stepServerID })?.clientID }
-            if let existing = allTimeKeepers.first(where: { $0.serverID == dto.id }) {
+            if let existing = allTimeKeepers.first(where: { $0.serverID == dto.id })
+                ?? allTimeKeepers.first(where: { $0.serverID == nil && $0.sessionClientID == sessionClientID && $0.stepClientID == stepClientID }) {
+                existing.serverID = dto.id
                 existing.started = dto.started
                 existing.startTime = dto.startTime
                 existing.currentDuration = dto.currentDuration

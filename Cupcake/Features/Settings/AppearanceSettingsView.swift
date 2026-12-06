@@ -5,6 +5,7 @@ struct AppearanceSettingsView: View {
     @AppStorage("appAppearance") private var appearanceRawValue: String = AppAppearance.system.rawValue
     @AppStorage("stepDetailUseCustomFontSize") private var useCustomStepFontSize = false
     @AppStorage("stepDetailFontSize") private var stepFontSize: Double = Double(HTMLText.defaultBodyPointSize)
+    @AppStorage("keepScreenOnDuringSession") private var keepScreenOnDuringSession = false
 
     private var appearance: Binding<AppAppearance> {
         Binding(
@@ -83,6 +84,17 @@ struct AppearanceSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            #if os(iOS)
+            Section {
+                Toggle("Keep Screen On During Sessions", isOn: $keepScreenOnDuringSession)
+                    .accessibilityIdentifier("keepScreenOnToggle")
+            } header: {
+                Text("Bench Mode")
+            } footer: {
+                Text("Prevents the screen from dimming or locking while you have a session open.")
+            }
+            #endif
         }
         .formStyle(.grouped)
         .navigationTitle("Appearance")

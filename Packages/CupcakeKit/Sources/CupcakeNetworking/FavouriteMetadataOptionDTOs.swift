@@ -7,6 +7,26 @@ public struct FavouriteMetadataOptionDTO: Decodable, Sendable, Identifiable {
     public let userUsername: String?
     public let labGroupName: String?
     public let isGlobal: Bool
+
+    public init(
+        id: Int64,
+        name: String,
+        type: String,
+        value: String? = nil,
+        displayValue: String? = nil,
+        userUsername: String? = nil,
+        labGroupName: String? = nil,
+        isGlobal: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.type = type
+        self.value = value
+        self.displayValue = displayValue
+        self.userUsername = userUsername
+        self.labGroupName = labGroupName
+        self.isGlobal = isGlobal
+    }
 }
 
 public struct CreateFavouriteMetadataOptionRequest: Encodable, Sendable {

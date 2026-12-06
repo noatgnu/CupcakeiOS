@@ -8,9 +8,9 @@ struct FavouritesManagementSheet: View {
     @Environment(AppSession.self) private var appSession
     @Query private var labGroups: [CachedLabGroup]
 
-    @State private var personalFavourites: [FavouriteMetadataOptionDTO] = []
-    @State private var labGroupFavourites: [FavouriteMetadataOptionDTO] = []
-    @State private var globalFavourites: [FavouriteMetadataOptionDTO] = []
+    @State private var personalFavourites: [CachedFavouriteOptionSnapshot] = []
+    @State private var labGroupFavourites: [CachedFavouriteOptionSnapshot] = []
+    @State private var globalFavourites: [CachedFavouriteOptionSnapshot] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var isShowingError = false
@@ -43,7 +43,7 @@ struct FavouritesManagementSheet: View {
     }
 
     @ViewBuilder
-    private func favouritesSection(_ title: String, favourites: [FavouriteMetadataOptionDTO], page: Binding<Int>, showLabGroupName: Bool = false) -> some View {
+    private func favouritesSection(_ title: String, favourites: [CachedFavouriteOptionSnapshot], page: Binding<Int>, showLabGroupName: Bool = false) -> some View {
         if !favourites.isEmpty {
             let totalPages = max(1, Int(ceil(Double(favourites.count) / Double(pageSize))))
             let start = page.wrappedValue * pageSize
@@ -56,7 +56,7 @@ struct FavouritesManagementSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .accessibilityIdentifier("favouriteRow_\(favourite.id)")
+                    .accessibilityIdentifier("favouriteRow_\(favourite.serverID.map(String.init) ?? favourite.clientID.uuidString)")
                 }
                 .onDelete { offsets in
                     Task { await deleteFavourites(paged, at: offsets) }
@@ -84,36 +84,46 @@ struct FavouritesManagementSheet: View {
         let services = appSession.makeSyncServices()
         let userID = appSession.currentUserID
 
-        async let personal: [FavouriteMetadataOptionDTO] = fetchOrEmpty {
+        async let personal: [CachedFavouriteOptionSnapshot] = {
             guard let userID else { return [] }
-            return try await services.favouriteMetadataOptionSync.fetchPersonalFavourites(userID: userID, limit: 100)
-        }
-        async let labGroup: [FavouriteMetadataOptionDTO] = fetchOrEmpty {
-            var all: [FavouriteMetadataOptionDTO] = []
+            return await services.favouriteMetadataOptionSync.fetchPersonalFavouritesCached(userID: userID, limit: 100)
+        }()
+        async let labGroup: [CachedFavouriteOptionSnapshot] = {
+            var all: [CachedFavouriteOptionSnapshot] = []
             for labGroup in labGroups {
-                all += try await services.favouriteMetadataOptionSync.fetchLabGroupFavourites(labGroupID: labGroup.serverID, limit: 100)
+                all += await services.favouriteMetadataOptionSync.fetchLabGroupFavouritesCached(labGroupID: labGroup.serverID, limit: 100)
             }
             return all
-        }
-        async let global: [FavouriteMetadataOptionDTO] = fetchOrEmpty {
-            try await services.favouriteMetadataOptionSync.fetchGlobalFavourites(limit: 100)
-        }
+        }()
+        async let global: [CachedFavouriteOptionSnapshot] = services.favouriteMetadataOptionSync.fetchGlobalFavouritesCached(limit: 100)
 
         personalFavourites = await personal
         labGroupFavourites = await labGroup
         globalFavourites = await global
     }
 
-    private func fetchOrEmpty(_ body: () async throws -> [FavouriteMetadataOptionDTO]) async -> [FavouriteMetadataOptionDTO] {
-        (try? await body()) ?? []
-    }
-
-    private func deleteFavourites(_ favourites: [FavouriteMetadataOptionDTO], at offsets: IndexSet) async {
+    private func deleteFavourites(_ favourites: [CachedFavouriteOptionSnapshot], at offsets: IndexSet) async {
         let toDelete = offsets.map { favourites[$0] }
         do {
             let services = appSession.makeSyncServices()
             for favourite in toDelete {
-                try await services.favouriteMetadataOptionSync.deleteFavourite(id: favourite.id)
+                let serverID = try await services.favouriteMetadataOptionSync.markDeletedLocally(clientID: favourite.clientID)
+                guard let serverID else { continue }
+                if appSession.isForceOffline {
+                    try await services.outboxSync.enqueueDeleteFavouriteMetadataOption(clientID: favourite.clientID, serverID: serverID)
+                } else {
+                    do {
+                        try await services.favouriteMetadataOptionSync.deleteFavourite(id: serverID)
+                    } catch let error as APIError {
+                        if case .transport = error {
+                            try await services.outboxSync.enqueueDeleteFavouriteMetadataOption(clientID: favourite.clientID, serverID: serverID)
+                        } else {
+                            throw error
+                        }
+                    } catch FavouriteMetadataOptionSyncError.noDeviceToken {
+                        try await services.outboxSync.enqueueDeleteFavouriteMetadataOption(clientID: favourite.clientID, serverID: serverID)
+                    }
+                }
             }
             await loadAll()
         } catch {

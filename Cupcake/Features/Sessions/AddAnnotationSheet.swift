@@ -57,6 +57,7 @@ struct AddAnnotationSheet: View {
     @State private var selectedKind: AnnotationKind?
     @State private var textDraft = ""
     @State private var isShowingVideoRecorder = false
+    @State private var isShowingCameraCapture = false
 
     private var availableKinds: [AnnotationKind] {
         switch scope {
@@ -83,12 +84,37 @@ struct AddAnnotationSheet: View {
                 textForm
             case .photo:
                 filePickerScreen(title: "Add Photo") {
+                    #if os(iOS)
+                    if CameraPhotoCaptureAvailability.isAvailable {
+                        Button {
+                            isShowingCameraCapture = true
+                        } label: {
+                            Label("Take Photo…", systemImage: "camera.fill")
+                        }
+                        .accessibilityIdentifier("takePhotoButton")
+                    }
+                    #endif
                     PhotoAnnotationButton(label: "Choose Photo…") { data in
                         onPickPhoto(data)
                         dismiss()
                     }
                     .accessibilityIdentifier("addPhotoButton")
                 }
+                #if os(iOS)
+                .fullScreenCover(isPresented: $isShowingCameraCapture) {
+                    CameraPhotoCaptureView(
+                        onCapture: { data in
+                            isShowingCameraCapture = false
+                            onPickPhoto(data)
+                            dismiss()
+                        },
+                        onCancel: {
+                            isShowingCameraCapture = false
+                        }
+                    )
+                    .ignoresSafeArea()
+                }
+                #endif
             case .video:
                 filePickerScreen(title: "Add Video") {
                     Button {

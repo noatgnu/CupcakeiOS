@@ -80,6 +80,22 @@ struct SyncIssuesView: View {
             return "Add sketch note"
         case .createSessionSketchAnnotation:
             return "Add session sketch note"
+        case .syncTimeKeeperAction:
+            guard let payload = try? JSONDecoder().decode(TimeKeeperActionPayload.self, from: entry.payloadJSON) else {
+                return "Sync timer"
+            }
+            return "Timer \(payload.action.rawValue)"
+        case .createFavouriteMetadataOption:
+            return "Save favourite metadata value"
+        case .deleteFavouriteMetadataOption:
+            return "Delete favourite metadata value"
+        case .updateMetadataColumnValue:
+            return "Update metadata value"
+        case .addMetadataColumn:
+            guard let payload = try? JSONDecoder().decode(AddMetadataColumnPayload.self, from: entry.payloadJSON) else {
+                return "Add metadata column"
+            }
+            return "Add metadata column: \(payload.name)"
         }
     }
 

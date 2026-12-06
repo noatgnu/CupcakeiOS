@@ -345,6 +345,7 @@ struct CupcakeApp: App {
             CachedMetadataTable.self,
             CachedMetadataColumn.self,
             CachedMetadataTableTemplate.self,
+            CachedFavouriteMetadataOption.self,
             CachedInstrumentJobAnnotation.self,
             CachedTimeKeeper.self,
             CachedMaintenanceLog.self,

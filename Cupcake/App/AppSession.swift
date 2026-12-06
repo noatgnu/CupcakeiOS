@@ -666,9 +666,10 @@ final class AppSession {
         let instrumentJobAnnotationSync = InstrumentJobAnnotationSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot }, instrumentJobSync: instrumentJobSync)
         let metadataColumnSync = MetadataColumnSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let metadataColumnTemplateSync = MetadataColumnTemplateSyncService(apiClient: client, deviceToken: { tokenSnapshot })
-        let favouriteMetadataOptionSync = FavouriteMetadataOptionSyncService(apiClient: client, deviceToken: { tokenSnapshot })
+        let favouriteMetadataOptionSync = FavouriteMetadataOptionSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let annotationFolderSync = AnnotationFolderSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let sessionAnnotationSync = SessionAnnotationSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
+        let timeKeeperSync = TimeKeeperSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let outboxSync = OutboxService(
             modelContainer: container,
             protocolSync: protocolSync,
@@ -679,10 +680,12 @@ final class AppSession {
             inventorySync: inventorySync,
             instrumentSync: instrumentSync,
             projectSync: projectSync,
-            instrumentJobSync: instrumentJobSync
+            instrumentJobSync: instrumentJobSync,
+            timeKeeperSync: timeKeeperSync,
+            favouriteMetadataOptionSync: favouriteMetadataOptionSync,
+            metadataColumnSync: metadataColumnSync
         )
         let localNotebookImportSync = LocalNotebookImportService(modelContainer: container, outboxSync: outboxSync)
-        let timeKeeperSync = TimeKeeperSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let maintenanceLogSync = MaintenanceLogSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let stepVariationSync = StepVariationSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let protocolRatingSync = ProtocolRatingSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })

@@ -155,6 +155,11 @@ struct AddMetadataColumnSheet: View {
                 offlineResults = []
                 return
             }
+            if appSession.isForceOffline {
+                groupedResults = []
+                offlineResults = searchOfflineColumnTemplates(matching: searchText)
+                return
+            }
             do {
                 let services = appSession.makeSyncServices()
                 let found = try await services.metadataColumnTemplateSync.searchGrouped(query: searchText)
@@ -213,44 +218,66 @@ struct AddMetadataColumnSheet: View {
 
     private func addColumn(offline template: CachedColumnTemplate) async {
         guard !isSaving, let columnName = template.columnName, let columnType = template.columnType else { return }
-        isSaving = true
-        defer { isSaving = false }
-        do {
-            let services = appSession.makeSyncServices()
-            try await services.metadataColumnSync.addColumn(
-                tableServerID: tableServerID,
-                columnData: AddColumnDataRequest(
-                    name: columnName,
-                    type: columnType,
-                    ontologyType: template.ontologyType,
-                    value: template.defaultValue
-                )
-            )
-            await onColumnAdded()
-            dismiss()
-        } catch {
-            errorMessage = error.userFacingMessage
-            isShowingError = true
-        }
+        await saveColumn(AddColumnDataRequest(
+            name: columnName,
+            type: columnType,
+            ontologyType: template.ontologyType,
+            value: template.defaultValue
+        ))
     }
 
     private func addColumn(_ template: MetadataColumnTemplateDTO) async {
         guard !isSaving else { return }
+        await saveColumn(AddColumnDataRequest(
+            name: template.columnName,
+            type: template.columnType,
+            ontologyType: template.ontologyType,
+            value: template.defaultValue
+        ))
+    }
+
+    private func saveColumn(_ columnData: AddColumnDataRequest) async {
         isSaving = true
         defer { isSaving = false }
+        let services = appSession.makeSyncServices()
+        if appSession.isForceOffline {
+            do {
+                let localID = try await services.metadataColumnSync.createLocalColumn(tableServerID: tableServerID, columnData: columnData)
+                try await services.outboxSync.enqueueAddMetadataColumn(tableServerID: tableServerID, columnData: columnData, localColumnServerID: localID)
+                dismiss()
+            } catch {
+                errorMessage = error.userFacingMessage
+                isShowingError = true
+            }
+            return
+        }
         do {
-            let services = appSession.makeSyncServices()
-            try await services.metadataColumnSync.addColumn(
-                tableServerID: tableServerID,
-                columnData: AddColumnDataRequest(
-                    name: template.columnName,
-                    type: template.columnType,
-                    ontologyType: template.ontologyType,
-                    value: template.defaultValue
-                )
-            )
+            try await services.metadataColumnSync.addColumn(tableServerID: tableServerID, columnData: columnData)
             await onColumnAdded()
             dismiss()
+        } catch let error as APIError {
+            if case .transport = error {
+                do {
+                    let localID = try await services.metadataColumnSync.createLocalColumn(tableServerID: tableServerID, columnData: columnData)
+                    try await services.outboxSync.enqueueAddMetadataColumn(tableServerID: tableServerID, columnData: columnData, localColumnServerID: localID)
+                    dismiss()
+                } catch {
+                    errorMessage = error.userFacingMessage
+                    isShowingError = true
+                }
+            } else {
+                errorMessage = error.userFacingMessage
+                isShowingError = true
+            }
+        } catch MetadataColumnSyncError.noDeviceToken {
+            do {
+                let localID = try await services.metadataColumnSync.createLocalColumn(tableServerID: tableServerID, columnData: columnData)
+                try await services.outboxSync.enqueueAddMetadataColumn(tableServerID: tableServerID, columnData: columnData, localColumnServerID: localID)
+                dismiss()
+            } catch {
+                errorMessage = error.userFacingMessage
+                isShowingError = true
+            }
         } catch {
             errorMessage = error.userFacingMessage
             isShowingError = true

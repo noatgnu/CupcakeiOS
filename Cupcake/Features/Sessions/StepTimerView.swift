@@ -1,15 +1,17 @@
 import CupcakeModels
+import CupcakeNetworking
 import CupcakeSync
 import SwiftData
 import SwiftUI
 
 struct StepTimerView: View {
-    let sessionServerID: Int64
+    let sessionServerID: Int64?
     let sessionClientID: UUID
     let step: CachedProtocolStep
     let onTimeKeeperChanged: () async -> Void
 
     @Environment(AppSession.self) private var appSession
+    @Environment(\.modelContext) private var modelContext
     @Query private var timeKeepers: [CachedTimeKeeper]
     @State private var isBusy = false
 
@@ -42,7 +44,7 @@ struct StepTimerView: View {
                     Button("Stop") { Task { await stop() } }
                         .accessibilityIdentifier("stopStepTimerButton_\(timerIdentifierSuffix)")
                 } else {
-                    Button(timeKeeper == nil ? "Start Timer" : "Resume") { Task { await start(stepDuration: stepDuration) } }
+                    Button("Start") { Task { await start(stepDuration: stepDuration) } }
                         .accessibilityIdentifier("startStepTimerButton_\(timerIdentifierSuffix)")
                 }
                 if timeKeeper != nil {
@@ -50,9 +52,8 @@ struct StepTimerView: View {
                         .accessibilityIdentifier("resetStepTimerButton_\(timerIdentifierSuffix)")
                 }
             }
-            .disabled(isBusy)
-            .font(.caption)
             .buttonStyle(.borderless)
+            .disabled(isBusy)
         }
     }
 
@@ -70,40 +71,80 @@ struct StepTimerView: View {
     }
 
     private func start(stepDuration: Int) async {
-        guard let stepServerID = step.serverID else { return }
         isBusy = true
         defer { isBusy = false }
-        let services = appSession.makeSyncServices()
-        do {
-            if let existing = timeKeeper {
-                try await services.timeKeeperSync.startTimer(serverID: existing.serverID)
-            } else {
-                let serverID = try await services.timeKeeperSync.create(
-                    sessionServerID: sessionServerID,
-                    sessionClientID: sessionClientID,
-                    stepServerID: stepServerID,
-                    stepClientID: step.clientID,
-                    durationSeconds: stepDuration
-                )
-                try await services.timeKeeperSync.startTimer(serverID: serverID)
-            }
-            await onTimeKeeperChanged()
-        } catch {}
+
+        let nowISO = ISO8601DateFormatter().string(from: Date())
+        let target: CachedTimeKeeper
+        if let existing = timeKeeper {
+            existing.started = true
+            existing.startTime = nowISO
+            target = existing
+        } else {
+            let created = CachedTimeKeeper(
+                sessionClientID: sessionClientID,
+                stepClientID: step.clientID,
+                started: true,
+                startTime: nowISO,
+                currentDuration: stepDuration,
+                originalDuration: stepDuration
+            )
+            modelContext.insert(created)
+            target = created
+        }
+        try? modelContext.save()
+        let remaining = Self.remainingSeconds(for: target)
+        LocalTimerAlertScheduler.schedule(
+            timerClientID: target.clientID,
+            stepDescription: step.stepDescription,
+            remainingSeconds: remaining
+        )
+        await syncOrEnqueue(clientID: target.clientID, action: .start)
     }
 
     private func stop() async {
         guard let timeKeeper else { return }
         isBusy = true
         defer { isBusy = false }
-        _ = try? await appSession.makeSyncServices().timeKeeperSync.stopTimer(serverID: timeKeeper.serverID)
-        await onTimeKeeperChanged()
+
+        let remaining = Self.remainingSeconds(for: timeKeeper)
+        timeKeeper.started = false
+        timeKeeper.startTime = nil
+        timeKeeper.currentDuration = remaining
+        try? modelContext.save()
+        LocalTimerAlertScheduler.cancel(timerClientID: timeKeeper.clientID)
+        await syncOrEnqueue(clientID: timeKeeper.clientID, action: .stop)
     }
 
     private func reset() async {
         guard let timeKeeper else { return }
         isBusy = true
         defer { isBusy = false }
-        _ = try? await appSession.makeSyncServices().timeKeeperSync.resetTimer(serverID: timeKeeper.serverID)
-        await onTimeKeeperChanged()
+
+        timeKeeper.started = false
+        timeKeeper.startTime = nil
+        timeKeeper.currentDuration = timeKeeper.originalDuration
+        try? modelContext.save()
+        LocalTimerAlertScheduler.cancel(timerClientID: timeKeeper.clientID)
+        await syncOrEnqueue(clientID: timeKeeper.clientID, action: .reset)
+    }
+
+    private func syncOrEnqueue(clientID: UUID, action: TimeKeeperActionKind) async {
+        guard appSession.isAuthenticated else { return }
+        let services = appSession.makeSyncServices()
+        if appSession.isForceOffline || sessionServerID == nil || step.serverID == nil {
+            try? await services.outboxSync.enqueueTimeKeeperAction(clientID: clientID, action: action)
+            return
+        }
+        do {
+            try await services.timeKeeperSync.syncLocalAction(clientID: clientID, action: action)
+            await onTimeKeeperChanged()
+        } catch let error as APIError {
+            if case .transport = error {
+                try? await services.outboxSync.enqueueTimeKeeperAction(clientID: clientID, action: action)
+            }
+        } catch SyncDependencyError.parentNotSynced {
+            try? await services.outboxSync.enqueueTimeKeeperAction(clientID: clientID, action: action)
+        } catch {}
     }
 }

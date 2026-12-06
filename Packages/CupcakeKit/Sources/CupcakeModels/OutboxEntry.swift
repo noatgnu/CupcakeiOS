@@ -61,6 +61,11 @@ public enum OutboxOperationType: String, Sendable {
     case createSessionVideoAnnotation
     case createStepSketchAnnotation
     case createSessionSketchAnnotation
+    case syncTimeKeeperAction
+    case createFavouriteMetadataOption
+    case deleteFavouriteMetadataOption
+    case updateMetadataColumnValue
+    case addMetadataColumn
 }
 
 public struct CreateProtocolPayload: Codable, Sendable {
@@ -77,4 +82,65 @@ public struct CreateProtocolPayload: Codable, Sendable {
 
 public struct EmptyOutboxPayload: Codable, Sendable {
     public init() {}
+}
+
+public enum TimeKeeperActionKind: String, Codable, Sendable {
+    case start
+    case stop
+    case reset
+}
+
+public struct TimeKeeperActionPayload: Codable, Sendable {
+    public var action: TimeKeeperActionKind
+
+    public init(action: TimeKeeperActionKind) {
+        self.action = action
+    }
+}
+
+public struct DeleteFavouriteMetadataOptionPayload: Codable, Sendable {
+    public var serverID: Int64
+
+    public init(serverID: Int64) {
+        self.serverID = serverID
+    }
+}
+
+public struct UpdateMetadataColumnValuePayload: Codable, Sendable {
+    public var columnServerID: Int64
+    public var value: String
+    public var sampleIndices: [Int]?
+    public var valueType: String
+
+    public init(columnServerID: Int64, value: String, sampleIndices: [Int]? = nil, valueType: String = "default") {
+        self.columnServerID = columnServerID
+        self.value = value
+        self.sampleIndices = sampleIndices
+        self.valueType = valueType
+    }
+}
+
+public struct AddMetadataColumnPayload: Codable, Sendable {
+    public var tableServerID: Int64
+    public var name: String
+    public var type: String
+    public var ontologyType: String?
+    public var value: String?
+    public var localColumnServerID: Int64?
+
+    public init(
+        tableServerID: Int64,
+        name: String,
+        type: String,
+        ontologyType: String? = nil,
+        value: String? = nil,
+        localColumnServerID: Int64? = nil
+    ) {
+        self.tableServerID = tableServerID
+        self.name = name
+        self.type = type
+        self.ontologyType = ontologyType
+        self.value = value
+        self.localColumnServerID = localColumnServerID
+    }
 }

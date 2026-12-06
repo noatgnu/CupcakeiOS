@@ -13,6 +13,9 @@ public actor OutboxService {
     private let instrumentSync: InstrumentSyncService
     private let projectSync: ProjectSyncService
     private let instrumentJobSync: InstrumentJobSyncService
+    private let timeKeeperSync: TimeKeeperSyncService?
+    private let favouriteMetadataOptionSync: FavouriteMetadataOptionSyncService?
+    private let metadataColumnSync: MetadataColumnSyncService?
     private let store: OutboxStore
 
     public init(
@@ -25,7 +28,10 @@ public actor OutboxService {
         inventorySync: InventorySyncService,
         instrumentSync: InstrumentSyncService,
         projectSync: ProjectSyncService,
-        instrumentJobSync: InstrumentJobSyncService
+        instrumentJobSync: InstrumentJobSyncService,
+        timeKeeperSync: TimeKeeperSyncService? = nil,
+        favouriteMetadataOptionSync: FavouriteMetadataOptionSyncService? = nil,
+        metadataColumnSync: MetadataColumnSyncService? = nil
     ) {
         self.protocolSync = protocolSync
         self.sessionSync = sessionSync
@@ -36,6 +42,9 @@ public actor OutboxService {
         self.instrumentSync = instrumentSync
         self.projectSync = projectSync
         self.instrumentJobSync = instrumentJobSync
+        self.timeKeeperSync = timeKeeperSync
+        self.favouriteMetadataOptionSync = favouriteMetadataOptionSync
+        self.metadataColumnSync = metadataColumnSync
         self.store = OutboxStore(modelContainer: modelContainer)
     }
 
@@ -135,14 +144,73 @@ public actor OutboxService {
         try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.createSessionSketchAnnotation.rawValue, payloadJSON: data, relatedClientID: clientID))
     }
 
+    public func enqueueTimeKeeperAction(clientID: UUID, action: TimeKeeperActionKind) async throws {
+        let payload = TimeKeeperActionPayload(action: action)
+        let data = try JSONEncoder().encode(payload)
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.syncTimeKeeperAction.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
+    public func enqueueCreateFavouriteMetadataOption(clientID: UUID) async throws {
+        let data = try JSONEncoder().encode(EmptyOutboxPayload())
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.createFavouriteMetadataOption.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
+    public func enqueueDeleteFavouriteMetadataOption(clientID: UUID, serverID: Int64) async throws {
+        let payload = DeleteFavouriteMetadataOptionPayload(serverID: serverID)
+        let data = try JSONEncoder().encode(payload)
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.deleteFavouriteMetadataOption.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
+    public func enqueueUpdateMetadataColumnValue(
+        columnServerID: Int64,
+        value: String,
+        sampleIndices: [Int]? = nil,
+        valueType: ColumnValueUpdateType = .default
+    ) async throws {
+        let payload = UpdateMetadataColumnValuePayload(
+            columnServerID: columnServerID,
+            value: value,
+            sampleIndices: sampleIndices,
+            valueType: valueType.rawValue
+        )
+        let data = try JSONEncoder().encode(payload)
+        try await store.enqueue(OutboxEntry(
+            operationType: OutboxOperationType.updateMetadataColumnValue.rawValue,
+            payloadJSON: data,
+            relatedClientID: UUID()
+        ))
+    }
+
+    public func enqueueAddMetadataColumn(
+        tableServerID: Int64,
+        columnData: AddColumnDataRequest,
+        localColumnServerID: Int64? = nil
+    ) async throws {
+        let payload = AddMetadataColumnPayload(
+            tableServerID: tableServerID,
+            name: columnData.name,
+            type: columnData.type,
+            ontologyType: columnData.ontologyType,
+            value: columnData.value,
+            localColumnServerID: localColumnServerID
+        )
+        let data = try JSONEncoder().encode(payload)
+        try await store.enqueue(OutboxEntry(
+            operationType: OutboxOperationType.addMetadataColumn.rawValue,
+            payloadJSON: data,
+            relatedClientID: UUID()
+        ))
+    }
+
     public func replayPending(onProgress: (@MainActor @Sendable (SyncProgress) -> Void)? = nil) async {
         let entries = (try? await store.fetchPending()) ?? []
+        var remappedColumnIDs: [Int64: Int64] = [:]
         for entry in entries {
             if let operationType = OutboxOperationType(rawValue: entry.operationType) {
                 await onProgress?(SyncProgress(direction: .push, label: "Pushing \(operationType.pushDisplayLabel)…"))
             }
             do {
-                try await replay(entry)
+                try await replay(entry, remappedColumnIDs: &remappedColumnIDs)
                 try? await store.delete(entry.id)
             } catch let error as APIError {
                 if case .transport = error {
@@ -158,7 +226,7 @@ public actor OutboxService {
         }
     }
 
-    private func replay(_ entry: OutboxEntrySnapshot) async throws {
+    private func replay(_ entry: OutboxEntrySnapshot, remappedColumnIDs: inout [Int64: Int64]) async throws {
         guard let operationType = OutboxOperationType(rawValue: entry.operationType) else { return }
         switch operationType {
         case .createProtocol:
@@ -199,6 +267,27 @@ public actor OutboxService {
             try await stepAnnotationSync.syncLocallyCreatedSketchAnnotation(clientID: entry.relatedClientID)
         case .createSessionSketchAnnotation:
             try await sessionAnnotationSync.syncLocallyCreatedSketchAnnotation(clientID: entry.relatedClientID)
+        case .syncTimeKeeperAction:
+            let payload = try JSONDecoder().decode(TimeKeeperActionPayload.self, from: entry.payloadJSON)
+            try await timeKeeperSync?.syncLocalAction(clientID: entry.relatedClientID, action: payload.action)
+        case .createFavouriteMetadataOption:
+            try await favouriteMetadataOptionSync?.syncLocallyCreatedFavourite(clientID: entry.relatedClientID)
+        case .deleteFavouriteMetadataOption:
+            let payload = try JSONDecoder().decode(DeleteFavouriteMetadataOptionPayload.self, from: entry.payloadJSON)
+            try await favouriteMetadataOptionSync?.deleteFavourite(id: payload.serverID)
+        case .updateMetadataColumnValue:
+            var payload = try JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON)
+            if let remappedID = remappedColumnIDs[payload.columnServerID] {
+                payload.columnServerID = remappedID
+            }
+            try await metadataColumnSync?.syncQueuedColumnValueUpdate(payload: payload)
+        case .addMetadataColumn:
+            let payload = try JSONDecoder().decode(AddMetadataColumnPayload.self, from: entry.payloadJSON)
+            if let assignedServerID = try await metadataColumnSync?.syncQueuedAddColumn(payload: payload),
+               let localColumnServerID = payload.localColumnServerID {
+                remappedColumnIDs[localColumnServerID] = assignedServerID
+                try? await store.remapMetadataColumnServerID(from: localColumnServerID, to: assignedServerID)
+            }
         }
     }
 }
@@ -206,6 +295,7 @@ public actor OutboxService {
 struct OutboxEntrySnapshot: Sendable {
     let id: UUID
     let operationType: String
+    let payloadJSON: Data
     let relatedClientID: UUID
 }
 
@@ -222,7 +312,7 @@ actor OutboxStore {
 
     func fetchPending() throws -> [OutboxEntrySnapshot] {
         try modelContext.fetch(FetchDescriptor<OutboxEntry>(sortBy: [SortDescriptor(\.sequence)]))
-            .map { OutboxEntrySnapshot(id: $0.id, operationType: $0.operationType, relatedClientID: $0.relatedClientID) }
+            .map { OutboxEntrySnapshot(id: $0.id, operationType: $0.operationType, payloadJSON: $0.payloadJSON, relatedClientID: $0.relatedClientID) }
     }
 
     func delete(_ id: UUID) throws {
@@ -243,5 +333,25 @@ actor OutboxStore {
         entry.status = OutboxEntryStatus.failed.rawValue
         entry.lastError = error
         try modelContext.save()
+    }
+
+    func remapMetadataColumnServerID(from oldID: Int64, to newID: Int64) throws {
+        let updateOp = OutboxOperationType.updateMetadataColumnValue.rawValue
+        let entries = try modelContext.fetch(
+            FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.operationType == updateOp })
+        )
+        var changed = false
+        for entry in entries {
+            guard var payload = try? JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON),
+                  payload.columnServerID == oldID else { continue }
+            payload.columnServerID = newID
+            if let encoded = try? JSONEncoder().encode(payload) {
+                entry.payloadJSON = encoded
+                changed = true
+            }
+        }
+        if changed {
+            try modelContext.save()
+        }
     }
 }

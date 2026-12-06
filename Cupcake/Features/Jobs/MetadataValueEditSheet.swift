@@ -76,9 +76,9 @@ struct MetadataValueEditSheet: View {
     @State private var suggestions: [OntologySuggestionDTO] = []
     @State private var matchType: OntologyMatchType = .contains
     @State private var searchTask: Task<Void, Never>?
-    @State private var personalFavourites: [FavouriteMetadataOptionDTO] = []
-    @State private var labGroupFavourites: [FavouriteMetadataOptionDTO] = []
-    @State private var globalFavourites: [FavouriteMetadataOptionDTO] = []
+    @State private var personalFavourites: [CachedFavouriteOptionSnapshot] = []
+    @State private var labGroupFavourites: [CachedFavouriteOptionSnapshot] = []
+    @State private var globalFavourites: [CachedFavouriteOptionSnapshot] = []
     @State private var selectedFavouriteScope: FavouriteScope = .personal
     @State private var selectedLabGroupID: Int64?
     @State private var favouriteSearchText = ""
@@ -347,7 +347,7 @@ struct MetadataValueEditSheet: View {
         }
     }
 
-    private func favourites(for scope: FavouriteScope) -> [FavouriteMetadataOptionDTO] {
+    private func favourites(for scope: FavouriteScope) -> [CachedFavouriteOptionSnapshot] {
         switch scope {
         case .personal: personalFavourites
         case .labGroup: labGroupFavourites
@@ -411,13 +411,11 @@ struct MetadataValueEditSheet: View {
         let columnName = column.name
         let userID = appSession.currentUserID
 
-        async let personal: [FavouriteMetadataOptionDTO] = fetchOrEmpty {
+        async let personal: [CachedFavouriteOptionSnapshot] = {
             guard let userID else { return [] }
-            return try await services.favouriteMetadataOptionSync.fetchPersonalFavourites(columnName: columnName, userID: userID)
-        }
-        async let global: [FavouriteMetadataOptionDTO] = fetchOrEmpty {
-            try await services.favouriteMetadataOptionSync.fetchGlobalFavourites(columnName: columnName)
-        }
+            return await services.favouriteMetadataOptionSync.fetchPersonalFavouritesCached(columnName: columnName, userID: userID)
+        }()
+        async let global: [CachedFavouriteOptionSnapshot] = services.favouriteMetadataOptionSync.fetchGlobalFavouritesCached(columnName: columnName)
 
         personalFavourites = await personal
         globalFavourites = await global
@@ -431,13 +429,7 @@ struct MetadataValueEditSheet: View {
             labGroupFavourites = []
             return
         }
-        labGroupFavourites = await fetchOrEmpty {
-            try await services.favouriteMetadataOptionSync.fetchLabGroupFavourites(columnName: columnName, labGroupID: labGroupID)
-        }
-    }
-
-    private func fetchOrEmpty(_ body: () async throws -> [FavouriteMetadataOptionDTO]) async -> [FavouriteMetadataOptionDTO] {
-        (try? await body()) ?? []
+        labGroupFavourites = await services.favouriteMetadataOptionSync.fetchLabGroupFavouritesCached(columnName: columnName, labGroupID: labGroupID)
     }
 
     private func loadProjectHistory() async {
@@ -451,19 +443,37 @@ struct MetadataValueEditSheet: View {
         let displayName = favouriteDisplayNameOverride.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayValue = displayName.isEmpty ? nil : displayName
         let request: CreateFavouriteMetadataOptionRequest
+        var labGroupName: String?
         switch scope {
         case .personal:
             guard let userID = appSession.currentUserID else { return }
             request = CreateFavouriteMetadataOptionRequest(name: column.name, type: column.type, value: value, displayValue: displayValue, user: userID)
         case .labGroup:
             guard let labGroupID = effectiveLabGroupID else { return }
+            labGroupName = labGroups.first(where: { $0.serverID == labGroupID })?.name
             request = CreateFavouriteMetadataOptionRequest(name: column.name, type: column.type, value: value, displayValue: displayValue, labGroup: labGroupID)
         case .global:
             request = CreateFavouriteMetadataOptionRequest(name: column.name, type: column.type, value: value, displayValue: displayValue, isGlobal: true)
         }
         do {
             let services = appSession.makeSyncServices()
-            try await services.favouriteMetadataOptionSync.createFavourite(request)
+            let clientID = try await services.favouriteMetadataOptionSync.createLocalFavourite(request, labGroupName: labGroupName)
+            if appSession.isForceOffline {
+                try await services.outboxSync.enqueueCreateFavouriteMetadataOption(clientID: clientID)
+            } else {
+                do {
+                    try await services.favouriteMetadataOptionSync.syncLocallyCreatedFavourite(clientID: clientID)
+                } catch let error as APIError {
+                    if case .transport = error {
+                        try await services.outboxSync.enqueueCreateFavouriteMetadataOption(clientID: clientID)
+                    } else {
+                        _ = try? await services.favouriteMetadataOptionSync.markDeletedLocally(clientID: clientID)
+                        throw error
+                    }
+                } catch FavouriteMetadataOptionSyncError.noDeviceToken {
+                    try await services.outboxSync.enqueueCreateFavouriteMetadataOption(clientID: clientID)
+                }
+            }
             favouriteDisplayNameOverride = ""
             await loadFavourites()
         } catch {
@@ -546,7 +556,7 @@ struct MetadataValueEditSheet: View {
             do {
                 let services = appSession.makeSyncServices()
                 var results: [OntologySuggestionDTO] = []
-                if column.ontologyType != nil {
+                if column.ontologyType != nil, column.serverID > 0 {
                     results = try await services.metadataColumnSync.fetchOntologySuggestions(columnServerID: column.serverID, search: trimmed, matchType: matchType)
                     if results.isEmpty, let fallbackConfig {
                         results = try await services.metadataColumnSync.fetchOntologySuggestions(
@@ -556,10 +566,10 @@ struct MetadataValueEditSheet: View {
                             match: matchType.rawValue
                         )
                     }
-                } else if let offlineOntologyType {
+                } else if let ontologyType = resolvedOntologyType {
                     results = try await services.metadataColumnSync.fetchOntologySuggestions(
-                        ontologyType: offlineOntologyType,
-                        customFilters: offlineCustomFilters,
+                        ontologyType: ontologyType,
+                        customFilters: offlineCustomFilters ?? fallbackConfig?.customFilters,
                         search: trimmed,
                         match: matchType.rawValue
                     )
@@ -664,18 +674,40 @@ struct MetadataValueEditSheet: View {
     private func save() async {
         isSaving = true
         defer { isSaving = false }
+        let services = appSession.makeSyncServices()
+        let newValue = valueToSave
+        let sampleIndices = sampleIndex.map { [$0] }
+        let valueType: ColumnValueUpdateType = sampleIndex != nil ? .sampleSpecific : .default
+
+        if column.serverID < 0 || appSession.isForceOffline {
+            applyLocalColumnEdit(newValue: newValue, sampleIndex: sampleIndex)
+            try? await services.metadataColumnSync.applyLocalValueUpdate(
+                columnServerID: column.serverID,
+                value: newValue,
+                sampleIndices: sampleIndices,
+                valueType: valueType
+            )
+            try? await services.outboxSync.enqueueUpdateMetadataColumnValue(
+                columnServerID: column.serverID,
+                value: newValue,
+                sampleIndices: sampleIndices,
+                valueType: valueType
+            )
+            closeEditor()
+            return
+        }
+
         do {
-            let services = appSession.makeSyncServices()
             let dto: MetadataColumnDTO
             if let sampleIndex {
                 dto = try await services.metadataColumnSync.updateColumnValue(
                     columnServerID: column.serverID,
-                    value: valueToSave,
+                    value: newValue,
                     sampleIndices: [sampleIndex],
                     valueType: .sampleSpecific
                 )
             } else {
-                dto = try await services.metadataColumnSync.updateColumnValue(columnServerID: column.serverID, value: valueToSave)
+                dto = try await services.metadataColumnSync.updateColumnValue(columnServerID: column.serverID, value: newValue)
             }
             column.value = dto.value
             column.notApplicable = dto.notApplicable
@@ -683,9 +715,67 @@ struct MetadataValueEditSheet: View {
             column.modifiers = dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
             try? modelContext.save()
             closeEditor()
+        } catch let error as APIError {
+            if case .transport = error {
+                applyLocalColumnEdit(newValue: newValue, sampleIndex: sampleIndex)
+                try? await services.metadataColumnSync.applyLocalValueUpdate(
+                    columnServerID: column.serverID,
+                    value: newValue,
+                    sampleIndices: sampleIndices,
+                    valueType: valueType
+                )
+                try? await services.outboxSync.enqueueUpdateMetadataColumnValue(
+                    columnServerID: column.serverID,
+                    value: newValue,
+                    sampleIndices: sampleIndices,
+                    valueType: valueType
+                )
+                closeEditor()
+            } else {
+                errorMessage = error.userFacingMessage
+                isShowingError = true
+            }
+        } catch MetadataColumnSyncError.noDeviceToken {
+            applyLocalColumnEdit(newValue: newValue, sampleIndex: sampleIndex)
+            try? await services.metadataColumnSync.applyLocalValueUpdate(
+                columnServerID: column.serverID,
+                value: newValue,
+                sampleIndices: sampleIndices,
+                valueType: valueType
+            )
+            try? await services.outboxSync.enqueueUpdateMetadataColumnValue(
+                columnServerID: column.serverID,
+                value: newValue,
+                sampleIndices: sampleIndices,
+                valueType: valueType
+            )
+            closeEditor()
         } catch {
             errorMessage = error.userFacingMessage
             isShowingError = true
         }
+    }
+
+    private func applyLocalColumnEdit(newValue: String, sampleIndex: Int?) {
+        if let sampleIndex {
+            var updatedModifiers: [MetadataColumnModifier] = []
+            for modifier in column.modifiers {
+                let remaining = SampleIndexTextParser.parse(modifier.samples).filter { $0 != sampleIndex }
+                if !remaining.isEmpty {
+                    updatedModifiers.append(MetadataColumnModifier(
+                        samples: remaining.map(String.init).joined(separator: ","),
+                        value: modifier.value
+                    ))
+                }
+            }
+            updatedModifiers.append(MetadataColumnModifier(samples: String(sampleIndex), value: newValue))
+            column.modifiers = updatedModifiers
+        } else {
+            column.value = newValue
+            let lower = newValue.lowercased()
+            column.notApplicable = lower == "not applicable"
+            column.notAvailable = lower == "not available"
+        }
+        try? modelContext.save()
     }
 }
