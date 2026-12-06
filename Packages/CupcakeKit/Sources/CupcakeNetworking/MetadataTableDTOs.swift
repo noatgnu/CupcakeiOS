@@ -230,6 +230,22 @@ public struct UnimodFullData: Decodable, Sendable {
         case accession, name, definition, deltaMonoMass, deltaComposition, specifications
     }
 
+    public init(
+        accession: String? = nil,
+        name: String? = nil,
+        definition: String? = nil,
+        deltaMonoMass: String? = nil,
+        deltaComposition: String? = nil,
+        specifications: [String: [String: String]] = [:]
+    ) {
+        self.accession = accession
+        self.name = name
+        self.definition = definition
+        self.deltaMonoMass = deltaMonoMass
+        self.deltaComposition = deltaComposition
+        self.specifications = specifications
+    }
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         accession = try container.decodeIfPresent(String.self, forKey: .accession)
@@ -294,6 +310,30 @@ public struct OntologySuggestionDTO: Decodable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, value, displayName, description, ontologyType, fullData
+    }
+
+    public init(
+        id: String,
+        value: String,
+        displayName: String,
+        description: String? = nil,
+        ontologyType: String,
+        fullData: UnimodFullData? = nil,
+        taxonomyFullData: TaxonomyFullData? = nil,
+        speciesFullData: SpeciesFullData? = nil,
+        chebiFullData: ChEBIFullData? = nil,
+        subcellularLocationFullData: SubcellularLocationFullData? = nil
+    ) {
+        self.id = id
+        self.value = value
+        self.displayName = displayName
+        self.description = description
+        self.ontologyType = ontologyType
+        self.fullData = fullData
+        self.taxonomyFullData = taxonomyFullData
+        self.speciesFullData = speciesFullData
+        self.chebiFullData = chebiFullData
+        self.subcellularLocationFullData = subcellularLocationFullData
     }
 
     public init(from decoder: Decoder) throws {

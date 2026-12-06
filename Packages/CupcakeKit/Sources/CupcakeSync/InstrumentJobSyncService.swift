@@ -51,19 +51,36 @@ public actor InstrumentJobSyncService {
         return dto.id
     }
 
+    private struct JobActionEnvelope: Decodable {
+        let job: InstrumentJobDTO
+
+        private enum CodingKeys: String, CodingKey {
+            case job
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            if let wrapped = try container.decodeIfPresent(InstrumentJobDTO.self, forKey: .job) {
+                self.job = wrapped
+            } else {
+                self.job = try InstrumentJobDTO(from: decoder)
+            }
+        }
+    }
+
     @discardableResult
     public func submit(jobServerID: Int64) async throws -> InstrumentJobDTO {
         guard let token = deviceToken() else {
             throw InstrumentJobSyncError.noDeviceToken
         }
-        let dto: InstrumentJobDTO = try await apiClient.send(
+        let response: JobActionEnvelope = try await apiClient.send(
             "instrument-jobs/\(jobServerID)/submit/",
             method: .post,
             body: EmptyEncodable(),
             authorizationHeader: "DeviceToken \(token)"
         )
-        try await store.upsertSingle(dto)
-        return dto
+        try await store.upsertSingle(response.job)
+        return response.job
     }
 
     @discardableResult
@@ -71,14 +88,14 @@ public actor InstrumentJobSyncService {
         guard let token = deviceToken() else {
             throw InstrumentJobSyncError.noDeviceToken
         }
-        let dto: InstrumentJobDTO = try await apiClient.send(
+        let response: JobActionEnvelope = try await apiClient.send(
             "instrument-jobs/\(jobServerID)/cancel/",
             method: .post,
             body: EmptyEncodable(),
             authorizationHeader: "DeviceToken \(token)"
         )
-        try await store.upsertSingle(dto)
-        return dto
+        try await store.upsertSingle(response.job)
+        return response.job
     }
 
     @discardableResult

@@ -80,6 +80,7 @@ struct MetadataValueEditSheet: View {
     @State private var labGroupFavourites: [FavouriteMetadataOptionDTO] = []
     @State private var globalFavourites: [FavouriteMetadataOptionDTO] = []
     @State private var selectedFavouriteScope: FavouriteScope = .personal
+    @State private var selectedLabGroupID: Int64?
     @State private var favouriteSearchText = ""
     @State private var favouriteDisplayNameOverride = ""
     @State private var projectHistoryValues: [String] = []
@@ -138,8 +139,8 @@ struct MetadataValueEditSheet: View {
         resolvedOntologyType != nil && !column.readonly && (specialSyntaxType == nil || specialSyntaxType == .modification)
     }
 
-    private var firstLabGroupServerID: Int64? {
-        labGroups.first?.serverID
+    private var effectiveLabGroupID: Int64? {
+        selectedLabGroupID ?? labGroups.first?.serverID
     }
 
     var body: some View {
@@ -196,8 +197,8 @@ struct MetadataValueEditSheet: View {
                             } label: {
                                 VStack(alignment: .leading) {
                                     Text(suggestion.displayName)
-                                    if let description = suggestion.description, !description.isEmpty, description != suggestion.displayName {
-                                        Text(description)
+                                    if let subtitle = suggestionSubtitle(suggestion) {
+                                        Text(subtitle)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -236,6 +237,17 @@ struct MetadataValueEditSheet: View {
                         .labelsHidden()
                         .accessibilityIdentifier("favouriteScopePicker")
                         .onChange(of: selectedFavouriteScope) { favouriteSearchText = "" }
+                        if selectedFavouriteScope == .labGroup, labGroups.count > 1 {
+                            Picker("Lab Group", selection: $selectedLabGroupID) {
+                                ForEach(labGroups, id: \.serverID) { labGroup in
+                                    Text(labGroup.name).tag(Int64?.some(labGroup.serverID))
+                                }
+                            }
+                            .accessibilityIdentifier("favouriteLabGroupPicker")
+                            .onChange(of: selectedLabGroupID) {
+                                Task { await loadLabGroupFavourites() }
+                            }
+                        }
                         if favourites(for: selectedFavouriteScope).count > 5 {
                             TextField("Filter", text: $favouriteSearchText)
                                 .accessibilityIdentifier("favouriteSearchField")
@@ -291,6 +303,9 @@ struct MetadataValueEditSheet: View {
         }
         .task {
             loadOfflineOntologyConfig()
+            if selectedLabGroupID == nil {
+                selectedLabGroupID = labGroups.first?.serverID
+            }
             await loadFavourites()
             await loadProjectHistory()
         }
@@ -312,16 +327,23 @@ struct MetadataValueEditSheet: View {
     }
 
     private func loadOfflineOntologyConfig() {
-        guard column.ontologyType == nil, specialSyntaxType == nil || specialSyntaxType == .modification else { return }
-        let context = ModelContext(ontologyStore)
-        let columnName = column.name
-        guard let template = try? context.fetch(
-            FetchDescriptor<CachedColumnTemplate>(predicate: #Predicate { $0.columnName == columnName })
-        ).first, let ontologyType = template.ontologyType else { return }
-
-        offlineOntologyType = ontologyType
-        if let filtersJSON = template.customOntologyFilters, let data = filtersJSON.data(using: .utf8) {
-            offlineCustomFilters = try? JSONDecoder().decode([String: [String: String]].self, from: data)
+        guard specialSyntaxType == nil || specialSyntaxType == .modification else { return }
+        if column.ontologyType == nil {
+            let context = ModelContext(ontologyStore)
+            let columnName = column.name
+            if let template = try? context.fetch(
+                FetchDescriptor<CachedColumnTemplate>(predicate: #Predicate { $0.columnName == columnName })
+            ).first, let ontologyType = template.ontologyType {
+                offlineOntologyType = ontologyType
+                if let filtersJSON = template.customOntologyFilters, let data = filtersJSON.data(using: .utf8) {
+                    offlineCustomFilters = try? JSONDecoder().decode([String: [String: String]].self, from: data)
+                }
+                return
+            }
+            if let fallback = SDRFColumnOntologyMapping.defaultConfig(for: column.name) {
+                offlineOntologyType = fallback.ontologyType
+                offlineCustomFilters = fallback.customFilters
+            }
         }
     }
 
@@ -366,7 +388,7 @@ struct MetadataValueEditSheet: View {
             Task { await addToFavourites(scope: scope) }
         }
         .font(.caption)
-        .disabled(scope == .labGroup && firstLabGroupServerID == nil)
+        .disabled(scope == .labGroup && effectiveLabGroupID == nil)
         .accessibilityIdentifier("addFavourite_\(scope.label)")
     }
 
@@ -388,23 +410,30 @@ struct MetadataValueEditSheet: View {
         let services = appSession.makeSyncServices()
         let columnName = column.name
         let userID = appSession.currentUserID
-        let labGroupID = firstLabGroupServerID
 
         async let personal: [FavouriteMetadataOptionDTO] = fetchOrEmpty {
             guard let userID else { return [] }
             return try await services.favouriteMetadataOptionSync.fetchPersonalFavourites(columnName: columnName, userID: userID)
-        }
-        async let labGroup: [FavouriteMetadataOptionDTO] = fetchOrEmpty {
-            guard let labGroupID else { return [] }
-            return try await services.favouriteMetadataOptionSync.fetchLabGroupFavourites(columnName: columnName, labGroupID: labGroupID)
         }
         async let global: [FavouriteMetadataOptionDTO] = fetchOrEmpty {
             try await services.favouriteMetadataOptionSync.fetchGlobalFavourites(columnName: columnName)
         }
 
         personalFavourites = await personal
-        labGroupFavourites = await labGroup
         globalFavourites = await global
+        await loadLabGroupFavourites()
+    }
+
+    private func loadLabGroupFavourites() async {
+        let services = appSession.makeSyncServices()
+        let columnName = column.name
+        guard let labGroupID = effectiveLabGroupID else {
+            labGroupFavourites = []
+            return
+        }
+        labGroupFavourites = await fetchOrEmpty {
+            try await services.favouriteMetadataOptionSync.fetchLabGroupFavourites(columnName: columnName, labGroupID: labGroupID)
+        }
     }
 
     private func fetchOrEmpty(_ body: () async throws -> [FavouriteMetadataOptionDTO]) async -> [FavouriteMetadataOptionDTO] {
@@ -427,7 +456,7 @@ struct MetadataValueEditSheet: View {
             guard let userID = appSession.currentUserID else { return }
             request = CreateFavouriteMetadataOptionRequest(name: column.name, type: column.type, value: value, displayValue: displayValue, user: userID)
         case .labGroup:
-            guard let labGroupID = firstLabGroupServerID else { return }
+            guard let labGroupID = effectiveLabGroupID else { return }
             request = CreateFavouriteMetadataOptionRequest(name: column.name, type: column.type, value: value, displayValue: displayValue, labGroup: labGroupID)
         case .global:
             request = CreateFavouriteMetadataOptionRequest(name: column.name, type: column.type, value: value, displayValue: displayValue, isGlobal: true)
@@ -443,9 +472,24 @@ struct MetadataValueEditSheet: View {
         }
     }
 
+    private func suggestionSubtitle(_ suggestion: OntologySuggestionDTO) -> String? {
+        var parts: [String] = []
+        if let accession = suggestion.fullData?.accession, !accession.isEmpty {
+            parts.append(accession)
+        }
+        if let description = suggestion.description, !description.isEmpty, description != suggestion.displayName {
+            parts.append(description)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private func selectSuggestion(_ suggestion: OntologySuggestionDTO) {
         guard specialSyntaxType == .modification else {
-            value = suggestion.displayName
+            value = SDRFColumnOntologyMapping.formatSuggestionValue(
+                displayName: suggestion.displayName,
+                name: suggestion.fullData?.name,
+                accession: suggestion.fullData?.accession
+            )
             suggestions = []
             return
         }
@@ -493,24 +537,103 @@ struct MetadataValueEditSheet: View {
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 2 else {
+                suggestions = []
+                return
+            }
+            let fallbackConfig = SDRFColumnOntologyMapping.defaultConfig(for: column.name)
             do {
                 let services = appSession.makeSyncServices()
-                let results: [OntologySuggestionDTO]
+                var results: [OntologySuggestionDTO] = []
                 if column.ontologyType != nil {
-                    results = try await services.metadataColumnSync.fetchOntologySuggestions(columnServerID: column.serverID, search: text, matchType: matchType)
+                    results = try await services.metadataColumnSync.fetchOntologySuggestions(columnServerID: column.serverID, search: trimmed, matchType: matchType)
+                    if results.isEmpty, let fallbackConfig {
+                        results = try await services.metadataColumnSync.fetchOntologySuggestions(
+                            ontologyType: fallbackConfig.ontologyType,
+                            customFilters: fallbackConfig.customFilters,
+                            search: trimmed,
+                            match: matchType.rawValue
+                        )
+                    }
                 } else if let offlineOntologyType {
                     results = try await services.metadataColumnSync.fetchOntologySuggestions(
                         ontologyType: offlineOntologyType,
                         customFilters: offlineCustomFilters,
-                        search: text,
+                        search: trimmed,
                         match: matchType.rawValue
                     )
-                } else {
-                    results = []
                 }
                 guard !Task.isCancelled else { return }
                 suggestions = results
             } catch {
+                guard !Task.isCancelled else { return }
+                suggestions = await searchOfflineSuggestions(text: trimmed)
+            }
+        }
+    }
+
+    private func searchOfflineSuggestions(text: String) async -> [OntologySuggestionDTO] {
+        guard let typeKey = resolvedOntologyType else { return [] }
+        let service = OfflineOntologySearchService(modelContainer: ontologyStore)
+        guard let buckets = try? await service.search(text: text, enabledTypeKeys: [typeKey], matchType: matchType, limitPerType: 10),
+              let results = buckets[typeKey] else {
+            return []
+        }
+        return results.map { item in
+            switch item {
+            case .simpleTerm(let term):
+                let isSpecies = term.typeKey == CachedSpecies.typeKey
+                return OntologySuggestionDTO(
+                    id: term.accession ?? term.id,
+                    value: isSpecies ? term.title : (term.accession ?? term.title),
+                    displayName: term.title,
+                    description: term.definition,
+                    ontologyType: term.typeKey,
+                    fullData: isSpecies ? nil : UnimodFullData(accession: term.accession, name: term.title, definition: term.definition)
+                )
+            case .taxonomy(let term):
+                return OntologySuggestionDTO(
+                    id: term.id,
+                    value: term.scientificName,
+                    displayName: term.scientificName,
+                    description: term.commonName,
+                    ontologyType: term.typeKey
+                )
+            case .chemicalCompound(let term):
+                return OntologySuggestionDTO(
+                    id: term.id,
+                    value: term.name,
+                    displayName: term.name,
+                    description: term.definition,
+                    ontologyType: term.typeKey,
+                    fullData: UnimodFullData(accession: term.id, name: term.name, definition: term.definition)
+                )
+            case .subcellularLocation(let term):
+                return OntologySuggestionDTO(
+                    id: term.accession ?? term.id,
+                    value: term.title,
+                    displayName: term.title,
+                    description: term.definition,
+                    ontologyType: term.typeKey,
+                    fullData: UnimodFullData(accession: term.accession, name: term.title, definition: term.definition)
+                )
+            case .unimod(let term):
+                return OntologySuggestionDTO(
+                    id: term.accession ?? term.id,
+                    value: term.name,
+                    displayName: term.name,
+                    description: term.definition,
+                    ontologyType: term.typeKey,
+                    fullData: UnimodFullData(
+                        accession: term.accession,
+                        name: term.name,
+                        definition: term.definition,
+                        deltaMonoMass: term.deltaMonoMass,
+                        deltaComposition: term.deltaComposition,
+                        specifications: term.specifications
+                    )
+                )
             }
         }
     }
