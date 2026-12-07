@@ -25,6 +25,8 @@ public extension OutboxOperationType {
         case .createStepReagent: return "step reagent"
         case .createTextAnnotation: return "note"
         case .createStoredReagent: return "stored reagent"
+        case .updateStoredReagent: return "reagent edit"
+        case .deleteStoredReagent: return "reagent removal"
         case .createReagentAction: return "reagent action"
         case .createInstrumentUsage: return "instrument booking"
         case .createProject: return "project"
@@ -38,6 +40,7 @@ public extension OutboxOperationType {
         case .deleteFavouriteMetadataOption: return "favourite removal"
         case .updateMetadataColumnValue: return "metadata edit"
         case .addMetadataColumn: return "metadata column"
+        case .updateStorageObjectAccess: return "storage access"
         }
     }
 }

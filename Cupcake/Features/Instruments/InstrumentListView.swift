@@ -124,6 +124,10 @@ struct InstrumentListView<SectionPicker: View>: View {
         }
         .onAppear {
             appSession.isShowingPushedDetail = pathStack.count > 1 && horizontalSizeClass == .compact
+            consumeInstrumentDeepLinkIfNeeded()
+        }
+        .onChange(of: appSession.pendingInventoryDeepLink) { _, _ in
+            consumeInstrumentDeepLinkIfNeeded()
         }
         .sheet(isPresented: $isShowingNewInstrumentSheet) {
             EditInstrumentSheet()
@@ -136,6 +140,12 @@ struct InstrumentListView<SectionPicker: View>: View {
         } message: {
             Text(errorMessage ?? "")
         }
+    }
+
+    private func consumeInstrumentDeepLinkIfNeeded() {
+        guard case .instrument(let serverID) = appSession.pendingInventoryDeepLink else { return }
+        _ = appSession.consumeInventoryDeepLink()
+        selectedInstrumentServerID = serverID
     }
 
     private func deleteInstrument(_ instrument: CachedInstrument) async {

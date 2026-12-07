@@ -14,6 +14,12 @@ struct DeepLinkTarget: Equatable {
     let annotationServerID: Int64?
 }
 
+enum InventoryDeepLinkTarget: Equatable {
+    case storedReagent(serverID: Int64, storageObjectServerID: Int64?)
+    case storageObject(serverID: Int64)
+    case instrument(serverID: Int64)
+}
+
 struct SyncServices {
     let protocolSync: ProtocolSyncService
     let sessionSync: SessionSyncService
@@ -79,6 +85,7 @@ final class AppSession {
     private(set) var isImportingLocalNotebook = false
     private(set) var isShowingOntologyPreloadPrompt = false
     private(set) var pendingDeepLink: DeepLinkTarget?
+    private(set) var pendingInventoryDeepLink: InventoryDeepLinkTarget?
     var isShowingPushedDetail = false
     private(set) var syncProgress: SyncProgress?
     private(set) var isForceOffline = false
@@ -545,23 +552,37 @@ final class AppSession {
     }
 
     func handleDeepLink(_ url: URL) {
-        guard url.scheme == "cupcake", url.host == "annotation",
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let sessionServerIDString = components.queryItems?.first(where: { $0.name == "session" })?.value,
-              let sessionServerID = Int64(sessionServerIDString) else { return }
-        let annotationServerID = components.queryItems?.first(where: { $0.name == "id" })?.value.flatMap(Int64.init)
+        guard let payload = CupcakeScanPayloadParser.parse(url.absoluteString) else { return }
+        switch payload {
+        case .sessionAnnotation(let sessionServerID, let annotationServerID):
+            let context = ModelContext(modelContainer)
+            guard let session = try? context.fetch(
+                FetchDescriptor<CachedSession>(predicate: #Predicate { $0.serverID == sessionServerID })
+            ).first else { return }
+            pendingDeepLink = DeepLinkTarget(sessionClientID: session.clientID, annotationServerID: annotationServerID)
+        case .storedReagent(let serverID, let storageObjectServerID):
+            pendingInventoryDeepLink = .storedReagent(serverID: serverID, storageObjectServerID: storageObjectServerID)
+        case .storageObject(let serverID):
+            pendingInventoryDeepLink = .storageObject(serverID: serverID)
+        case .instrument(let serverID):
+            pendingInventoryDeepLink = .instrument(serverID: serverID)
+        case .benchAction, .barcode:
+            break
+        }
+    }
 
-        let context = ModelContext(modelContainer)
-        guard let session = try? context.fetch(
-            FetchDescriptor<CachedSession>(predicate: #Predicate { $0.serverID == sessionServerID })
-        ).first else { return }
-
-        pendingDeepLink = DeepLinkTarget(sessionClientID: session.clientID, annotationServerID: annotationServerID)
+    func routeInventoryDeepLink(_ target: InventoryDeepLinkTarget) {
+        pendingInventoryDeepLink = target
     }
 
     func consumeDeepLink() -> DeepLinkTarget? {
         defer { pendingDeepLink = nil }
         return pendingDeepLink
+    }
+
+    func consumeInventoryDeepLink() -> InventoryDeepLinkTarget? {
+        defer { pendingInventoryDeepLink = nil }
+        return pendingInventoryDeepLink
     }
 
     func signInWithORCID(serverURLString: String) async throws {

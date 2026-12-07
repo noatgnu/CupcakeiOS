@@ -49,6 +49,8 @@ public enum OutboxOperationType: String, Sendable {
     case createStepReagent
     case createTextAnnotation
     case createStoredReagent
+    case updateStoredReagent
+    case deleteStoredReagent
     case createReagentAction
     case createInstrumentUsage
     case createProject
@@ -66,6 +68,7 @@ public enum OutboxOperationType: String, Sendable {
     case deleteFavouriteMetadataOption
     case updateMetadataColumnValue
     case addMetadataColumn
+    case updateStorageObjectAccess
 }
 
 public struct CreateProtocolPayload: Codable, Sendable {
@@ -117,6 +120,22 @@ public struct UpdateMetadataColumnValuePayload: Codable, Sendable {
         self.value = value
         self.sampleIndices = sampleIndices
         self.valueType = valueType
+    }
+}
+
+public struct DeleteStoredReagentPayload: Codable, Sendable {
+    public var serverID: Int64
+
+    public init(serverID: Int64) {
+        self.serverID = serverID
+    }
+}
+
+public struct UpdateStorageObjectAccessPayload: Codable, Sendable {
+    public var serverID: Int64
+
+    public init(serverID: Int64) {
+        self.serverID = serverID
     }
 }
 

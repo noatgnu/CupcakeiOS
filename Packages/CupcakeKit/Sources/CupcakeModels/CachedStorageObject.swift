@@ -8,6 +8,8 @@ public final class CachedStorageObject {
     public var objectName: String
     public var objectDescription: String?
     public var storedAtServerID: Int64?
+    public var accessLabGroups: [Int64] = []
+    public var pngBase64: String?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -17,6 +19,8 @@ public final class CachedStorageObject {
         objectName: String,
         objectDescription: String? = nil,
         storedAtServerID: Int64? = nil,
+        accessLabGroups: [Int64] = [],
+        pngBase64: String? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -25,6 +29,8 @@ public final class CachedStorageObject {
         self.objectName = objectName
         self.objectDescription = objectDescription
         self.storedAtServerID = storedAtServerID
+        self.accessLabGroups = accessLabGroups
+        self.pngBase64 = pngBase64
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

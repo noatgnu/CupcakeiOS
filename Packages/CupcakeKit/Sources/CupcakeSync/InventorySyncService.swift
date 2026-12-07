@@ -66,14 +66,56 @@ public actor InventorySyncService {
     }
 
     @discardableResult
-    public func updateStorageObject(serverID: Int64, objectName: String, objectType: String, objectDescription: String?) async throws -> StorageObjectDTO {
+    public func updateStorageObject(
+        serverID: Int64,
+        objectName: String,
+        objectType: String,
+        objectDescription: String?,
+        pngBase64: String? = nil
+    ) async throws -> StorageObjectDTO {
         guard let token = deviceToken() else {
             throw InventorySyncError.noDeviceToken
         }
         let dto: StorageObjectDTO = try await apiClient.send(
             "storage-objects/\(serverID)/",
             method: .patch,
-            body: UpdateStorageObjectRequest(objectName: objectName, objectType: objectType, objectDescription: objectDescription),
+            body: UpdateStorageObjectRequest(
+                objectName: objectName,
+                objectType: objectType,
+                objectDescription: objectDescription,
+                pngBase64: pngBase64
+            ),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.upsertStorageObjects([dto])
+        return dto
+    }
+
+    @discardableResult
+    public func updateStorageObjectAccess(serverID: Int64, accessLabGroups: [Int64]) async throws -> StorageObjectDTO {
+        guard let token = deviceToken() else {
+            throw InventorySyncError.noDeviceToken
+        }
+        let dto: StorageObjectDTO = try await apiClient.send(
+            "storage-objects/\(serverID)/",
+            method: .patch,
+            body: UpdateStorageObjectRequest(accessLabGroups: accessLabGroups),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.upsertStorageObjects([dto])
+        return dto
+    }
+
+    @discardableResult
+    public func syncLocallyUpdatedStorageObjectAccess(serverID: Int64) async throws -> StorageObjectDTO {
+        guard let token = deviceToken() else {
+            throw InventorySyncError.noDeviceToken
+        }
+        let accessLabGroups = try await store.storageObjectAccessLabGroups(serverID: serverID)
+        let dto: StorageObjectDTO = try await apiClient.send(
+            "storage-objects/\(serverID)/",
+            method: .patch,
+            body: UpdateStorageObjectRequest(accessLabGroups: accessLabGroups),
             authorizationHeader: "DeviceToken \(token)"
         )
         try await store.upsertStorageObjects([dto])
@@ -158,6 +200,63 @@ public actor InventorySyncService {
     }
 
     @discardableResult
+    public func syncLocallyUpdatedStoredReagent(clientID: UUID) async throws -> StoredReagentDTO {
+        guard let token = deviceToken() else {
+            throw InventorySyncError.noDeviceToken
+        }
+        let fields = try await store.storedReagentFields(clientID: clientID)
+        guard let serverID = fields.serverID else {
+            throw SyncDependencyError.parentNotSynced
+        }
+        let dto: StoredReagentDTO = try await apiClient.send(
+            "stored-reagents/\(serverID)/",
+            method: .patch,
+            body: UpdateStoredReagentRequest(
+                storageObject: fields.storageObjectServerID,
+                barcode: fields.barcode,
+                expirationDate: fields.expirationDate,
+                lowStockThreshold: fields.lowStockThreshold,
+                molecularWeight: fields.molecularWeight.map { String(format: "%.4f", $0) },
+                notes: fields.notes,
+                shareable: fields.shareable,
+                accessAll: fields.accessAll,
+                accessUsers: fields.accessUsers,
+                accessLabGroups: fields.accessLabGroups,
+                notifyOnLowStock: fields.notifyOnLowStock,
+                pngBase64: fields.pngBase64
+            ),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.attachServerID(storedReagentClientID: clientID, dto: dto)
+        return dto
+    }
+
+    public func deleteStoredReagent(serverID: Int64) async throws {
+        guard let token = deviceToken() else {
+            throw InventorySyncError.noDeviceToken
+        }
+        try await apiClient.sendNoContent(
+            "stored-reagents/\(serverID)/",
+            method: .delete,
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.removeStoredReagentLocally(serverID: serverID)
+    }
+
+    @discardableResult
+    public func fetchStoredReagent(serverID: Int64) async throws -> StoredReagentDTO {
+        guard let token = deviceToken() else {
+            throw InventorySyncError.noDeviceToken
+        }
+        let dto: StoredReagentDTO = try await apiClient.get(
+            "stored-reagents/\(serverID)/",
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.upsertStoredReagents([dto])
+        return dto
+    }
+
+    @discardableResult
     public func syncLocallyCreatedReagentAction(clientID: UUID) async throws -> Int64 {
         guard let token = deviceToken() else {
             throw InventorySyncError.noDeviceToken
@@ -169,7 +268,15 @@ public actor InventorySyncService {
         let dto: ReagentActionDTO = try await apiClient.send(
             "reagent-actions/",
             method: .post,
-            body: CreateReagentActionRequest(reagent: storedReagentServerID, actionType: fields.actionType, quantity: fields.quantity, notes: fields.notes),
+            body: CreateReagentActionRequest(
+                reagent: storedReagentServerID,
+                actionType: fields.actionType,
+                quantity: fields.quantity,
+                notes: fields.notes,
+                session: fields.sessionServerID,
+                step: fields.stepServerID,
+                stepReagent: fields.stepReagentServerID
+            ),
             authorizationHeader: "DeviceToken \(token)"
         )
         try await store.attachServerID(reagentActionClientID: clientID, dto: dto)
@@ -200,6 +307,7 @@ public enum InventorySyncError: Error {
     case noDeviceToken
     case storedReagentNotCached
     case reagentActionNotCached
+    case storageObjectNotCached
 }
 
 @ModelActor
@@ -217,6 +325,8 @@ actor InventoryStore {
                     objectName: dto.objectName,
                     objectDescription: dto.objectDescription,
                     storedAtServerID: dto.storedAt,
+                    accessLabGroups: dto.accessLabGroups ?? [],
+                    pngBase64: dto.pngBase64,
                     createdAt: Date.parsedISO8601(dto.createdAt)
                 )
                 modelContext.insert(created)
@@ -226,9 +336,22 @@ actor InventoryStore {
             object.objectName = dto.objectName
             object.objectDescription = dto.objectDescription
             object.storedAtServerID = dto.storedAt
+            object.accessLabGroups = dto.accessLabGroups ?? object.accessLabGroups
+            if let pngBase64 = dto.pngBase64 {
+                object.pngBase64 = pngBase64
+            }
             object.updatedAt = Date.parsedISO8601(dto.updatedAt, fallback: object.updatedAt)
         }
         try modelContext.save()
+    }
+
+    func storageObjectAccessLabGroups(serverID: Int64) throws -> [Int64] {
+        guard let object = try modelContext.fetch(
+            FetchDescriptor<CachedStorageObject>(predicate: #Predicate { $0.serverID == serverID })
+        ).first else {
+            throw InventorySyncError.storageObjectNotCached
+        }
+        return object.accessLabGroups
     }
 
     func removeStorageObjectLocally(serverID: Int64) throws {
@@ -236,6 +359,14 @@ actor InventoryStore {
             FetchDescriptor<CachedStorageObject>(predicate: #Predicate { $0.serverID == serverID })
         ).first else { return }
         modelContext.delete(object)
+        try modelContext.save()
+    }
+
+    func removeStoredReagentLocally(serverID: Int64) throws {
+        guard let reagent = try modelContext.fetch(
+            FetchDescriptor<CachedStoredReagent>(predicate: #Predicate { $0.serverID == serverID })
+        ).first else { return }
+        modelContext.delete(reagent)
         try modelContext.save()
     }
 
@@ -280,6 +411,8 @@ actor InventoryStore {
                     notes: dto.notes,
                     shareable: dto.shareable,
                     accessAll: dto.accessAll,
+                    accessUsers: dto.accessUsers,
+                    accessLabGroups: dto.accessLabGroups,
                     notifyOnLowStock: dto.notifyOnLowStock,
                     pngBase64: dto.pngBase64,
                     metadataTableServerID: dto.metadataTableId,
@@ -302,6 +435,8 @@ actor InventoryStore {
             storedReagent.notes = dto.notes
             storedReagent.shareable = dto.shareable
             storedReagent.accessAll = dto.accessAll
+            storedReagent.accessUsers = dto.accessUsers
+            storedReagent.accessLabGroups = dto.accessLabGroups
             storedReagent.notifyOnLowStock = dto.notifyOnLowStock
             storedReagent.pngBase64 = dto.pngBase64
             storedReagent.metadataTableServerID = dto.metadataTableId
@@ -375,7 +510,10 @@ actor InventoryStore {
                     storedReagentClientID: storedReagent.clientID,
                     actionType: dto.actionType,
                     quantity: dto.quantity,
-                    notes: dto.notes
+                    notes: dto.notes,
+                    sessionServerID: dto.session,
+                    stepServerID: dto.step,
+                    stepReagentServerID: dto.stepReagent
                 )
                 modelContext.insert(created)
                 return created
@@ -384,11 +522,15 @@ actor InventoryStore {
             action.actionType = dto.actionType
             action.quantity = dto.quantity
             action.notes = dto.notes
+            action.sessionServerID = dto.session
+            action.stepServerID = dto.step
+            action.stepReagentServerID = dto.stepReagent
         }
         try modelContext.save()
     }
 
     func storedReagentFields(clientID: UUID) throws -> (
+        serverID: Int64?,
         reagentServerID: Int64?,
         reagentClientID: UUID?,
         reagentName: String?,
@@ -402,6 +544,8 @@ actor InventoryStore {
         notes: String?,
         shareable: Bool,
         accessAll: Bool,
+        accessUsers: [Int64],
+        accessLabGroups: [Int64],
         notifyOnLowStock: Bool,
         pngBase64: String?
     ) {
@@ -411,6 +555,7 @@ actor InventoryStore {
             throw InventorySyncError.storedReagentNotCached
         }
         return (
+            storedReagent.serverID,
             storedReagent.reagentServerID,
             storedReagent.reagentClientID,
             storedReagent.reagentName,
@@ -424,6 +569,8 @@ actor InventoryStore {
             storedReagent.notes,
             storedReagent.shareable,
             storedReagent.accessAll,
+            storedReagent.accessUsers,
+            storedReagent.accessLabGroups,
             storedReagent.notifyOnLowStock,
             storedReagent.pngBase64
         )
@@ -462,13 +609,23 @@ actor InventoryStore {
         storedReagent.notes = dto.notes
         storedReagent.shareable = dto.shareable
         storedReagent.accessAll = dto.accessAll
+        storedReagent.accessUsers = dto.accessUsers
+        storedReagent.accessLabGroups = dto.accessLabGroups
         storedReagent.notifyOnLowStock = dto.notifyOnLowStock
         storedReagent.pngBase64 = dto.pngBase64
         storedReagent.metadataTableServerID = dto.metadataTableId
         try modelContext.save()
     }
 
-    func reagentActionFields(clientID: UUID) throws -> (storedReagentServerID: Int64?, actionType: String, quantity: Double, notes: String?) {
+    func reagentActionFields(clientID: UUID) throws -> (
+        storedReagentServerID: Int64?,
+        actionType: String,
+        quantity: Double,
+        notes: String?,
+        sessionServerID: Int64?,
+        stepServerID: Int64?,
+        stepReagentServerID: Int64?
+    ) {
         guard let action = try modelContext.fetch(
             FetchDescriptor<CachedReagentAction>(predicate: #Predicate { $0.clientID == clientID })
         ).first else {
@@ -478,7 +635,15 @@ actor InventoryStore {
         let storedReagent = try modelContext.fetch(
             FetchDescriptor<CachedStoredReagent>(predicate: #Predicate { $0.clientID == storedReagentClientID })
         ).first
-        return (storedReagent?.serverID, action.actionType, action.quantity, action.notes)
+        return (
+            storedReagent?.serverID,
+            action.actionType,
+            action.quantity,
+            action.notes,
+            action.sessionServerID,
+            action.stepServerID,
+            action.stepReagentServerID
+        )
     }
 
     func attachServerID(reagentActionClientID: UUID, dto: ReagentActionDTO) throws {
@@ -491,6 +656,9 @@ actor InventoryStore {
         action.actionType = dto.actionType
         action.quantity = dto.quantity
         action.notes = dto.notes
+        action.sessionServerID = dto.session
+        action.stepServerID = dto.step
+        action.stepReagentServerID = dto.stepReagent
         try modelContext.save()
     }
 }

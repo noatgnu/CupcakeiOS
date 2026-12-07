@@ -1189,11 +1189,22 @@ struct BenchModeView: View {
             guard let stored = allStoredReagents.first(where: { $0.clientID == storedReagentClientID }) else { return }
             let previousQuantity = stored.currentQuantity
             stored.currentQuantity = max(0, stored.currentQuantity - quantity)
+            let matchedStepReagent = currentStep.flatMap { step in
+                stepReagents(for: step).first { pair in
+                    if let storedReagentID = stored.reagentServerID, pair.reagent.serverID == storedReagentID {
+                        return true
+                    }
+                    return pair.reagent.name.caseInsensitiveCompare(reagentName) == .orderedSame
+                }?.stepReagent
+            }
             let action = CachedReagentAction(
                 storedReagentClientID: storedReagentClientID,
                 actionType: "reserve",
                 quantity: quantity,
-                notes: "Bench voice command: \(transcript)"
+                notes: "Bench voice command: \(transcript)",
+                sessionServerID: sessionServerID,
+                stepServerID: currentStep?.serverID,
+                stepReagentServerID: matchedStepReagent?.serverID
             )
             modelContext.insert(action)
             try? modelContext.save()

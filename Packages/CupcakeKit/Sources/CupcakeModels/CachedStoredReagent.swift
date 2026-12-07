@@ -20,6 +20,8 @@ public final class CachedStoredReagent {
     public var notes: String?
     public var shareable: Bool
     public var accessAll: Bool
+    public var accessUsers: [Int64] = []
+    public var accessLabGroups: [Int64] = []
     public var notifyOnLowStock: Bool
     public var pngBase64: String?
     public var metadataTableServerID: Int64?
@@ -44,6 +46,8 @@ public final class CachedStoredReagent {
         notes: String? = nil,
         shareable: Bool = false,
         accessAll: Bool = false,
+        accessUsers: [Int64] = [],
+        accessLabGroups: [Int64] = [],
         notifyOnLowStock: Bool = false,
         pngBase64: String? = nil,
         metadataTableServerID: Int64? = nil,
@@ -67,6 +71,8 @@ public final class CachedStoredReagent {
         self.notes = notes
         self.shareable = shareable
         self.accessAll = accessAll
+        self.accessUsers = accessUsers
+        self.accessLabGroups = accessLabGroups
         self.notifyOnLowStock = notifyOnLowStock
         self.pngBase64 = pngBase64
         self.metadataTableServerID = metadataTableServerID

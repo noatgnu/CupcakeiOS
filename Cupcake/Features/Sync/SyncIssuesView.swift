@@ -50,6 +50,11 @@ struct SyncIssuesView: View {
         case .createStoredReagent:
             let name = storedReagents.first(where: { $0.clientID == entry.relatedClientID })?.reagentName ?? "Reagent"
             return "Add stock: \(name)"
+        case .updateStoredReagent:
+            let name = storedReagents.first(where: { $0.clientID == entry.relatedClientID })?.reagentName ?? "Reagent"
+            return "Update reagent: \(name)"
+        case .deleteStoredReagent:
+            return "Delete stored reagent"
         case .createReagentAction:
             let action = reagentActions.first(where: { $0.clientID == entry.relatedClientID })
             return "Record \(action?.actionType ?? "action"): \(action?.quantity.formatted() ?? "…")"
@@ -96,6 +101,8 @@ struct SyncIssuesView: View {
                 return "Add metadata column"
             }
             return "Add metadata column: \(payload.name)"
+        case .updateStorageObjectAccess:
+            return "Update storage access"
         }
     }
 

@@ -58,6 +58,18 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureStorageParityManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        captureStorageParity(in: app)
+    }
+
+    @MainActor
     func testCaptureTimersManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]
@@ -633,6 +645,103 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         scrollDetailDown(untilVisible: savedTerm, in: app)
         XCTAssertTrue(waitForTextAppearing("NT=LTQ Orbitrap Velos;AC=MS:1001742", in: app, timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "instrument-07-metadata-saved", caption: "The saved SDRF instrument term appears under Metadata alongside maintenance logs.", in: app)
+    }
+
+    @MainActor
+    private func captureStorageParity(in app: XCUIApplication) {
+        openTab("Inventory", in: app)
+
+        let freezerRow = app.buttons["storageLocationRow_Proteomics Freezer"]
+        XCTAssertTrue(freezerRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(freezerRow)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        let optionsMenu = firstExisting(app.menuButtons["storageLocationOptionsMenu"], app.buttons["storageLocationOptionsMenu"])
+        XCTAssertTrue(optionsMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(optionsMenu)
+        let manageAccessItem = firstExisting(app.menuItems["Manage Access"], app.buttons["manageStorageAccessButton"])
+        XCTAssertTrue(manageAccessItem.waitForExistence(timeout: 5))
+        manageAccessItem.tap()
+        let labGroupRow = app.buttons["Translational Oncology Lab"]
+        XCTAssertTrue(labGroupRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(labGroupRow)
+        captureScreenshot(lineup: "steps-macos", name: "storage-05-location-access", caption: "Manage Access on a storage location chooses the lab groups whose members can use it and everything inside it.", in: app)
+        waitUntilHittableAndTap(app.buttons["Cancel"])
+
+        let reagentRow = app.descendants(matching: .any).matching(identifier: "storedReagentRow_Trypsin Gold (MS Grade)").firstMatch
+        XCTAssertTrue(reagentRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(reagentRow)
+
+        let moreMenu = firstExisting(app.menuButtons["storedReagentMoreMenu"], app.buttons["storedReagentMoreMenu"])
+        XCTAssertTrue(moreMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(moreMenu)
+        let manageReagentAccessItem = firstExisting(app.menuItems["Manage Access"], app.buttons["manageStoredReagentAccessButton"])
+        XCTAssertTrue(manageReagentAccessItem.waitForExistence(timeout: 5))
+        manageReagentAccessItem.tap()
+        XCTAssertTrue(waitForTextAppearing("Manage Access", in: app, timeout: 10))
+        let reagentLabGroupRow = app.buttons["Translational Oncology Lab"]
+        XCTAssertTrue(reagentLabGroupRow.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(reagentLabGroupRow)
+        captureScreenshot(lineup: "steps-macos", name: "storage-06-reagent-access", caption: "Manage Access on a stored reagent shares it with chosen lab groups, specific users, or everyone, beyond its owner.", in: app)
+        waitUntilHittableAndTap(app.buttons["Cancel"])
+
+        let moreMenu2 = firstExisting(app.menuButtons["storedReagentMoreMenu"], app.buttons["storedReagentMoreMenu"])
+        waitUntilHittableAndTap(moreMenu2)
+        let editItem = firstExisting(app.menuItems["Edit Reagent"], app.buttons["editStoredReagentButton"])
+        XCTAssertTrue(editItem.waitForExistence(timeout: 5))
+        editItem.tap()
+        let barcodeField = app.textFields["editStoredReagentBarcodeField"]
+        XCTAssertTrue(barcodeField.waitForExistence(timeout: 10))
+        replaceText(in: barcodeField, with: "7901234567890", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "storage-07-reagent-edit", caption: "Editing a stored reagent updates its storage location, molecular weight, barcode, expiration, low stock threshold, notes, and sharing, or deletes it.", in: app)
+        waitUntilHittableAndTap(app.buttons["Cancel"])
+
+        let addMetadataButton = app.buttons["addMetadataFieldButton"]
+        scrollDetailDown(untilVisible: addMetadataButton, in: app)
+        XCTAssertTrue(addMetadataButton.waitForExistence(timeout: 10))
+
+        let reductionColRow = app.buttons["metadataColumnRow_comment[reduction reagent]"]
+        if !reductionColRow.waitForExistence(timeout: 2) {
+            waitUntilHittableAndTap(addMetadataButton)
+            let colSearchField = app.textFields["addColumnSearchField"]
+            XCTAssertTrue(colSearchField.waitForExistence(timeout: 8))
+            replaceText(in: colSearchField, with: "reduction reagent", in: app)
+            let reductionGroupRow = app.buttons["addColumnGroupRow_comment[reduction reagent]"]
+            XCTAssertTrue(reductionGroupRow.waitForExistence(timeout: 10))
+            captureScreenshot(lineup: "steps-macos", name: "storage-08-reagent-metadata-search", caption: "Searching SDRF column templates for comment[reduction reagent], the same way as on instruments.", in: app)
+
+            waitUntilHittableAndTap(reductionGroupRow)
+            let msProteomicsOption = app.buttons["addColumnSchemaOption_ms-proteomics"]
+            if msProteomicsOption.waitForExistence(timeout: 5) {
+                waitUntilHittableAndTap(msProteomicsOption)
+            }
+            Thread.sleep(forTimeInterval: 1.5)
+
+            let reductionColRow2 = app.buttons["metadataColumnRow_comment[reduction reagent]"]
+            scrollDetailDown(untilVisible: reductionColRow2, in: app)
+            XCTAssertTrue(reductionColRow2.waitForExistence(timeout: 10))
+            waitUntilHittableAndTap(reductionColRow2)
+
+            let editWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-value-editor", "Edit Value")).firstMatch
+            XCTAssertTrue(editWindow.waitForExistence(timeout: 10))
+            let valueField = firstExisting(editWindow.textFields["metadataValueField"], editWindow.textViews["metadataValueField"])
+            XCTAssertTrue(valueField.waitForExistence(timeout: 10))
+            replaceText(in: valueField, with: "DTT", in: app)
+            let dttSuggestion = editWindow.buttons["ontologySuggestionRow_Dithiothreitol (DTT)"]
+            XCTAssertTrue(dttSuggestion.waitForExistence(timeout: 15))
+            captureScreenshot(lineup: "steps-macos", name: "storage-09-reagent-metadata-autocomplete", caption: "Typing DTT shows live MS ontology suggestions for reduction reagents.", window: editWindow, in: app)
+
+            waitUntilHittableAndTap(dttSuggestion)
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertTrue(((valueField.value as? String)?.contains("PRIDE:0000608") == true) || waitForTextAppearing("NT=Dithiothreitol (DTT);AC=PRIDE:0000608", in: app, timeout: 5))
+            captureScreenshot(lineup: "steps-macos", name: "storage-10-reagent-metadata-filled", caption: "Selecting Dithiothreitol (DTT) fills in the formatted SDRF value NT=Dithiothreitol (DTT);AC=PRIDE:0000608.", window: editWindow, in: app)
+
+            tapToolbarAction(identifier: "saveMetadataValueButton", label: "Save", window: editWindow, in: app)
+            Thread.sleep(forTimeInterval: 1.0)
+        } else {
+            scrollDetailDown(untilVisible: reductionColRow, in: app)
+            captureScreenshot(lineup: "steps-macos", name: "storage-10-reagent-metadata-filled", caption: "Selecting Dithiothreitol (DTT) fills in the formatted SDRF value NT=Dithiothreitol (DTT);AC=PRIDE:0000608.", in: app)
+        }
     }
 
     @MainActor

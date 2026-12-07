@@ -8,19 +8,38 @@ struct StoredReagentDetailView: View {
     let ontologyStore: ModelContainer
 
     @Environment(AppSession.self) private var appSession
+    @Environment(\.dismiss) private var dismiss
     @Query private var storedReagents: [CachedStoredReagent]
+    @Query private var allStorageObjects: [CachedStorageObject]
     @Query private var actions: [CachedReagentAction]
     @Query private var annotations: [CachedStoredReagentAnnotation]
     @Query private var subscriptions: [CachedReagentSubscription]
 
     @State private var isShowingRecordActionSheet = false
+    @State private var isShowingEditSheet = false
+    @State private var isShowingAccessSheet = false
     @State private var isShowingAddDocumentSheet = false
     @State private var documentSearchText = ""
     @State private var editingMetadataColumn: CachedMetadataColumn?
     @State private var isShowingAddMetadataColumnSheet = false
+    @State private var copiedLinkBanner = false
 
     private var storedReagent: CachedStoredReagent? {
         storedReagents.first(where: { $0.clientID == storedReagentClientID })
+    }
+
+    private var locationBreadcrumb: String? {
+        guard let storageID = storedReagent?.storageObjectServerID else { return storedReagent?.storageObjectName }
+        let byID = Dictionary(uniqueKeysWithValues: allStorageObjects.map { ($0.serverID, $0) })
+        guard var current = byID[storageID] else { return storedReagent?.storageObjectName }
+        var names = [current.objectName]
+        var visited: Set<Int64> = [current.serverID]
+        while let parentID = current.storedAtServerID, !visited.contains(parentID), let parent = byID[parentID] {
+            visited.insert(parentID)
+            names.append(parent.objectName)
+            current = parent
+        }
+        return names.reversed().joined(separator: " > ")
     }
 
     private var actionsHere: [CachedReagentAction] {
@@ -48,18 +67,75 @@ struct StoredReagentDetailView: View {
         return subscriptions.first(where: { $0.storedReagentServerID == serverID })
     }
 
+    private var accessSummary: String {
+        guard let storedReagent else { return "" }
+        if !storedReagent.shareable {
+            return "Private"
+        }
+        if storedReagent.accessAll {
+            return "Everyone"
+        }
+        var parts: [String] = []
+        if !storedReagent.accessLabGroups.isEmpty {
+            parts.append("\(storedReagent.accessLabGroups.count) lab group(s)")
+        }
+        if !storedReagent.accessUsers.isEmpty {
+            parts.append("\(storedReagent.accessUsers.count) user(s)")
+        }
+        return parts.isEmpty ? "Shareable (Owner only)" : parts.joined(separator: ", ")
+    }
+
     var body: some View {
         List {
+            if copiedLinkBanner {
+                Section {
+                    Label("Share link copied to clipboard", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+            }
             if let storedReagent {
+                if let pngBase64 = storedReagent.pngBase64,
+                   let data = EditStoredReagentSheet.decodeImageData(pngBase64),
+                   let image = PlatformImage(data: data) {
+                    Section {
+                        Image(platformImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: 200)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                }
                 Section("Stock") {
                     let unit = storedReagent.reagentUnit ?? ""
+                    if let locationBreadcrumb, !locationBreadcrumb.isEmpty {
+                        LabeledContent("Location", value: locationBreadcrumb)
+                    }
                     LabeledContent("Quantity", value: "\(storedReagent.quantity.formatted()) \(unit)")
                     LabeledContent("Current Quantity", value: "\(storedReagent.currentQuantity.formatted()) \(unit)")
-                    if let barcode = storedReagent.barcode {
-                        LabeledContent("Barcode", value: barcode)
+                    if let molecularWeight = storedReagent.molecularWeight {
+                        LabeledContent("Molecular Weight", value: "\(molecularWeight.formatted()) g/mol")
                     }
-                    if let expirationDate = storedReagent.expirationDate {
+                    if let barcode = storedReagent.barcode, !barcode.isEmpty {
+                        LabeledContent("Barcode") {
+                            Text(barcode)
+                                .font(.body.monospaced())
+                                .textSelection(.enabled)
+                        }
+                    }
+                    if let expirationDate = storedReagent.expirationDate, !expirationDate.isEmpty {
                         LabeledContent("Expires", value: expirationDate)
+                    }
+                    if let threshold = storedReagent.lowStockThreshold {
+                        LabeledContent("Low Stock Threshold", value: "\(threshold.formatted()) \(unit)")
+                    }
+                    LabeledContent("Access", value: accessSummary)
+                    if let notes = storedReagent.notes, !notes.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Notes")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(notes)
+                        }
                     }
                 }
             }
@@ -149,10 +225,58 @@ struct StoredReagentDetailView: View {
                 }
                 .accessibilityIdentifier("recordActionButton")
             }
+            if storedReagent != nil {
+                ToolbarItem {
+                    Menu {
+                        Button {
+                            isShowingEditSheet = true
+                        } label: {
+                            Label("Edit Reagent", systemImage: "pencil")
+                        }
+                        .accessibilityIdentifier("editStoredReagentButton")
+
+                        Button {
+                            isShowingAccessSheet = true
+                        } label: {
+                            Label("Manage Access", systemImage: "lock.shield")
+                        }
+                        .accessibilityIdentifier("manageStoredReagentAccessButton")
+
+                        if let serverID = storedReagent?.serverID,
+                           let url = CupcakeScanPayloadParser.shareURL(
+                               serverBaseURLString: appSession.baseURL?.absoluteString,
+                               storedReagentServerID: serverID,
+                               storageObjectServerID: storedReagent?.storageObjectServerID
+                           ) {
+                            Button {
+                                copyShareLink(url)
+                            } label: {
+                                Label("Copy Share Link", systemImage: "link")
+                            }
+                            .accessibilityIdentifier("copyStoredReagentLinkButton")
+                        }
+                    } label: {
+                        Label("More", systemImage: "ellipsis.circle")
+                    }
+                    .accessibilityIdentifier("storedReagentMoreMenu")
+                }
+            }
         }
         .sheet(isPresented: $isShowingRecordActionSheet) {
             if let storedReagent {
                 RecordReagentActionSheet(storedReagent: storedReagent)
+            }
+        }
+        .sheet(isPresented: $isShowingEditSheet) {
+            if let storedReagent {
+                EditStoredReagentSheet(storedReagent: storedReagent) {
+                    dismiss()
+                }
+            }
+        }
+        .sheet(isPresented: $isShowingAccessSheet) {
+            if let storedReagent {
+                StoredReagentAccessSheet(storedReagent: storedReagent)
             }
         }
         .sheet(isPresented: $isShowingAddDocumentSheet) {
@@ -176,6 +300,15 @@ struct StoredReagentDetailView: View {
             try? await services.storedReagentAnnotationSync.refetch(storedReagentServerID: serverID)
             try? await services.reagentSubscriptionSync.refetchMySubscription(storedReagentServerID: serverID, userID: userID)
             await refreshMetadataTable()
+        }
+    }
+
+    private func copyShareLink(_ url: URL) {
+        PlatformClipboard.copy(url.absoluteString)
+        copiedLinkBanner = true
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            copiedLinkBanner = false
         }
     }
 

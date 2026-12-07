@@ -4,6 +4,8 @@ import SwiftUI
 struct InventoryView: View {
     let ontologyStore: ModelContainer
 
+    @Environment(AppSession.self) private var appSession
+
     private enum Section: String, CaseIterable {
         case storage = "Storage"
         case instruments = "Instruments"
@@ -12,11 +14,29 @@ struct InventoryView: View {
     @State private var selection: Section = .storage
 
     var body: some View {
-        switch selection {
-        case .storage:
-            StorageListView(ontologyStore: ontologyStore, sectionPicker: { sectionPicker })
-        case .instruments:
-            InstrumentListView(ontologyStore: ontologyStore, sectionPicker: { sectionPicker })
+        Group {
+            switch selection {
+            case .storage:
+                StorageListView(ontologyStore: ontologyStore, sectionPicker: { sectionPicker })
+            case .instruments:
+                InstrumentListView(ontologyStore: ontologyStore, sectionPicker: { sectionPicker })
+            }
+        }
+        .onAppear {
+            syncSelectionForDeepLink(appSession.pendingInventoryDeepLink)
+        }
+        .onChange(of: appSession.pendingInventoryDeepLink) { _, newValue in
+            syncSelectionForDeepLink(newValue)
+        }
+    }
+
+    private func syncSelectionForDeepLink(_ target: InventoryDeepLinkTarget?) {
+        guard let target else { return }
+        switch target {
+        case .storedReagent, .storageObject:
+            selection = .storage
+        case .instrument:
+            selection = .instruments
         }
     }
 

@@ -84,6 +84,17 @@ public actor OutboxService {
         try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.createStoredReagent.rawValue, payloadJSON: data, relatedClientID: clientID))
     }
 
+    public func enqueueUpdateStoredReagent(clientID: UUID) async throws {
+        let data = try JSONEncoder().encode(EmptyOutboxPayload())
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.updateStoredReagent.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
+    public func enqueueDeleteStoredReagent(clientID: UUID, serverID: Int64) async throws {
+        let payload = DeleteStoredReagentPayload(serverID: serverID)
+        let data = try JSONEncoder().encode(payload)
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.deleteStoredReagent.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
     public func enqueueCreateReagentAction(clientID: UUID) async throws {
         let data = try JSONEncoder().encode(EmptyOutboxPayload())
         try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.createReagentAction.rawValue, payloadJSON: data, relatedClientID: clientID))
@@ -202,6 +213,16 @@ public actor OutboxService {
         ))
     }
 
+    public func enqueueUpdateStorageObjectAccess(serverID: Int64) async throws {
+        let payload = UpdateStorageObjectAccessPayload(serverID: serverID)
+        let data = try JSONEncoder().encode(payload)
+        try await store.enqueue(OutboxEntry(
+            operationType: OutboxOperationType.updateStorageObjectAccess.rawValue,
+            payloadJSON: data,
+            relatedClientID: UUID()
+        ))
+    }
+
     public func replayPending(onProgress: (@MainActor @Sendable (SyncProgress) -> Void)? = nil) async {
         let entries = (try? await store.fetchPending()) ?? []
         var remappedColumnIDs: [Int64: Int64] = [:]
@@ -243,6 +264,11 @@ public actor OutboxService {
             try await stepAnnotationSync.syncLocallyCreatedTextAnnotation(clientID: entry.relatedClientID)
         case .createStoredReagent:
             try await inventorySync.syncLocallyCreatedStoredReagent(clientID: entry.relatedClientID)
+        case .updateStoredReagent:
+            try await inventorySync.syncLocallyUpdatedStoredReagent(clientID: entry.relatedClientID)
+        case .deleteStoredReagent:
+            let payload = try JSONDecoder().decode(DeleteStoredReagentPayload.self, from: entry.payloadJSON)
+            try await inventorySync.deleteStoredReagent(serverID: payload.serverID)
         case .createReagentAction:
             try await inventorySync.syncLocallyCreatedReagentAction(clientID: entry.relatedClientID)
         case .createInstrumentUsage:
@@ -288,6 +314,9 @@ public actor OutboxService {
                 remappedColumnIDs[localColumnServerID] = assignedServerID
                 try? await store.remapMetadataColumnServerID(from: localColumnServerID, to: assignedServerID)
             }
+        case .updateStorageObjectAccess:
+            let payload = try JSONDecoder().decode(UpdateStorageObjectAccessPayload.self, from: entry.payloadJSON)
+            try await inventorySync.syncLocallyUpdatedStorageObjectAccess(serverID: payload.serverID)
         }
     }
 }

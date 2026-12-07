@@ -21,6 +21,7 @@ struct InstrumentDetailView: View {
     @State private var isShowingError = false
     @State private var editingMetadataColumn: CachedMetadataColumn?
     @State private var isShowingAddMetadataColumnSheet = false
+    @State private var copiedLinkBanner = false
 
     private var instrument: CachedInstrument? {
         instruments.first(where: { $0.serverID == instrumentServerID })
@@ -46,6 +47,12 @@ struct InstrumentDetailView: View {
 
     var body: some View {
         List {
+            if copiedLinkBanner {
+                Section {
+                    Label("Share link copied to clipboard", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+            }
             if let instrument {
                 Section("Info") {
                     if let description = instrument.instrumentDescription {
@@ -154,6 +161,22 @@ struct InstrumentDetailView: View {
                             Label(instrument.enabled ? "Disable" : "Enable", systemImage: instrument.enabled ? "xmark.circle" : "checkmark.circle")
                         }
                         .accessibilityIdentifier("toggleInstrumentEnabledButton")
+                    }
+                    if let url = CupcakeScanPayloadParser.shareURL(
+                        serverBaseURLString: appSession.baseURL?.absoluteString,
+                        instrumentServerID: instrumentServerID
+                    ) {
+                        Button {
+                            PlatformClipboard.copy(url.absoluteString)
+                            copiedLinkBanner = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(2.5))
+                                copiedLinkBanner = false
+                            }
+                        } label: {
+                            Label("Copy Share Link", systemImage: "link")
+                        }
+                        .accessibilityIdentifier("copyInstrumentLinkButton")
                     }
                     Button(role: .destructive) {
                         Task { await deleteInstrument() }

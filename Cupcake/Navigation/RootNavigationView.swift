@@ -133,6 +133,11 @@ struct RootNavigationView: View {
                 selectedTab = .sessions
             }
         }
+        .onChange(of: appSession.pendingInventoryDeepLink) { _, newValue in
+            if newValue != nil {
+                selectedTab = .inventory
+            }
+        }
     }
 
     private func preloadOntologyData() async {

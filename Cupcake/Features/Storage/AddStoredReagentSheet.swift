@@ -11,6 +11,7 @@ struct AddStoredReagentSheet: View {
 
     let storageObjectServerID: Int64
     let storageObjectName: String
+    var initialBarcode: String?
 
     @State private var reagentNameQuery = ""
     @State private var matchedReagentID: UUID?
@@ -29,9 +30,14 @@ struct AddStoredReagentSheet: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var isShowingError = false
-    #if os(iOS)
     @State private var isShowingScanner = false
-    #endif
+
+    init(storageObjectServerID: Int64, storageObjectName: String, initialBarcode: String? = nil) {
+        self.storageObjectServerID = storageObjectServerID
+        self.storageObjectName = storageObjectName
+        self.initialBarcode = initialBarcode
+        _barcode = State(initialValue: initialBarcode ?? "")
+    }
 
     private var canSave: Bool {
         guard !reagentNameQuery.isEmpty, !unit.isEmpty else { return false }
@@ -66,7 +72,6 @@ struct AddStoredReagentSheet: View {
                     HStack {
                         TextField("Barcode", text: $barcode)
                             .accessibilityIdentifier("newStoredReagentBarcodeField")
-                        #if os(iOS)
                         if BarcodeScannerAvailability.isSupported {
                             Button {
                                 isShowingScanner = true
@@ -76,7 +81,6 @@ struct AddStoredReagentSheet: View {
                             .accessibilityIdentifier("scanBarcodeButton")
                             .help("Scan Barcode")
                         }
-                        #endif
                     }
                     Toggle("Has expiration date", isOn: $hasExpirationDate)
                         .accessibilityIdentifier("newStoredReagentHasExpirationToggle")
@@ -132,15 +136,11 @@ struct AddStoredReagentSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Add Reagent")
-            #if os(iOS)
             .sheet(isPresented: $isShowingScanner) {
-                BarcodeScannerView { payload in
+                BarcodeScannerSheet(title: "Scan Reagent Barcode") { payload in
                     barcode = payload
-                    isShowingScanner = false
                 }
-                .ignoresSafeArea()
             }
-            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
