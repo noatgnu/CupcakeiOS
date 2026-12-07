@@ -132,6 +132,85 @@ extension SyncServiceTests {
         #expect(syncedTimer?.started == true)
     }
 
+    @Test("Online timer start stop reset sync directly to the server without touching the outbox")
+    func onlineTimerSyncsDirectlyWithoutOutbox() async throws {
+        nonisolated(unsafe) var hitPaths: [String] = []
+        StubURLProtocol.handler = { request in
+            let path = request.url!.path
+            hitPaths.append("\(request.httpMethod ?? "GET") \(path)")
+            if (path.hasSuffix("/time-keepers") || path.hasSuffix("/time-keepers/")) && request.httpMethod == "POST" {
+                let json = Data("""
+                {"id": 99, "session": 7, "step": 10, "started": false, "start_time": null, "current_duration": 1200, "original_duration": 1200}
+                """.utf8)
+                return (HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!, json)
+            }
+            if path.hasSuffix("/time-keepers/99/start_timer") || path.hasSuffix("/time-keepers/99/start_timer/") {
+                let json = Data("""
+                {"time_keeper": {"id": 99, "session": 7, "step": 10, "started": true, "start_time": "2026-12-06T12:00:00Z", "current_duration": 1200, "original_duration": 1200}}
+                """.utf8)
+                return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+            }
+            if path.hasSuffix("/time-keepers/99/stop_timer") || path.hasSuffix("/time-keepers/99/stop_timer/") {
+                let json = Data("""
+                {"time_keeper": {"id": 99, "session": 7, "step": 10, "started": false, "start_time": null, "current_duration": 1150, "original_duration": 1200}}
+                """.utf8)
+                return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+            }
+            if path.hasSuffix("/time-keepers/99/reset") || path.hasSuffix("/time-keepers/99/reset/") {
+                let json = Data("""
+                {"time_keeper": {"id": 99, "session": 7, "step": 10, "started": false, "start_time": null, "current_duration": 1200, "original_duration": 1200}}
+                """.utf8)
+                return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+            }
+            throw URLError(.badURL)
+        }
+
+        let container = try makePhase1FullContainer()
+        let context = ModelContext(container)
+        let session = CachedSession(serverID: 7, name: "Online Run", enabled: true, isRunning: true, status: "running")
+        let step = CachedProtocolStep(serverID: 10, stepDescription: "Incubate", order: 0)
+        let timer = CachedTimeKeeper(
+            serverID: nil,
+            sessionClientID: session.clientID,
+            stepClientID: step.clientID,
+            started: false,
+            startTime: nil,
+            currentDuration: 1200,
+            originalDuration: 1200
+        )
+        context.insert(session)
+        context.insert(step)
+        context.insert(timer)
+        try context.save()
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let services = makeOutbox(container: container, apiClient: apiClient)
+
+        try await services.timeKeeperSync.syncLocalAction(clientID: timer.clientID, action: .start)
+        var pending = try ModelContext(container).fetch(FetchDescriptor<OutboxEntry>())
+        #expect(pending.isEmpty)
+        var synced = try ModelContext(container).fetch(FetchDescriptor<CachedTimeKeeper>()).first
+        #expect(synced?.serverID == 99)
+        #expect(synced?.started == true)
+        #expect(synced?.currentDuration == 1200)
+
+        try await services.timeKeeperSync.syncLocalAction(clientID: timer.clientID, action: .stop)
+        pending = try ModelContext(container).fetch(FetchDescriptor<OutboxEntry>())
+        #expect(pending.isEmpty)
+        synced = try ModelContext(container).fetch(FetchDescriptor<CachedTimeKeeper>()).first
+        #expect(synced?.started == false)
+        #expect(synced?.currentDuration == 1150)
+
+        try await services.timeKeeperSync.syncLocalAction(clientID: timer.clientID, action: .reset)
+        pending = try ModelContext(container).fetch(FetchDescriptor<OutboxEntry>())
+        #expect(pending.isEmpty)
+        synced = try ModelContext(container).fetch(FetchDescriptor<CachedTimeKeeper>()).first
+        #expect(synced?.currentDuration == 1200)
+
+        let createCalls = hitPaths.filter { $0.hasPrefix("POST") && ($0.hasSuffix("/time-keepers") || $0.hasSuffix("/time-keepers/")) }
+        #expect(createCalls.count == 1)
+    }
+
     @Test("Favourite options cache offline and replay create and delete through outbox")
     func favouritesCacheOfflineAndReplayOutbox() async throws {
         final class ModeBox: @unchecked Sendable {
