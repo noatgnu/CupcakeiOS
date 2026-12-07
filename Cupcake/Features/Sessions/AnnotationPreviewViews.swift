@@ -540,19 +540,56 @@ struct VideoAnnotationPreview: View {
     var contextualVocabulary: [String] = []
     let loadData: () async throws -> (data: Data, suggestedFilename: String?)
 
+    @State private var ocrCSVURL: URL?
+
+    private var isOCRAnnotation: Bool {
+        guard let transcription else { return false }
+        return BenchOCRStreamRecorder.isOCRVTT(transcription)
+    }
+
     var body: some View {
-        MediaAnnotationPreview(
-            kind: .video,
-            annotationClientID: annotationClientID,
-            annotationServerID: annotationServerID,
-            transcription: transcription,
-            translation: translation,
-            language: language,
-            refreshTranscription: refreshTranscription,
-            onUpdateTranscription: onUpdateTranscription,
-            contextualVocabulary: contextualVocabulary,
-            loadData: loadData
-        )
+        VStack(alignment: .leading, spacing: 6) {
+            if isOCRAnnotation {
+                HStack(spacing: 8) {
+                    Label("OCR Stream (WebVTT)", systemImage: "text.viewfinder")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.teal)
+                    Spacer()
+                    if let ocrCSVURL {
+                        ShareLink(item: ocrCSVURL) {
+                            Label("Export CSV", systemImage: "tablecells")
+                                .font(.caption)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                }
+            }
+            MediaAnnotationPreview(
+                kind: .video,
+                annotationClientID: annotationClientID,
+                annotationServerID: annotationServerID,
+                transcription: transcription,
+                translation: translation,
+                language: language,
+                refreshTranscription: refreshTranscription,
+                onUpdateTranscription: onUpdateTranscription,
+                contextualVocabulary: contextualVocabulary,
+                loadData: loadData
+            )
+        }
+        .task(id: transcription) {
+            guard let transcription, BenchOCRStreamRecorder.isOCRVTT(transcription) else {
+                ocrCSVURL = nil
+                return
+            }
+            let csv = BenchOCRStreamRecorder.exportCSV(fromVTT: transcription)
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ocr-readings-\(annotationClientID.prefix(8)).csv")
+            if (try? csv.write(to: url, atomically: true, encoding: .utf8)) != nil {
+                ocrCSVURL = url
+            }
+        }
     }
 }
 

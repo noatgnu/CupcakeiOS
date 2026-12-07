@@ -133,6 +133,29 @@ public enum BenchCommandParser {
         if ["record audio", "record voice", "record voice note", "start audio note", "voice memo"].contains(lower) {
             return .recordAudio
         }
+        if ["start ocr stream", "ocr stream", "record display", "stream display", "log display", "start display stream"].contains(lower) {
+            return .openOCRStream(kind: nil)
+        }
+        for prefix in ["start ocr stream ", "record display ", "stream display ", "record ", "stream "] {
+            if lower.hasPrefix(prefix) {
+                let kind = String(lower.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+                if ["balance", "scale", "ph", "ph meter", "temperature", "temp", "incubator", "nanodrop", "od", "od600"].contains(kind) {
+                    return .openOCRStream(kind: kind)
+                }
+            }
+        }
+        if ["read display", "scan display", "read instrument", "read screen", "ocr", "scan readout"].contains(lower) {
+            return .readDisplay(kind: nil)
+        }
+        for prefix in ["read ", "scan "] {
+            if lower.hasPrefix(prefix) {
+                let kind = String(lower.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+                if ["balance", "the balance", "scale", "the scale", "ph", "ph meter", "the ph", "temperature", "the temperature", "temp", "incubator", "the incubator", "nanodrop", "od", "od600", "display"].contains(kind) {
+                    let cleanedKind = kind.replacingOccurrences(of: "the ", with: "")
+                    return .readDisplay(kind: cleanedKind == "display" ? nil : cleanedKind)
+                }
+            }
+        }
         return nil
     }
 

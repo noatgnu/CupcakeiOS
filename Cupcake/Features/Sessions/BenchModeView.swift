@@ -163,6 +163,9 @@ struct BenchModeView: View {
     @State private var manualCommandText = ""
     @State private var isShowingCamera = false
     @State private var isShowingAudioRecorder = false
+    @State private var isShowingOCRCapture = false
+    @State private var ocrCaptureMode: BenchOCRCaptureMode = .staticDisplay
+    @State private var ocrCapturePreset: BenchOCRInstrumentPreset = .general
     #if os(macOS)
     @State private var isFloatingOnTop = false
     #endif
@@ -384,6 +387,9 @@ struct BenchModeView: View {
             .onChange(of: isShowingAudioRecorder) { _, _ in
                 syncWakeWordState()
             }
+            .onChange(of: isShowingOCRCapture) { _, _ in
+                syncWakeWordState()
+            }
             .onDisappear {
                 resumeWakeWordTask?.cancel()
                 resumeWakeWordTask = nil
@@ -429,6 +435,21 @@ struct BenchModeView: View {
                         contextualVocabulary: contextualVocabulary()
                     )
                 }
+            }
+            .sheet(isPresented: $isShowingOCRCapture) {
+                BenchOCRCaptureView(
+                    initialMode: ocrCaptureMode,
+                    initialPreset: ocrCapturePreset,
+                    onSpeak: { text in
+                        feedback.speak(text, verbosity: verbosity)
+                    },
+                    onSaveStatic: { noteText, proofJPEG, _ in
+                        await saveOCRStaticResult(noteText: noteText, proofJPEG: proofJPEG)
+                    },
+                    onSaveStream: { videoURL, vtt in
+                        await saveOCRStreamResult(videoURL: videoURL, vtt: vtt)
+                    }
+                )
             }
         }
         #if os(macOS)
@@ -762,6 +783,16 @@ struct BenchModeView: View {
                     .tint(speechEngine.isListening ? .red : .accentColor)
                     .accessibilityIdentifier("benchPushToTalkButton")
 
+                    Button {
+                        ocrCaptureMode = .staticDisplay
+                        ocrCapturePreset = .general
+                        isShowingOCRCapture = true
+                    } label: {
+                        Label("OCR", systemImage: "text.viewfinder")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("benchOCRButton")
+
                     #if os(iOS)
                     if CameraPhotoCaptureAvailability.isAvailable {
                         Button {
@@ -808,6 +839,18 @@ struct BenchModeView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(speechEngine.isListening ? .red : .accentColor)
                         .accessibilityIdentifier("benchPushToTalkButton")
+
+                        Button {
+                            ocrCaptureMode = .staticDisplay
+                            ocrCapturePreset = .general
+                            isShowingOCRCapture = true
+                        } label: {
+                            Image(systemName: "text.viewfinder")
+                                .font(.title2)
+                                .frame(width: 56, height: 60)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("benchOCRButton")
 
                         #if os(iOS)
                         if CameraPhotoCaptureAvailability.isAvailable {
@@ -873,7 +916,8 @@ struct BenchModeView: View {
         guard wakeWordEnabled,
               BenchWakeWordModelStore.isDownloaded(),
               !isShowingCamera,
-              !isShowingAudioRecorder else {
+              !isShowingAudioRecorder,
+              !isShowingOCRCapture else {
             wakeWordEngine.stop()
             return
         }
@@ -895,7 +939,8 @@ struct BenchModeView: View {
                       !speechEngine.isListening,
                       !feedback.isSpeaking,
                       !isShowingCamera,
-                      !isShowingAudioRecorder else { return }
+                      !isShowingAudioRecorder,
+                      !isShowingOCRCapture else { return }
                 wakeWordEngine.resume()
             }
         } else if !wakeWordEngine.isArmed {
@@ -908,7 +953,8 @@ struct BenchModeView: View {
                       !speechEngine.isListening,
                       !feedback.isSpeaking,
                       !isShowingCamera,
-                      !isShowingAudioRecorder else { return }
+                      !isShowingAudioRecorder,
+                      !isShowingOCRCapture else { return }
                 await wakeWordEngine.start(phrase: phrase, sensitivity: sensitivity) { keyword in
                     handleWakeWordTriggered(keyword)
                 }
@@ -1033,6 +1079,22 @@ struct BenchModeView: View {
         case .recordAudio:
             isShowingAudioRecorder = true
             feedback.playEarcon(.captured, verbosity: verbosity)
+        case .readDisplay(let kind):
+            ocrCaptureMode = .staticDisplay
+            ocrCapturePreset = BenchOCRInstrumentPreset.fromQuery(kind)
+            isShowingOCRCapture = true
+            statusBanner = "Instrument OCR ready (\(ocrCapturePreset.title))"
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak("Instrument display reader ready.", verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: "Opened OCR reader (\(ocrCapturePreset.title)).")
+        case .openOCRStream(let kind):
+            ocrCaptureMode = .continuousStream
+            ocrCapturePreset = BenchOCRInstrumentPreset.fromQuery(kind)
+            isShowingOCRCapture = true
+            statusBanner = "OCR stream ready (\(ocrCapturePreset.title))"
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak("Continuous display OCR ready.", verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: "Opened OCR stream (\(ocrCapturePreset.title)).")
         case .deductReagent(let quantity, let unit, let reagentQuery):
             let candidates = allStoredReagents.compactMap { item -> BenchReagentCandidate? in
                 guard let name = item.reagentName, !name.isEmpty else { return nil }
@@ -1427,6 +1489,68 @@ struct BenchModeView: View {
 
     private func recordAudit(transcript: String, summary: String, isError: Bool = false) {
         auditLog.insert(BenchAuditEntry(transcript: transcript, summary: summary, isError: isError), at: 0)
+    }
+
+    private func saveOCRStaticResult(noteText: String, proofJPEG: Data?) async {
+        guard let step = currentStep else { return }
+        await saveLocalNote(text: "[OCR] \(noteText)", transcript: "Read display")
+        if let proofJPEG {
+            let services = appSession.makeSyncServices()
+            if let clientID = try? await services.stepAnnotationSync.createImageAnnotation(
+                sessionClientID: sessionClientID,
+                stepClientID: step.clientID,
+                imageData: proofJPEG
+            ) {
+                if appSession.isForceOffline {
+                    try? await services.outboxSync.enqueueCreateStepImageAnnotation(clientID: clientID)
+                } else {
+                    do {
+                        try await services.stepAnnotationSync.syncLocallyCreatedImageAnnotation(clientID: clientID)
+                    } catch {
+                        try? await services.outboxSync.enqueueCreateStepImageAnnotation(clientID: clientID)
+                    }
+                }
+            }
+        }
+        statusBanner = "Saved OCR reading: \(noteText)"
+        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.speak("Saved reading \(noteText).", verbosity: verbosity)
+        recordAudit(transcript: "Read display", summary: "Saved OCR reading: \(noteText)")
+    }
+
+    private func saveOCRStreamResult(videoURL: URL, vtt: String) async {
+        guard let step = currentStep else { return }
+        let services = appSession.makeSyncServices()
+        let ext = videoURL.pathExtension.isEmpty ? "mp4" : videoURL.pathExtension.lowercased()
+        do {
+            let clientID = try await services.stepAnnotationSync.createFileAnnotation(
+                sessionClientID: sessionClientID,
+                stepClientID: step.clientID,
+                fileURL: videoURL,
+                fileExtension: ext,
+                annotationType: "video",
+                transcription: vtt,
+                language: nil,
+                translation: nil
+            )
+            if appSession.isForceOffline {
+                try? await services.outboxSync.enqueueCreateStepVideoAnnotation(clientID: clientID)
+            } else {
+                do {
+                    try await services.stepAnnotationSync.syncLocallyCreatedVideoAnnotation(clientID: clientID)
+                } catch {
+                    try? await services.outboxSync.enqueueCreateStepVideoAnnotation(clientID: clientID)
+                }
+            }
+            let cueCount = WebVTTFormatter.parse(vtt).count
+            let summary = "Saved OCR stream video with \(cueCount) WebVTT cues."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(summary, verbosity: verbosity)
+            recordAudit(transcript: "OCR stream", summary: summary)
+        } catch {
+            reportError("Could not save OCR stream: \(error.localizedDescription)", transcript: "OCR stream")
+        }
     }
 
     private func plainStepText(for step: CachedProtocolStep) -> String {

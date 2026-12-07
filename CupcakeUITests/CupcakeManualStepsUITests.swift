@@ -82,6 +82,90 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureBenchOCRManualSteps() throws {
+        let fixturesDir = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures"
+        let outDir = URL(fileURLWithPath: "/tmp/cupcake_ocr_shots_ios", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let staticB64 = try Data(contentsOf: URL(fileURLWithPath: "\(fixturesDir)/ph_temp_static.png")).base64EncodedString()
+        let streamB64 = try Data(contentsOf: URL(fileURLWithPath: "\(fixturesDir)/titration_ph_20s.mp4")).base64EncodedString()
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_OCR_STATIC_B64"] = staticB64
+        app.launchEnvironment["CUPCAKE_UI_TEST_OCR_STREAM_B64"] = streamB64
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        let openBenchButton = app.buttons["openBenchModeButton"]
+        if openBenchButton.waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(openBenchButton)
+        } else {
+            tapOverflowItem("Bench Mode", identifier: "openBenchModeButton", in: app)
+        }
+
+        let commandField = app.textFields["benchCommandTextField"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        replaceText(in: commandField, with: "Read pH", in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
+
+        let readDisplayButton = app.buttons["benchOCRReadDisplayButton"]
+        XCTAssertTrue(readDisplayButton.waitForExistence(timeout: 10))
+        scrollDownUntilVisible(readDisplayButton, in: app)
+        Thread.sleep(forTimeInterval: 0.4)
+        waitUntilHittableAndTap(readDisplayButton)
+
+        let saveStaticButton = app.buttons["benchOCRSaveStaticButton"]
+        XCTAssertTrue(saveStaticButton.waitForExistence(timeout: 15))
+        scrollDownUntilVisible(saveStaticButton, in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        let staticShot = app.screenshot()
+        try staticShot.pngRepresentation.write(to: outDir.appendingPathComponent("bench-06-ocr-static.png"))
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-06-ocr-static",
+            caption: "Static Display OCR frames multiple readout regions (pH and Temp), parses numeric values and units on-device, and saves both the reading note and cropped proof image.",
+            in: app
+        )
+
+        let closeOCRButton = app.buttons["Close"]
+        XCTAssertTrue(closeOCRButton.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(closeOCRButton)
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        replaceText(in: commandField, with: "Record pH", in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
+
+        let analyzeButton = app.buttons["benchOCRAnalyzeVideoButton"]
+        XCTAssertTrue(analyzeButton.waitForExistence(timeout: 10))
+        scrollDownInLowerHalf(untilVisible: analyzeButton, in: app)
+        Thread.sleep(forTimeInterval: 0.4)
+        waitUntilHittableAndTap(analyzeButton)
+
+        let saveStreamButton = app.buttons["benchOCRSaveStreamButton"]
+        XCTAssertTrue(saveStreamButton.waitForExistence(timeout: 90))
+        scrollDownInLowerHalf(untilVisible: saveStreamButton, in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        let streamShot = app.screenshot()
+        try streamShot.pngRepresentation.write(to: outDir.appendingPathComponent("bench-07-ocr-stream.png"))
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-07-ocr-stream",
+            caption: "Continuous Stream OCR records or analyzes video at configurable intervals, filters LCD/LED flicker, and saves synchronized WebVTT captions with CSV export.",
+            in: app
+        )
+    }
+
+    @MainActor
     func testCaptureIPadBenchModeManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]

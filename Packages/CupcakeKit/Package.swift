@@ -77,7 +77,8 @@ let package = Package(
         ),
         .testTarget(
             name: "CupcakeTranscriptionTests",
-            dependencies: ["CupcakeTranscription"]
+            dependencies: ["CupcakeTranscription"],
+            resources: [.copy("Fixtures")]
         ),
     ]
 )

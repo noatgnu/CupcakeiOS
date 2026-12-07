@@ -82,6 +82,82 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureBenchOCRManualSteps() throws {
+        let fixturesDir = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures"
+        let outDir = URL(fileURLWithPath: "/tmp/cupcake_ocr_shots_macos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let staticB64 = try Data(contentsOf: URL(fileURLWithPath: "\(fixturesDir)/ph_temp_static.png")).base64EncodedString()
+        let streamB64 = try Data(contentsOf: URL(fileURLWithPath: "\(fixturesDir)/titration_ph_20s.mp4")).base64EncodedString()
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_OCR_STATIC_B64"] = staticB64
+        app.launchEnvironment["CUPCAKE_UI_TEST_OCR_STREAM_B64"] = streamB64
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
+        let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
+        XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+
+        let commandField = benchWindow.textFields["benchCommandTextField"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        replaceText(in: commandField, with: "Read pH", in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
+
+        let readDisplayButton = benchWindow.buttons["benchOCRReadDisplayButton"]
+        XCTAssertTrue(readDisplayButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        waitUntilHittableAndTap(readDisplayButton)
+
+        let saveStaticButton = benchWindow.buttons["benchOCRSaveStaticButton"]
+        XCTAssertTrue(saveStaticButton.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.5)
+        let staticShot = benchWindow.screenshot()
+        try? staticShot.pngRepresentation.write(to: outDir.appendingPathComponent("bench-06-ocr-static.png"))
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-06-ocr-static",
+            caption: "Static Display OCR frames multiple readout regions (pH and Temp), parses numeric values and units on-device, and saves both the reading note and cropped proof image.",
+            window: benchWindow,
+            in: app
+        )
+
+        let streamSegment = benchWindow.radioButtons["Stream -> WebVTT"].exists
+            ? benchWindow.radioButtons["Stream -> WebVTT"]
+            : benchWindow.buttons["Stream -> WebVTT"]
+        XCTAssertTrue(streamSegment.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(streamSegment)
+
+        let analyzeButton = benchWindow.buttons["benchOCRAnalyzeVideoButton"]
+        XCTAssertTrue(analyzeButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        waitUntilHittableAndTap(analyzeButton)
+
+        let saveStreamButton = benchWindow.buttons["benchOCRSaveStreamButton"]
+        XCTAssertTrue(saveStreamButton.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 0.5)
+        let streamShot = benchWindow.screenshot()
+        try? streamShot.pngRepresentation.write(to: outDir.appendingPathComponent("bench-07-ocr-stream.png"))
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-07-ocr-stream",
+            caption: "Continuous Stream OCR records from built-in or external USB/Continuity cameras (or imported video), filters flicker, and saves synchronized WebVTT captions with CSV export.",
+            window: benchWindow,
+            in: app
+        )
+    }
+
+    @MainActor
     private func captureProtocols(in app: XCUIApplication) {
         openTab("Protocols", in: app)
 
