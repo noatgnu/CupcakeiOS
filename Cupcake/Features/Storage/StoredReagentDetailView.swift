@@ -244,18 +244,19 @@ struct StoredReagentDetailView: View {
                         }
                         .accessibilityIdentifier("manageStoredReagentAccessButton")
 
-                        if let serverID = storedReagent?.serverID,
-                           let url = CupcakeScanPayloadParser.shareURL(
-                               serverBaseURLString: appSession.baseURL?.absoluteString,
-                               storedReagentServerID: serverID,
-                               storageObjectServerID: storedReagent?.storageObjectServerID
-                           ) {
-                            Button {
-                                copyShareLink(url)
-                            } label: {
-                                Label("Copy Share Link", systemImage: "link")
+                        if let serverID = storedReagent?.serverID {
+                            if let url = CupcakeScanPayloadParser.shareURL(
+                                serverBaseURLString: appSession.baseURL?.absoluteString,
+                                storedReagentServerID: serverID,
+                                storageObjectServerID: storedReagent?.storageObjectServerID
+                            ) {
+                                Button {
+                                    copyShareLink(url)
+                                } label: {
+                                    Label("Copy Share Link", systemImage: "link")
+                                }
+                                .accessibilityIdentifier("copyStoredReagentLinkButton")
                             }
-                            .accessibilityIdentifier("copyStoredReagentLinkButton")
 
                             Button {
                                 isShowingQRLabelSheet = true

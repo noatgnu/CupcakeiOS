@@ -10,6 +10,8 @@
 	<string>Cupcake records video annotations and scans reagent barcodes.</string>
 	<key>NFCReaderUsageDescription</key>
 	<string>Cupcake reads and writes passive NFC tags on reagent bottles, storage locations, and lab instruments.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Cupcake connects to Bluetooth Low Energy lab instruments such as balances, pH meters, and temperature probes to log readings into your protocol steps.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Cupcake transcribes audio annotations on-device.</string>
 	<key>CFBundleURLTypes</key>

@@ -205,8 +205,10 @@ struct BenchModeView: View {
     @State private var ocrCapturePreset: BenchOCRInstrumentPreset = .general
     @State private var isShowingScanStand = false
     @State private var isShowingBenchQRDeck = false
+    @State private var isShowingBLESensors = false
     @State private var isProcessingSLM = false
     @State private var nfcService = CupcakeNFCService()
+    @State private var bleController = BenchBLEController()
     @State private var unmatchedScanStandBarcode: String?
     @State private var bindBarcodeTarget: String?
     @State private var registerReagentBarcodeTarget: String?
@@ -406,6 +408,12 @@ struct BenchModeView: View {
                             Label("Print / Export Bench QR Deck", systemImage: "qrcode")
                         }
                         .accessibilityIdentifier("benchMenuExportQRDeckButton")
+                        Button {
+                            isShowingBLESensors = true
+                        } label: {
+                            Label("BLE Lab Sensors", systemImage: "antenna.radiowaves.left.and.right")
+                        }
+                        .accessibilityIdentifier("benchMenuBLESensorsButton")
                         if CupcakeNFCAvailability.isSupported {
                             Button {
                                 nfcService.startReading(alertMessage: "Hold a Cupcake NFC tag near your iPhone.") { payload in
@@ -466,6 +474,17 @@ struct BenchModeView: View {
                 appSession.activeBenchScanHandler = { raw in
                     Task { await handleBenchScannedPayload(raw) }
                 }
+                if let simEnv = ProcessInfo.processInfo.environment["CUPCAKE_UI_TEST_BLE_SIM_PAYLOAD"],
+                   !simEnv.isEmpty {
+                    let parts = simEnv.split(separator: "|", maxSplits: 1).map(String.init)
+                    if parts.count == 2, let data = (parts[1] + "\r\n").data(using: .utf8) {
+                        bleController.injectSimulatedPacket(
+                            characteristicUUID: BenchBLEGATTUUIDs.nordicUARTTXChar,
+                            data: data,
+                            deviceName: parts[0]
+                        )
+                    }
+                }
                 syncWakeWordState()
             }
             .onChange(of: wakeWordEnabled) { _, _ in
@@ -503,6 +522,7 @@ struct BenchModeView: View {
                 feedback.stopSpeaking()
                 bluetoothTrigger.deactivate()
                 nfcService.cancelSession()
+                bleController.disconnect()
                 appSession.activeBenchScanHandler = nil
                 #if os(iOS)
                 UIApplication.shared.isIdleTimerDisabled = false
@@ -586,6 +606,17 @@ struct BenchModeView: View {
             }
             .sheet(isPresented: $isShowingBenchQRDeck) {
                 QRLabelExportSheet.benchActionDeck()
+            }
+            .sheet(isPresented: $isShowingBLESensors) {
+                BenchBLESensorSheet(
+                    bleController: bleController,
+                    onLogReadings: { readings in
+                        await saveBLESnapshotReadings(readings, transcript: "BLE sensor")
+                    },
+                    onLogContinuousStream: { deviceName, readings in
+                        await saveBLEContinuousLog(deviceName: deviceName, readings: readings)
+                    }
+                )
             }
             .sheet(
                 isPresented: Binding(
@@ -962,6 +993,33 @@ struct BenchModeView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
+            if let bleName = bleController.connectionState.connectedDeviceName {
+                HStack(spacing: 8) {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .font(.caption)
+                        .foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("BLE · \(bleName)")
+                            .font(.caption.weight(.semibold))
+                        if !bleController.latestReadings.isEmpty {
+                            Text(bleController.latestReadings.map(\.formattedValue).joined(separator: ", "))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if !bleController.latestReadings.isEmpty {
+                        Button("Log") {
+                            let snapshot = bleController.latestReadings
+                            Task { await saveBLESnapshotReadings(snapshot, transcript: "Log sensor reading") }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("benchQuickLogBLEButton")
+                    }
+                }
+                .padding(.top, 2)
             }
             if wakeWordEnabled {
                 HStack(spacing: 6) {
@@ -1381,6 +1439,19 @@ struct BenchModeView: View {
             feedback.playEarcon(.captured, verbosity: verbosity)
             feedback.speak("Continuous display OCR ready.", verbosity: verbosity)
             recordAudit(transcript: transcript, summary: "Opened OCR stream (\(ocrCapturePreset.title)).")
+        case .connectSensor:
+            isShowingBLESensors = true
+            statusBanner = "BLE lab sensors ready"
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak("Bluetooth lab sensors ready.", verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: "Opened BLE lab sensors.")
+        case .logSensorReading:
+            if !bleController.latestReadings.isEmpty {
+                await saveBLESnapshotReadings(bleController.latestReadings, transcript: transcript)
+            } else {
+                isShowingBLESensors = true
+                reportError("No active BLE sensor reading. Connect a sensor first.", transcript: transcript)
+            }
         case .deductReagent(let quantity, let unit, let reagentQuery):
             let candidates = allStoredReagents.compactMap { item -> BenchReagentCandidate? in
                 guard let name = item.reagentName, !name.isEmpty else { return nil }
@@ -1928,7 +1999,7 @@ struct BenchModeView: View {
         }
     }
 
-    private func saveLocalNote(text: String, transcript: String) async {
+    private func saveLocalNote(text: String, transcript: String, announce: Bool = true) async {
         guard let step = currentStep else { return }
         let note = CachedStepAnnotation(
             sessionClientID: sessionClientID,
@@ -1949,11 +2020,13 @@ struct BenchModeView: View {
                 try? await services.outboxSync.enqueueCreateTextAnnotation(clientID: note.clientID)
             }
         }
-        let summary = "Added note to step \(currentStepIndex + 1)."
-        statusBanner = summary
-        feedback.playEarcon(.captured, verbosity: verbosity)
-        feedback.speak(summary, verbosity: verbosity)
-        recordAudit(transcript: transcript, summary: summary)
+        if announce {
+            let summary = "Added note to step \(currentStepIndex + 1)."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(summary, verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: summary)
+        }
     }
 
     private func toggleCurrentStepTimer() async {
@@ -2120,6 +2193,31 @@ struct BenchModeView: View {
 
     private func recordAudit(transcript: String, summary: String, isError: Bool = false) {
         auditLog.insert(BenchAuditEntry(transcript: transcript, summary: summary, isError: isError), at: 0)
+    }
+
+    private func saveBLESnapshotReadings(_ readings: [BenchBLEReading], transcript: String) async {
+        guard !readings.isEmpty else { return }
+        let noteText = BenchBLESessionFormatter.formatSnapshotNote(readings: readings)
+        guard !noteText.isEmpty else { return }
+        await saveLocalNote(text: noteText, transcript: transcript, announce: false)
+        let spokenValues = readings.map(\.formattedValue).joined(separator: ", ")
+        let summary = "Logged BLE reading: \(spokenValues)"
+        statusBanner = summary
+        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.speak("Logged \(spokenValues).", verbosity: verbosity)
+        recordAudit(transcript: transcript, summary: noteText)
+    }
+
+    private func saveBLEContinuousLog(deviceName: String, readings: [BenchBLEReading]) async {
+        guard !readings.isEmpty else { return }
+        let noteText = BenchBLESessionFormatter.formatContinuousLogNote(deviceName: deviceName, readings: readings)
+        guard !noteText.isEmpty else { return }
+        await saveLocalNote(text: noteText, transcript: "BLE stream", announce: false)
+        let summary = "Saved BLE stream (\(readings.count) readings) from \(deviceName)."
+        statusBanner = summary
+        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.speak("Saved \(readings.count) sensor readings from \(deviceName).", verbosity: verbosity)
+        recordAudit(transcript: "BLE stream", summary: noteText)
     }
 
     private func saveOCRStaticResult(noteText: String, proofJPEG: Data?) async {

@@ -51,6 +51,8 @@ public enum BenchCommand: Equatable, Sendable {
     case takePhoto
     case readDisplay(kind: String?)
     case openOCRStream(kind: String?)
+    case connectSensor(kind: String?)
+    case logSensorReading
     case deductReagent(quantity: Double, unit: String, reagentQuery: String)
     case setMetadata(columnQuery: String, valueQuery: String)
     case calculateMolarity(concentration: Double, concentrationUnit: String, volume: Double, volumeUnit: String, reagentQuery: String)
@@ -176,6 +178,10 @@ public enum BenchContextualVocabulary {
         "Read display",
         "Start OCR stream",
         "Record display",
+        "Connect sensor",
+        "Connect balance",
+        "Connect pH meter",
+        "Log sensor reading",
         "Add note",
         "Variation",
         "Used",

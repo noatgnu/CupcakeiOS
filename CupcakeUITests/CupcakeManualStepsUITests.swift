@@ -304,6 +304,68 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureBenchBLEManualSteps() throws {
+        let outDir = URL(fileURLWithPath: "/tmp/cupcake_ble_shots_ios", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_BLE_SIM_PAYLOAD"] = "Hanna HALO2|pH 7.42, 23.4 C"
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        let openBenchButton = app.buttons["openBenchModeButton"]
+        if openBenchButton.waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(openBenchButton)
+        } else {
+            tapOverflowItem("Bench Mode", identifier: "openBenchModeButton", in: app)
+        }
+        XCTAssertTrue(app.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+
+        let commandField = app.textFields["benchCommandTextField"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        replaceText(in: commandField, with: "Connect sensor", in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
+
+        let logSnapshotButton = app.buttons["bleLogSnapshotButton"]
+        XCTAssertTrue(logSnapshotButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-11-ble-sensors",
+            caption: "BLE Lab Sensors connects directly to standard Bluetooth SIG and serial UART lab instruments, displaying live stability-badged readings, snapshot logging, continuous stream recording, and CSV export.",
+            in: app
+        )
+        try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-11-ble-sensors.png"))
+
+        waitUntilHittableAndTap(logSnapshotButton)
+        Thread.sleep(forTimeInterval: 0.5)
+        waitUntilHittableAndTap(app.buttons["closeBLESensorSheetButton"])
+        XCTAssertTrue(app.buttons["benchQuickLogBLEButton"].waitForExistence(timeout: 10))
+        let dragStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        let dragEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-12-ble-live-logged",
+            caption: "Connected BLE instruments appear in Bench Mode's live status card with a one-tap Log button, writing timestamped readings offline to the active step's notes and command audit trail.",
+            in: app
+        )
+        try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-12-ble-live-logged.png"))
+    }
+
+    @MainActor
     func testCaptureBenchOCRManualSteps() throws {
         let fixturesDir = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures"
         let outDir = URL(fileURLWithPath: "/tmp/cupcake_ocr_shots_ios", isDirectory: true)

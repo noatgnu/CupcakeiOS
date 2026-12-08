@@ -130,6 +130,15 @@ struct BenchCommandParserTests {
         #expect(BenchCommandParser.parse("   ") == .unknown(transcript: ""))
     }
 
+    @Test("Parses BLE sensor connect and log reading commands")
+    func parsesBLESensorCommands() {
+        #expect(BenchCommandParser.parse("Connect sensor") == .connectSensor(kind: nil))
+        #expect(BenchCommandParser.parse("Connect balance") == .connectSensor(kind: "balance"))
+        #expect(BenchCommandParser.parse("Pair pH meter") == .connectSensor(kind: "ph meter"))
+        #expect(BenchCommandParser.parse("Log sensor reading") == .logSensorReading)
+        #expect(BenchCommandParser.parse("Save sensor reading") == .logSensorReading)
+    }
+
     @Test("Resolves fuzzy reagents, SDRF columns, favourites, ontology terms, and molarity mass")
     func resolvesEntitiesAndMolarity() {
         let trypsinID = UUID()

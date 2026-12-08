@@ -121,6 +121,20 @@ public enum BenchCommandParser {
                 }
             }
         }
+        if ["log sensor", "log sensor reading", "save sensor", "save sensor reading", "capture sensor", "record sensor reading"].contains(lower) {
+            return .logSensorReading
+        }
+        if ["connect sensor", "connect sensors", "bluetooth sensor", "bluetooth sensors", "ble sensor", "ble sensors", "open sensors", "open ble sensors"].contains(lower) {
+            return .connectSensor(kind: nil)
+        }
+        for prefix in ["connect ", "pair "] {
+            if lower.hasPrefix(prefix) {
+                let target = String(lower.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+                if ["balance", "scale", "ph", "ph meter", "ph probe", "probe", "thermometer", "temperature probe", "pipette", "sensor"].contains(target) {
+                    return .connectSensor(kind: target)
+                }
+            }
+        }
         if ["read display", "scan display", "read instrument", "read screen", "ocr", "scan readout"].contains(lower) {
             return .readDisplay(kind: nil)
         }

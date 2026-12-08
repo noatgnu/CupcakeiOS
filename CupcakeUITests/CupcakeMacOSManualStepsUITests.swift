@@ -191,6 +191,73 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureBenchBLEManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_BLE_SIM_PAYLOAD"] = "Hanna HALO2|pH 7.42, 23.4 C"
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
+        let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
+        XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        XCTAssertTrue(benchWindow.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let verbosityMenu = firstExisting(benchWindow.menuButtons["benchVerbosityMenu"], benchWindow.buttons["benchVerbosityMenu"])
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(verbosityMenu)
+        let bleMenuItem = firstExisting(
+            app.menuItems.matching(NSPredicate(format: "title CONTAINS %@", "BLE Lab Sensors")).firstMatch,
+            app.buttons["benchMenuBLESensorsButton"]
+        )
+        XCTAssertTrue(bleMenuItem.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-04-controls-menu",
+            caption: "Switch audio feedback verbosity, toggle wake word or experimental SLM narration, and open Scan Stand or BLE Lab Sensors directly from the Bench Mode window toolbar.",
+            window: benchWindow,
+            in: app
+        )
+
+        bleMenuItem.click()
+        let logSnapshotButton = firstExisting(benchWindow.buttons["bleLogSnapshotButton"], app.buttons["bleLogSnapshotButton"])
+        XCTAssertTrue(logSnapshotButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-11-ble-sensors",
+            caption: "BLE Lab Sensors connects directly to standard Bluetooth SIG and serial UART lab instruments, displaying live stability-badged readings, snapshot logging, continuous stream recording, and CSV export.",
+            window: benchWindow,
+            in: app
+        )
+
+        waitUntilHittableAndTap(logSnapshotButton)
+        Thread.sleep(forTimeInterval: 0.5)
+        let doneButton = firstExisting(benchWindow.buttons["closeBLESensorSheetButton"], app.buttons["closeBLESensorSheetButton"])
+        waitUntilHittableAndTap(doneButton)
+        let quickLogButton = benchWindow.buttons["benchQuickLogBLEButton"]
+        XCTAssertTrue(quickLogButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-12-ble-live-logged",
+            caption: "Connected BLE instruments appear in Bench Mode's live status card with a one-click Log button, writing timestamped readings offline to the active step's notes and command audit trail.",
+            window: benchWindow,
+            in: app
+        )
+    }
+
+    @MainActor
     func testCaptureScanStandAndQRManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]
