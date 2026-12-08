@@ -20,6 +20,22 @@ enum InventoryDeepLinkTarget: Equatable {
     case instrument(serverID: Int64)
 }
 
+struct PendingBenchModeInterruption {
+    let rawPayload: String
+    let payload: CupcakeScanPayload
+
+    var resourceDescription: String {
+        switch payload {
+        case .storedReagent: return "a stored reagent"
+        case .storageObject: return "a storage location"
+        case .instrument: return "an instrument"
+        case .benchAction: return "a Bench Mode action card"
+        case .barcode: return "a barcode"
+        case .sessionAnnotation: return "a session note"
+        }
+    }
+}
+
 struct SyncServices {
     let protocolSync: ProtocolSyncService
     let sessionSync: SessionSyncService
@@ -93,6 +109,9 @@ final class AppSession {
     private(set) var transcriptionEngineOverride: TranscriptionEngineKind?
     private(set) var defaultSDRFSchemaOverride: String?
     @ObservationIgnored private var retryableAsyncTasks: [String: AsyncTaskRetryAction] = [:]
+    @ObservationIgnored var activeBenchScanHandler: ((String) -> Void)?
+    private(set) var pendingBenchModeInterruption: PendingBenchModeInterruption?
+    var dismissBenchModeRequested = false
 
     var isAuthenticated: Bool { deviceToken != nil }
     var canUseApp: Bool { activeContext != .none }
@@ -553,6 +572,15 @@ final class AppSession {
 
     func handleDeepLink(_ url: URL) {
         guard let payload = CupcakeScanPayloadParser.parse(url.absoluteString) else { return }
+        if activeBenchScanHandler != nil {
+            switch payload {
+            case .storedReagent, .storageObject, .instrument, .benchAction, .barcode:
+                pendingBenchModeInterruption = PendingBenchModeInterruption(rawPayload: url.absoluteString, payload: payload)
+                return
+            case .sessionAnnotation:
+                break
+            }
+        }
         switch payload {
         case .sessionAnnotation(let sessionServerID, let annotationServerID):
             let context = ModelContext(modelContainer)
@@ -573,6 +601,26 @@ final class AppSession {
 
     func routeInventoryDeepLink(_ target: InventoryDeepLinkTarget) {
         pendingInventoryDeepLink = target
+    }
+
+    func resolvePendingBenchModeInterruption(openResource: Bool) {
+        guard let pending = pendingBenchModeInterruption else { return }
+        pendingBenchModeInterruption = nil
+        if openResource {
+            dismissBenchModeRequested = true
+            switch pending.payload {
+            case .storedReagent(let serverID, let storageObjectServerID):
+                pendingInventoryDeepLink = .storedReagent(serverID: serverID, storageObjectServerID: storageObjectServerID)
+            case .storageObject(let serverID):
+                pendingInventoryDeepLink = .storageObject(serverID: serverID)
+            case .instrument(let serverID):
+                pendingInventoryDeepLink = .instrument(serverID: serverID)
+            case .benchAction, .barcode, .sessionAnnotation:
+                break
+            }
+        } else {
+            activeBenchScanHandler?(pending.rawPayload)
+        }
     }
 
     func consumeDeepLink() -> DeepLinkTarget? {

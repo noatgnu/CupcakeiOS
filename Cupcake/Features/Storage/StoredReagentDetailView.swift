@@ -24,6 +24,7 @@ struct StoredReagentDetailView: View {
     @State private var isShowingAddMetadataColumnSheet = false
     @State private var copiedLinkBanner = false
     @State private var isShowingQRLabelSheet = false
+    @State private var isShowingBindNFCSheet = false
 
     private var storedReagent: CachedStoredReagent? {
         storedReagents.first(where: { $0.clientID == storedReagentClientID })
@@ -262,6 +263,15 @@ struct StoredReagentDetailView: View {
                                 Label("Print / Export QR Label", systemImage: "qrcode")
                             }
                             .accessibilityIdentifier("exportStoredReagentQRButton")
+
+                            if CupcakeNFCAvailability.isSupported {
+                                Button {
+                                    isShowingBindNFCSheet = true
+                                } label: {
+                                    Label("Write NFC Tag", systemImage: "wave.3.right")
+                                }
+                                .accessibilityIdentifier("writeStoredReagentNFCButton")
+                            }
                         }
                     } label: {
                         Label("More", systemImage: "ellipsis.circle")
@@ -323,6 +333,22 @@ struct StoredReagentDetailView: View {
                             mode: mode
                         )
                     ]
+                }
+            }
+        }
+        .sheet(isPresented: $isShowingBindNFCSheet) {
+            if let storedReagent, let serverID = storedReagent.serverID {
+                let name = storedReagent.reagentName ?? "Reagent"
+                BindNFCTagSheet(
+                    title: "Bind NFC Tag",
+                    entityDescription: name
+                ) { mode in
+                    CupcakeNDEFCodec.uriString(
+                        forStoredReagentServerID: serverID,
+                        storageObjectServerID: storedReagent.storageObjectServerID,
+                        serverBaseURLString: appSession.baseURL?.absoluteString,
+                        mode: mode
+                    )
                 }
             }
         }

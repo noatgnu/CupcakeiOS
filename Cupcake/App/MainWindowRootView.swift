@@ -69,6 +69,11 @@ struct MainWindowRootView: View {
             .onOpenURL { url in
                 appSession.handleDeepLink(url)
             }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                if let url = activity.webpageURL {
+                    appSession.handleDeepLink(url)
+                }
+            }
             #if os(macOS)
             .background(MainWindowFocusTracker(namespaceID: namespaceID))
             #endif

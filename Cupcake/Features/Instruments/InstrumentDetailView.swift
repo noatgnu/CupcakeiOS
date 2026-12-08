@@ -23,6 +23,7 @@ struct InstrumentDetailView: View {
     @State private var isShowingAddMetadataColumnSheet = false
     @State private var copiedLinkBanner = false
     @State private var isShowingQRLabelSheet = false
+    @State private var isShowingBindNFCSheet = false
 
     private var instrument: CachedInstrument? {
         instruments.first(where: { $0.serverID == instrumentServerID })
@@ -185,6 +186,15 @@ struct InstrumentDetailView: View {
                             Label("Print / Export QR Label", systemImage: "qrcode")
                         }
                         .accessibilityIdentifier("exportInstrumentQRButton")
+
+                        if CupcakeNFCAvailability.isSupported {
+                            Button {
+                                isShowingBindNFCSheet = true
+                            } label: {
+                                Label("Write NFC Tag", systemImage: "wave.3.right")
+                            }
+                            .accessibilityIdentifier("writeInstrumentNFCButton")
+                        }
                     }
                     Button(role: .destructive) {
                         Task { await deleteInstrument() }
@@ -234,6 +244,19 @@ struct InstrumentDetailView: View {
                         mode: mode
                     )
                 ]
+            }
+        }
+        .sheet(isPresented: $isShowingBindNFCSheet) {
+            let name = instrument?.instrumentName ?? "Instrument"
+            BindNFCTagSheet(
+                title: "Bind NFC Tag",
+                entityDescription: name
+            ) { mode in
+                CupcakeNDEFCodec.uriString(
+                    forInstrumentServerID: instrumentServerID,
+                    serverBaseURLString: appSession.baseURL?.absoluteString,
+                    mode: mode
+                )
             }
         }
         .alert("Couldn't update instrument", isPresented: $isShowingError) {

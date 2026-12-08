@@ -111,6 +111,39 @@ extension EnvironmentValues {
     }
 }
 
+private struct BenchModeInterruptionModifier: ViewModifier {
+    let appSession: AppSession
+    let dismiss: DismissAction
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: appSession.dismissBenchModeRequested) { _, requested in
+                if requested {
+                    appSession.dismissBenchModeRequested = false
+                    dismiss()
+                }
+            }
+            .confirmationDialog(
+                "Link Received",
+                isPresented: Binding(
+                    get: { appSession.pendingBenchModeInterruption != nil },
+                    set: { if !$0 { appSession.resolvePendingBenchModeInterruption(openResource: false) } }
+                ),
+                titleVisibility: .visible,
+                presenting: appSession.pendingBenchModeInterruption
+            ) { pending in
+                Button("Open \(pending.resourceDescription)") {
+                    appSession.resolvePendingBenchModeInterruption(openResource: true)
+                }
+                Button("Treat as Bench Mode Scan") {
+                    appSession.resolvePendingBenchModeInterruption(openResource: false)
+                }
+            } message: { pending in
+                Text("A link to \(pending.resourceDescription) was received while Bench Mode is active. You can open it now (and return to Bench Mode afterward), or treat it as a Bench Mode scan.")
+            }
+    }
+}
+
 struct BenchModeView: View {
     let sessionClientID: UUID
     let sessionServerID: Int64?
@@ -148,6 +181,7 @@ struct BenchModeView: View {
     @Query private var allStoredReagents: [CachedStoredReagent]
     @Query private var allReagentActions: [CachedReagentAction]
     @Query private var allStorageObjects: [CachedStorageObject]
+    @Query private var allInstruments: [CachedInstrument]
     @Query private var allTimeKeepers: [CachedTimeKeeper]
     @Query private var allMetadataColumns: [CachedMetadataColumn]
     @Query private var allFavourites: [CachedFavouriteMetadataOption]
@@ -170,6 +204,7 @@ struct BenchModeView: View {
     @State private var ocrCapturePreset: BenchOCRInstrumentPreset = .general
     @State private var isShowingScanStand = false
     @State private var isShowingBenchQRDeck = false
+    @State private var nfcService = CupcakeNFCService()
     @State private var unmatchedScanStandBarcode: String?
     @State private var bindBarcodeTarget: String?
     @State private var registerReagentBarcodeTarget: String?
@@ -338,6 +373,16 @@ struct BenchModeView: View {
                             Label("Print / Export Bench QR Deck", systemImage: "qrcode")
                         }
                         .accessibilityIdentifier("benchMenuExportQRDeckButton")
+                        if CupcakeNFCAvailability.isSupported {
+                            Button {
+                                nfcService.startReading(alertMessage: "Hold a Cupcake NFC tag near your iPhone.") { payload in
+                                    Task { await handleBenchScannedPayload(payload) }
+                                }
+                            } label: {
+                                Label("Scan NFC Tag", systemImage: "wave.3.right")
+                            }
+                            .accessibilityIdentifier("benchMenuScanNFCButton")
+                        }
                     } label: {
                         Label(
                             verbosity.label,
@@ -385,6 +430,9 @@ struct BenchModeView: View {
                 bluetoothTrigger.activate { trigger in
                     handleHardwareTrigger(trigger)
                 }
+                appSession.activeBenchScanHandler = { raw in
+                    Task { await handleBenchScannedPayload(raw) }
+                }
                 syncWakeWordState()
             }
             .onChange(of: wakeWordEnabled) { _, _ in
@@ -421,10 +469,13 @@ struct BenchModeView: View {
                 speechEngine.stopListening(deliverPartial: false)
                 feedback.stopSpeaking()
                 bluetoothTrigger.deactivate()
+                nfcService.cancelSession()
+                appSession.activeBenchScanHandler = nil
                 #if os(iOS)
                 UIApplication.shared.isIdleTimerDisabled = false
                 #endif
             }
+            .modifier(BenchModeInterruptionModifier(appSession: appSession, dismiss: dismiss))
             #if os(iOS)
             .fullScreenCover(isPresented: $isShowingCamera) {
                 CameraPhotoCaptureView(
@@ -1699,11 +1750,7 @@ struct BenchModeView: View {
             feedback.speak(summary, verbosity: verbosity)
             recordAudit(transcript: "QR scan", summary: summary)
         case .instrument(let serverID):
-            let summary = "Scanned instrument #\(serverID)."
-            statusBanner = summary
-            feedback.playEarcon(.captured, verbosity: verbosity)
-            feedback.speak(summary, verbosity: verbosity)
-            recordAudit(transcript: "QR scan", summary: summary)
+            await handleScannedInstrument(serverID: serverID)
         case .sessionAnnotation:
             break
         }
@@ -1793,6 +1840,67 @@ struct BenchModeView: View {
         feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
         feedback.speak(spoken, verbosity: verbosity)
         recordAudit(transcript: sourceLabel, summary: "Scanned \(name), proposed deducting \(suggestion.quantity.formatted()) \(suggestion.unit).")
+    }
+
+    private func handleScannedInstrument(serverID: Int64) async {
+        let instrument = allInstruments.first(where: { $0.serverID == serverID })
+        let instrumentName = instrument?.instrumentName ?? "Instrument #\(serverID)"
+
+        let editableInstrumentColumn = allMetadataColumns.first { column in
+            !column.readonly && !column.hidden &&
+                (column.name.localizedCaseInsensitiveContains("instrument") ||
+                 (column.displayName?.localizedCaseInsensitiveContains("instrument") == true))
+        }
+
+        if let targetColumn = editableInstrumentColumn {
+            var resolvedValue = instrumentName
+            if let instrumentTableID = instrument?.metadataTableServerID,
+               let instrumentSpec = allMetadataColumns.first(where: {
+                   $0.metadataTableServerID == instrumentTableID &&
+                   $0.name.localizedCaseInsensitiveContains("instrument") &&
+                   ($0.value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+               }),
+               let specValue = instrumentSpec.value {
+                resolvedValue = specValue
+            } else {
+                let ontologyOptions = await ontologyCandidates(
+                    forColumnName: targetColumn.name,
+                    explicitType: targetColumn.ontologyType,
+                    query: instrumentName
+                )
+                let favCandidates = allFavourites
+                    .filter { !$0.pendingDeletion }
+                    .map { BenchFavouriteCandidate(columnName: $0.name, value: $0.value ?? "", displayValue: $0.displayValue) }
+                let resolved = BenchEntityResolver.resolveMetadataValue(
+                    query: instrumentName,
+                    columnName: targetColumn.name,
+                    favourites: favCandidates,
+                    ontologyCandidates: ontologyOptions
+                )
+                resolvedValue = resolved.value
+            }
+
+            let label = targetColumn.displayName ?? targetColumn.name
+            let mutation = PendingBenchMutation.setMetadata(
+                columnServerID: targetColumn.serverID,
+                columnLabel: label,
+                value: resolvedValue,
+                sourceLabel: "NFC / QR scan",
+                transcript: "Scanned \(instrumentName)"
+            )
+            pendingConfirmation = mutation
+            let spoken = "Scanned \(instrumentName). \(mutation.promptText)"
+            statusBanner = mutation.promptText
+            feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
+            feedback.speak(spoken, verbosity: verbosity)
+            recordAudit(transcript: "NFC / QR scan", summary: "Scanned \(instrumentName), proposed setting \(label) to \(resolvedValue).")
+        } else {
+            let summary = "Scanned instrument: \(instrumentName)."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(summary, verbosity: verbosity)
+            recordAudit(transcript: "NFC / QR scan", summary: summary)
+        }
     }
 
     private func plainStepText(for step: CachedProtocolStep) -> String {

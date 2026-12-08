@@ -21,6 +21,8 @@ struct StorageListView<SectionPicker: View>: View {
     @State private var editLocationTarget: CachedStorageObject?
     @State private var accessLocationTarget: CachedStorageObject?
     @State private var qrLabelLocationTarget: CachedStorageObject?
+    @State private var nfcLocationTarget: CachedStorageObject?
+    @State private var nfcService = CupcakeNFCService()
     @State private var isShowingBarcodeScanner = false
     @State private var isShowingScanStand = false
     @State private var scanStandStatusText: String?
@@ -162,6 +164,13 @@ struct StorageListView<SectionPicker: View>: View {
                         } label: {
                             Label("Print / Export QR Label", systemImage: "qrcode")
                         }
+                        if CupcakeNFCAvailability.isSupported {
+                            Button {
+                                nfcLocationTarget = object
+                            } label: {
+                                Label("Write NFC Tag", systemImage: "wave.3.right")
+                            }
+                        }
                         Button(role: .destructive) {
                             Task { await deleteLocation(object) }
                         } label: {
@@ -250,6 +259,16 @@ struct StorageListView<SectionPicker: View>: View {
                             Label("Continuous Scan Stand", systemImage: "qrcode.viewfinder")
                         }
                         .accessibilityIdentifier("openStorageScanStandButton")
+                        if CupcakeNFCAvailability.isSupported {
+                            Button {
+                                nfcService.startReading { payload in
+                                    Task { await handleScannedPayload(payload) }
+                                }
+                            } label: {
+                                Label("Scan NFC Tag", systemImage: "wave.3.right")
+                            }
+                            .accessibilityIdentifier("scanStorageNFCButton")
+                        }
                     } label: {
                         Label("Scan Barcode", systemImage: "barcode.viewfinder")
                     }
@@ -287,6 +306,14 @@ struct StorageListView<SectionPicker: View>: View {
                                 Label("Print / Export QR Label", systemImage: "qrcode")
                             }
                             .accessibilityIdentifier("exportStorageQRButton")
+                            if CupcakeNFCAvailability.isSupported {
+                                Button {
+                                    nfcLocationTarget = currentLocationObject
+                                } label: {
+                                    Label("Write NFC Tag", systemImage: "wave.3.right")
+                                }
+                                .accessibilityIdentifier("writeStorageNFCButton")
+                            }
                         } label: {
                             Label("Location Options", systemImage: "ellipsis.circle")
                         }
@@ -365,6 +392,18 @@ struct StorageListView<SectionPicker: View>: View {
                         mode: mode
                     )
                 ]
+            }
+        }
+        .sheet(item: $nfcLocationTarget) { object in
+            BindNFCTagSheet(
+                title: "Bind NFC Tag",
+                entityDescription: object.objectName
+            ) { mode in
+                CupcakeNDEFCodec.uriString(
+                    forStorageObjectServerID: object.serverID,
+                    serverBaseURLString: appSession.baseURL?.absoluteString,
+                    mode: mode
+                )
             }
         }
         .sheet(isPresented: $isShowingBarcodeScanner) {
