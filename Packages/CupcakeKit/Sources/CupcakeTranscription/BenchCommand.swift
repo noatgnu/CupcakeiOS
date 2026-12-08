@@ -45,7 +45,6 @@ public enum BenchCommand: Equatable, Sendable {
     case startTimer
     case stopTimer
     case resetTimer
-    case setTimer(durationSeconds: Int)
     case addNote(text: String)
     case addVariation(text: String)
     case recordAudio

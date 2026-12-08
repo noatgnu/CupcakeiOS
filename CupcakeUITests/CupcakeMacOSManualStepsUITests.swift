@@ -94,6 +94,103 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureBenchSLMManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
+        let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
+        XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        XCTAssertTrue(benchWindow.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let verbosityMenu = firstExisting(benchWindow.menuButtons["benchVerbosityMenu"], benchWindow.buttons["benchVerbosityMenu"])
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(verbosityMenu)
+        let slmMenuItem = firstExisting(
+            app.menuItems["Free-Form SLM Narration (Experimental)"],
+            app.menuItems.matching(NSPredicate(format: "title CONTAINS %@", "Free-Form SLM")).firstMatch,
+            app.buttons["benchMenuSLMToggle"]
+        )
+        XCTAssertTrue(slmMenuItem.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-04-controls-menu",
+            caption: "Switch audio feedback verbosity, toggle on-device wake word, enable experimental SLM narration, or open Scan Stand directly from the Bench Mode window toolbar.",
+            window: benchWindow,
+            in: app
+        )
+
+        slmMenuItem.click()
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let commandField = benchWindow.textFields["benchCommandTextField"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        let narration = "Used 20 micrograms of Trypsin Gold instead of 15, pH was 7.42, starting incubation on ice."
+        replaceText(in: commandField, with: narration, in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
+
+        let confirmButton = benchWindow.buttons["benchConfirmButton"]
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 15))
+        benchWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.55)).scroll(byDeltaX: 0, deltaY: -160)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-10-slm-proposal",
+            caption: "Experimental on-device SLM breaks free-form multi-clause narration into a reviewable checklist of reagent deductions, variations, notes, and timers with the verbatim transcript preserved.",
+            window: benchWindow,
+            in: app
+        )
+
+        if benchWindow.buttons["benchCancelButton"].waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(benchWindow.buttons["benchCancelButton"])
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        waitUntilHittableAndTap(benchWindow.buttons["closeBenchModeButton"])
+        Thread.sleep(forTimeInterval: 0.6)
+
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR title CONTAINS[c] %@", "settings", "Settings")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Appearance", in: app, timeout: 10))
+        let targetWindow = settingsWindow
+        let transcriptionRow = firstExisting(
+            targetWindow.buttons["settingsSidebarItem_transcription"],
+            targetWindow.staticTexts["Transcription"],
+            app.staticTexts["Transcription"]
+        )
+        XCTAssertTrue(transcriptionRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(transcriptionRow)
+        let slmToggle = firstExisting(
+            targetWindow.checkBoxes["enableBenchSLMToggle"],
+            targetWindow.switches["enableBenchSLMToggle"],
+            app.switches["enableBenchSLMToggle"],
+            app.checkBoxes["enableBenchSLMToggle"]
+        )
+        scrollDetailDown(untilVisible: slmToggle, in: app)
+        XCTAssertTrue(slmToggle.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-05-settings",
+            caption: "Settings > Transcription configures the offline sherpa-onnx wake-word model, experimental on-device SLM narration, Bench Action QR Deck export, and custom vocabulary.",
+            window: targetWindow,
+            in: app
+        )
+    }
+
+    @MainActor
     func testCaptureScanStandAndQRManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]
@@ -946,7 +1043,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
         XCTAssertTrue(waitForTextAppearing("pellets lysed cleanly on ice", in: app, timeout: 10))
 
-        replaceText(in: commandField, with: "Start 5 minute timer", in: app)
+        replaceText(in: commandField, with: "Start timer", in: app)
         waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
         XCTAssertTrue(waitForTextAppearing("Timer started", in: app, timeout: 10))
         Thread.sleep(forTimeInterval: 1.0)
@@ -999,9 +1096,10 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.6)
 
         app.typeKey(",", modifierFlags: .command)
-        let settingsWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@ OR title == %@", "Settings", "Cupcake Settings")).firstMatch
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR title CONTAINS[c] %@", "settings", "Settings")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
         XCTAssertTrue(waitForTextAppearing("Appearance", in: app, timeout: 10))
-        let targetWindow = settingsWindow.exists ? settingsWindow : app.windows.firstMatch
+        let targetWindow = settingsWindow
         let transcriptionRow = firstExisting(
             targetWindow.buttons["settingsSidebarItem_transcription"],
             targetWindow.staticTexts["Transcription"],

@@ -1,6 +1,7 @@
 
 import CupcakeModels
 import CupcakeOntology
+import CupcakeTranscription
 import Foundation
 import SwiftData
 import SwiftUI
@@ -26,6 +27,9 @@ struct CupcakeApp: App {
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         #endif
         let isUITesting = ProcessInfo.processInfo.arguments.contains("--ui-testing-reset-state")
+        if isUITesting {
+            UserDefaults.standard.removeObject(forKey: BenchSLMEngine.enabledDefaultsKey)
+        }
         cupcakeOntologyStore = Self.makeOntologyStore(inMemoryOnly: isUITesting)
     }
 

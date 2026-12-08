@@ -94,6 +94,108 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureBenchSLMManualSteps() throws {
+        let outDir = URL(fileURLWithPath: "/tmp/cupcake_slm_shots_ios", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        let openBenchButton = app.buttons["openBenchModeButton"]
+        if openBenchButton.waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(openBenchButton)
+        } else {
+            tapOverflowItem("Bench Mode", identifier: "openBenchModeButton", in: app)
+        }
+        XCTAssertTrue(app.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+
+        let verbosityMenu = app.buttons["benchVerbosityMenu"]
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(verbosityMenu)
+        XCTAssertTrue(waitForTextAppearing("Free-Form SLM Narration", in: app, timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-04-controls-menu",
+            caption: "Switch audio feedback verbosity, toggle on-device wake word, enable experimental SLM narration, or open Scan Stand and NFC directly inside Bench Mode.",
+            in: app
+        )
+        try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-04-controls-menu.png"))
+
+        let slmMenuToggle = firstExisting(
+            app.buttons["benchMenuSLMToggle"],
+            app.switches["benchMenuSLMToggle"],
+            app.buttons["Free-Form SLM Narration (Experimental)"]
+        )
+        XCTAssertTrue(slmMenuToggle.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(slmMenuToggle)
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let commandField = app.textFields["benchCommandTextField"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        let narration = "Used 20 micrograms of Trypsin Gold instead of 15, pH was 7.42, starting incubation on ice."
+        replaceText(in: commandField, with: narration, in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
+
+        let confirmButton = app.buttons["benchConfirmButton"]
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 15))
+        let dragStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        let dragEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.50))
+        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-10-slm-proposal",
+            caption: "Experimental on-device SLM breaks free-form multi-clause narration into a reviewable checklist of reagent deductions, variations, notes, and timers with the verbatim transcript preserved.",
+            in: app
+        )
+        try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-10-slm-proposal.png"))
+
+        if app.buttons["benchCancelButton"].waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(app.buttons["benchCancelButton"])
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        waitUntilHittableAndTap(app.buttons["closeBenchModeButton"])
+        Thread.sleep(forTimeInterval: 0.6)
+        popBackToTabs(in: app)
+
+        let settingsButton = firstExisting(app.buttons["settingsButton"], app.navigationBars.buttons["Settings"])
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(settingsButton)
+        let transcriptionRow = firstExisting(
+            app.buttons["settingsSidebarItem_transcription"],
+            app.staticTexts["Transcription"],
+            app.cells["settingsSidebarItem_transcription"]
+        )
+        scrollDownUntilVisible(transcriptionRow, in: app)
+        XCTAssertTrue(transcriptionRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(transcriptionRow)
+        let slmToggle = firstExisting(app.switches["enableBenchSLMToggle"], app.buttons["enableBenchSLMToggle"])
+        scrollDownUntilVisible(slmToggle, in: app)
+        XCTAssertTrue(slmToggle.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-05-settings",
+            caption: "Settings > Transcription configures the offline sherpa-onnx wake-word model, experimental on-device SLM narration, Bench Action QR Deck export, and custom vocabulary.",
+            in: app
+        )
+        try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-05-settings.png"))
+    }
+
+    @MainActor
     func testCaptureScanStandAndQRManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]
@@ -1053,7 +1155,7 @@ final class CupcakeManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
         XCTAssertTrue(waitForTextAppearing("pellets lysed cleanly on ice", in: app, timeout: 10))
 
-        replaceText(in: commandField, with: "Start 5 minute timer", in: app)
+        replaceText(in: commandField, with: "Start timer", in: app)
         dismissKeyboardIfPresent(in: app)
         waitUntilHittableAndTap(app.buttons["benchRunCommandButton"])
         XCTAssertTrue(waitForTextAppearing("Timer started", in: app, timeout: 10))

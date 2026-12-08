@@ -20,6 +20,7 @@ struct TranscriptionSettingsView: View {
     @AppStorage(BenchWakeWordModelStore.enabledDefaultsKey) private var wakeWordEnabled = false
     @AppStorage(BenchWakeWordModelStore.phraseDefaultsKey) private var wakeWordPhrase = BenchWakeWordModelStore.defaultPhrase
     @AppStorage(BenchWakeWordModelStore.sensitivityDefaultsKey) private var wakeWordSensitivityRaw = BenchWakeWordSensitivity.normalLab.rawValue
+    @AppStorage(BenchSLMEngine.enabledDefaultsKey) private var benchSLMEnabled = false
     @State private var isWakeWordModelDownloaded = BenchWakeWordModelStore.isDownloaded()
     @State private var isDownloadingWakeWordModel = false
     @State private var wakeWordDownloadProgress: Double = 0
@@ -139,6 +140,36 @@ struct TranscriptionSettingsView: View {
                 Text("Bench Mode Wake Word")
             } footer: {
                 Text("Runs completely on-device while Bench Mode is open. Uses sherpa-onnx keyword spotting with no external network calls.")
+            }
+
+            Section {
+                let slmStatus = BenchSLMEngine.availabilityStatus()
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("On-Device SLM Engine")
+                            Text("Experimental")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.18), in: Capsule())
+                                .foregroundStyle(.orange)
+                        }
+                        Text(slmStatus.displaySummary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("benchSLMStatusText")
+                    }
+                    Spacer()
+                    Image(systemName: slmStatus == .appleFoundationModelsAvailable ? "sparkles" : "cpu")
+                        .foregroundStyle(slmStatus == .appleFoundationModelsAvailable ? Color.accentColor : Color.secondary)
+                }
+                Toggle("Enable Free-Form Multi-Entity Narration", isOn: $benchSLMEnabled)
+                    .accessibilityIdentifier("enableBenchSLMToggle")
+            } header: {
+                Text("Bench Mode On-Device SLM (Experimental)")
+            } footer: {
+                Text("Experimental: parses complex multi-clause bench dictation into reagent deductions, protocol variations, observations, timers, and metadata updates on-device. Applies to the active step only without automatic unit conversion; always verify every proposed item before tapping Confirm.")
             }
 
             Section {

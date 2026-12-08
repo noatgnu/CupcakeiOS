@@ -33,18 +33,15 @@ struct BenchCommandParserTests {
         #expect(BenchCommandParser.parse("what reagents") == .readReagents)
     }
 
-    @Test("Parses timer commands with digits and spoken words")
+    @Test("Parses preset step timer commands without custom durations")
     func parsesTimerCommands() {
         #expect(BenchCommandParser.parse("Start timer") == .startTimer)
+        #expect(BenchCommandParser.parse("start step timer") == .startTimer)
         #expect(BenchCommandParser.parse("resume the timer") == .startTimer)
         #expect(BenchCommandParser.parse("Stop timer") == .stopTimer)
         #expect(BenchCommandParser.parse("Pause timer") == .stopTimer)
         #expect(BenchCommandParser.parse("Reset timer") == .resetTimer)
-        #expect(BenchCommandParser.parse("Set 15 minute timer") == .setTimer(durationSeconds: 900))
-        #expect(BenchCommandParser.parse("set a ten minute timer") == .setTimer(durationSeconds: 600))
-        #expect(BenchCommandParser.parse("timer for 45 seconds") == .setTimer(durationSeconds: 45))
-        #expect(BenchCommandParser.parse("set 2 hour timer") == .setTimer(durationSeconds: 7200))
-        #expect(BenchCommandParser.parse("set half minute timer") == .setTimer(durationSeconds: 30))
+        #expect(BenchCommandParser.parse("Set 15 minute timer") == .unknown(transcript: "Set 15 minute timer"))
     }
 
     @Test("Parses media, note, and variation commands")

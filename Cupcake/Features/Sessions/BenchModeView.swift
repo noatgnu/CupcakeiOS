@@ -174,6 +174,7 @@ struct BenchModeView: View {
     @AppStorage(BenchWakeWordModelStore.enabledDefaultsKey) private var wakeWordEnabled = false
     @AppStorage(BenchWakeWordModelStore.phraseDefaultsKey) private var wakeWordPhrase = BenchWakeWordModelStore.defaultPhrase
     @AppStorage(BenchWakeWordModelStore.sensitivityDefaultsKey) private var wakeWordSensitivityRaw = BenchWakeWordSensitivity.normalLab.rawValue
+    @AppStorage(BenchSLMEngine.enabledDefaultsKey) private var benchSLMEnabled = false
 
     @Query private var allStepAnnotations: [CachedStepAnnotation]
     @Query private var allStepReagents: [CachedStepReagent]
@@ -204,6 +205,7 @@ struct BenchModeView: View {
     @State private var ocrCapturePreset: BenchOCRInstrumentPreset = .general
     @State private var isShowingScanStand = false
     @State private var isShowingBenchQRDeck = false
+    @State private var isProcessingSLM = false
     @State private var nfcService = CupcakeNFCService()
     @State private var unmatchedScanStandBarcode: String?
     @State private var bindBarcodeTarget: String?
@@ -226,10 +228,35 @@ struct BenchModeView: View {
         "ammonium bicarbonate": 79.06,
     ]
 
+    private enum BenchSLMResolvedActionKind {
+        case reagentAction(storedReagentClientID: UUID, reagentName: String, quantity: Double, unit: String, actionType: String)
+        case addVariation(stepClientID: UUID, text: String)
+        case addNote(stepClientID: UUID, text: String)
+        case timer(action: TimeKeeperActionKind, label: String?)
+        case setMetadata(columnServerID: Int64, columnLabel: String, value: String, sourceLabel: String)
+    }
+
+    private struct BenchSLMResolvedItem: Identifiable {
+        let id: UUID
+        var isIncluded: Bool
+        let title: String
+        let detail: String
+        let kind: BenchSLMResolvedActionKind
+    }
+
+    private struct BenchSLMResolvedProposal {
+        let transcript: String
+        let engineLabel: String
+        let rawJSON: String
+        var items: [BenchSLMResolvedItem]
+        let unresolvedWarnings: [String]
+    }
+
     private enum PendingBenchMutation {
         case deductReagent(storedReagentClientID: UUID, reagentName: String, quantity: Double, unit: String, transcript: String)
         case setMetadata(columnServerID: Int64, columnLabel: String, value: String, sourceLabel: String, transcript: String)
         case addVariation(stepClientID: UUID, text: String, transcript: String)
+        case slmBatch(BenchSLMResolvedProposal)
 
         var promptText: String {
             switch self {
@@ -239,6 +266,9 @@ struct BenchModeView: View {
                 return "Set \(columnLabel) to \(value). Confirm?"
             case .addVariation(_, let text, _):
                 return "Log variation: \(text). Confirm?"
+            case .slmBatch(let batch):
+                let includedCount = batch.items.filter(\.isIncluded).count
+                return "Apply \(includedCount) action\(includedCount == 1 ? "" : "s") from narration?"
             }
         }
     }
@@ -359,6 +389,9 @@ struct BenchModeView: View {
                                 Text(preset.label).tag(preset.rawValue)
                             }
                         }
+                        Divider()
+                        Toggle("Free-Form SLM Narration (Experimental)", isOn: $benchSLMEnabled)
+                            .accessibilityIdentifier("benchMenuSLMToggle")
                         Divider()
                         Button {
                             unmatchedScanStandBarcode = nil
@@ -720,14 +753,16 @@ struct BenchModeView: View {
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
         }
 
-        StepTimerView(
-            sessionServerID: sessionServerID,
-            sessionClientID: sessionClientID,
-            step: entry.step,
-            onTimeKeeperChanged: onRefreshTimeKeepers
-        )
-        .padding()
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        if let stepDuration = entry.step.stepDuration, stepDuration > 0 {
+            StepTimerView(
+                sessionServerID: sessionServerID,
+                sessionClientID: sessionClientID,
+                step: entry.step,
+                onTimeKeeperChanged: onRefreshTimeKeepers
+            )
+            .padding()
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        }
     }
 
     @ViewBuilder
@@ -809,9 +844,78 @@ struct BenchModeView: View {
     }
 
     private func confirmationBanner(_ pending: PendingBenchMutation) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(pending.promptText)
-                .font(.headline)
+        let confirmDisabled: Bool = {
+            if case .slmBatch(let batch) = pending {
+                return batch.items.allSatisfy { !$0.isIncluded }
+            }
+            return false
+        }()
+
+        return VStack(alignment: .leading, spacing: 12) {
+            if case .slmBatch(let batch) = pending {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Experimental · \(batch.engineLabel)")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(.tint.opacity(0.16), in: Capsule())
+                        .foregroundStyle(.tint)
+                    Text(pending.promptText)
+                        .font(.headline)
+                }
+
+                Text("\"\(batch.transcript)\"")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(batch.items) { item in
+                        Button {
+                            toggleSLMProposalItem(id: item.id)
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: item.isIncluded ? "checkmark.square.fill" : "square")
+                                    .foregroundStyle(item.isIncluded ? Color.accentColor : Color.secondary)
+                                    .font(.body)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title)
+                                        .font(.callout.weight(.semibold))
+                                        .foregroundStyle(item.isIncluded ? .primary : .secondary)
+                                    if !item.detail.isEmpty {
+                                        Text(item.detail)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("benchSLMItem_\(item.id.uuidString)")
+                    }
+                }
+
+                if !batch.unresolvedWarnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(batch.unresolvedWarnings, id: \.self) { warning in
+                            Label(warning, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.red)
+                        }
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.background.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
+                }
+            } else {
+                Text(pending.promptText)
+                    .font(.headline)
+            }
+
             HStack(spacing: 12) {
                 Button {
                     Task { await commitPendingConfirmation() }
@@ -822,6 +926,7 @@ struct BenchModeView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.green)
+                .disabled(confirmDisabled)
                 .accessibilityIdentifier("benchConfirmButton")
 
                 Button(role: .destructive) {
@@ -848,6 +953,15 @@ struct BenchModeView: View {
                 Text(speechEngine.isListening ? "Listening…" : statusBanner)
                     .font(.callout.weight(.medium))
                     .accessibilityIdentifier("benchStatusBanner")
+            }
+            if isProcessingSLM {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Parsing multi-entity narration on-device…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             if wakeWordEnabled {
                 HStack(spacing: 6) {
@@ -1169,10 +1283,25 @@ struct BenchModeView: View {
         switch command {
         case .confirm:
             await commitPendingConfirmation()
+            return
         case .cancel:
             cancelPendingConfirmation()
+            return
         case .undoLast:
             await undoLastAction(transcript: transcript)
+            return
+        default:
+            break
+        }
+
+        if benchSLMEnabled && BenchSLMNarrationExtractor.looksLikeCompoundNarration(transcript) {
+            await handleSLMNarration(transcript)
+            return
+        }
+
+        switch command {
+        case .confirm, .cancel, .undoLast:
+            break
         case .nextStep:
             goToNextStep()
             recordAudit(transcript: transcript, summary: "Moved to step \(currentStepIndex + 1).")
@@ -1207,13 +1336,11 @@ struct BenchModeView: View {
                 recordAudit(transcript: transcript, summary: summary)
             }
         case .startTimer:
-            await mutateCurrentTimer(action: .start, customDuration: nil, transcript: transcript)
+            await mutateCurrentTimer(action: .start, transcript: transcript)
         case .stopTimer:
-            await mutateCurrentTimer(action: .stop, customDuration: nil, transcript: transcript)
+            await mutateCurrentTimer(action: .stop, transcript: transcript)
         case .resetTimer:
-            await mutateCurrentTimer(action: .reset, customDuration: nil, transcript: transcript)
-        case .setTimer(let durationSeconds):
-            await mutateCurrentTimer(action: .start, customDuration: durationSeconds, transcript: transcript)
+            await mutateCurrentTimer(action: .reset, transcript: transcript)
         case .addNote(let text):
             await saveLocalNote(text: text, transcript: transcript)
         case .addVariation(let text):
@@ -1334,8 +1461,216 @@ struct BenchModeView: View {
             feedback.speak(result.spokenSummary, verbosity: verbosity)
             recordAudit(transcript: transcript, summary: result.spokenSummary)
         case .unknown(let text):
-            reportError("Unrecognized command: \"\(text)\"", transcript: transcript)
+            if benchSLMEnabled {
+                await handleSLMNarration(text)
+            } else {
+                reportError("Unrecognized command: \"\(text)\"", transcript: transcript)
+            }
         }
+    }
+
+    private func toggleSLMProposalItem(id: UUID) {
+        guard case .slmBatch(var batch) = pendingConfirmation,
+              let index = batch.items.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        batch.items[index].isIncluded.toggle()
+        pendingConfirmation = .slmBatch(batch)
+    }
+
+    private func handleSLMNarration(_ transcript: String) async {
+        isProcessingSLM = true
+        statusBanner = "Analyzing narration on-device…"
+        defer { isProcessingSLM = false }
+
+        let context = BenchSLMContext(
+            stepDescription: currentStep.map { plainStepText(for: $0) },
+            stepReagentNames: currentStep.map { stepReagents(for: $0).map(\.reagent.name) } ?? [],
+            cachedStoredReagentNames: allStoredReagents.compactMap(\.reagentName),
+            editableMetadataColumns: allMetadataColumns
+                .filter { !$0.readonly && !$0.hidden }
+                .map { $0.displayName ?? $0.name }
+        )
+
+        let result = await BenchSLMEngine.parseNarration(transcript: transcript, context: context)
+        let proposal = result.proposal
+        var items: [BenchSLMResolvedItem] = []
+        var warnings: [String] = []
+
+        let reagentCandidates = allStoredReagents.compactMap { item -> BenchReagentCandidate? in
+            guard let name = item.reagentName, !name.isEmpty else { return nil }
+            return BenchReagentCandidate(
+                clientID: item.clientID,
+                name: name,
+                molecularWeight: item.molecularWeight,
+                currentQuantity: item.currentQuantity,
+                unit: item.reagentUnit ?? ""
+            )
+        }
+
+        for call in proposal.reagentActions {
+            if let match = BenchEntityResolver.bestReagentMatch(query: call.reagentQuery, candidates: reagentCandidates) {
+                let verb = call.actionType == "add" ? "Add" : "Deduct"
+                items.append(
+                    BenchSLMResolvedItem(
+                        id: UUID(),
+                        isIncluded: true,
+                        title: "\(verb) \(call.quantity.formatted()) \(call.unit) of \(match.name)",
+                        detail: "Inventory action (\(call.actionType))",
+                        kind: .reagentAction(
+                            storedReagentClientID: match.clientID,
+                            reagentName: match.name,
+                            quantity: call.quantity,
+                            unit: call.unit,
+                            actionType: call.actionType
+                        )
+                    )
+                )
+            } else {
+                warnings.append("Reagent \"\(call.reagentQuery)\" was not found in cached inventory.")
+            }
+        }
+
+        if let step = currentStep {
+            for variation in proposal.variations {
+                items.append(
+                    BenchSLMResolvedItem(
+                        id: UUID(),
+                        isIncluded: true,
+                        title: "Log variation",
+                        detail: variation.text,
+                        kind: .addVariation(stepClientID: step.clientID, text: variation.text)
+                    )
+                )
+            }
+            for note in proposal.notes {
+                items.append(
+                    BenchSLMResolvedItem(
+                        id: UUID(),
+                        isIncluded: true,
+                        title: "Add step note",
+                        detail: note.text,
+                        kind: .addNote(stepClientID: step.clientID, text: note.text)
+                    )
+                )
+            }
+        }
+
+        for timerCall in proposal.timers {
+            guard let presetDuration = currentStep?.stepDuration, presetDuration > 0 else {
+                warnings.append("This step has no preset timer.")
+                continue
+            }
+            let kind: TimeKeeperActionKind
+            let title: String
+            let detail: String
+            switch timerCall.action {
+            case "stop":
+                kind = .stop
+                title = "Pause step timer"
+                detail = timerCall.label ?? "Active step timer"
+            case "reset":
+                kind = .reset
+                title = "Reset step timer"
+                detail = timerCall.label ?? "Active step timer"
+            default:
+                kind = .start
+                let mins = presetDuration / 60
+                let rem = presetDuration % 60
+                let durationLabel = rem == 0 ? "\(mins)m" : "\(mins)m \(rem)s"
+                title = "Start step timer (\(durationLabel))"
+                detail = timerCall.label ?? "Preset step timer"
+            }
+            items.append(
+                BenchSLMResolvedItem(
+                    id: UUID(),
+                    isIncluded: true,
+                    title: title,
+                    detail: detail,
+                    kind: .timer(action: kind, label: timerCall.label)
+                )
+            )
+        }
+
+        if !proposal.metadataUpdates.isEmpty {
+            let colCandidates = allMetadataColumns
+                .filter { !$0.readonly && !$0.hidden }
+                .map { BenchMetadataColumnCandidate(serverID: $0.serverID, name: $0.name, displayName: $0.displayName, ontologyType: $0.ontologyType) }
+            let favCandidates = allFavourites
+                .filter { !$0.pendingDeletion }
+                .map { BenchFavouriteCandidate(columnName: $0.name, value: $0.value ?? "", displayValue: $0.displayValue) }
+
+            for update in proposal.metadataUpdates {
+                if let matchedCol = BenchEntityResolver.bestColumnMatch(query: update.columnQuery, candidates: colCandidates) {
+                    let ontologyOptions = await ontologyCandidates(
+                        forColumnName: matchedCol.name,
+                        explicitType: matchedCol.ontologyType,
+                        query: update.valueQuery
+                    )
+                    let resolved = BenchEntityResolver.resolveMetadataValue(
+                        query: update.valueQuery,
+                        columnName: matchedCol.name,
+                        favourites: favCandidates,
+                        ontologyCandidates: ontologyOptions
+                    )
+                    let label = matchedCol.displayName ?? matchedCol.name
+                    items.append(
+                        BenchSLMResolvedItem(
+                            id: UUID(),
+                            isIncluded: true,
+                            title: "Set \(label) to \(resolved.value)",
+                            detail: resolved.sourceLabel,
+                            kind: .setMetadata(
+                                columnServerID: matchedCol.serverID,
+                                columnLabel: label,
+                                value: resolved.value,
+                                sourceLabel: resolved.sourceLabel
+                            )
+                        )
+                    )
+                } else {
+                    warnings.append("Metadata column \"\(update.columnQuery)\" was not found.")
+                }
+            }
+        }
+
+        if items.isEmpty {
+            if let step = currentStep {
+                items.append(
+                    BenchSLMResolvedItem(
+                        id: UUID(),
+                        isIncluded: true,
+                        title: "Add step note",
+                        detail: transcript,
+                        kind: .addNote(stepClientID: step.clientID, text: transcript)
+                    )
+                )
+            } else {
+                reportError("Could not extract actionable items from narration.", transcript: transcript)
+                return
+            }
+        }
+
+        let resolvedProposal = BenchSLMResolvedProposal(
+            transcript: transcript,
+            engineLabel: result.engineLabel,
+            rawJSON: result.rawJSON,
+            items: items,
+            unresolvedWarnings: warnings
+        )
+        let mutation = PendingBenchMutation.slmBatch(resolvedProposal)
+        pendingConfirmation = mutation
+        statusBanner = mutation.promptText
+
+        let spokenItems = items.prefix(4).map(\.title).joined(separator: "; ")
+        let spoken = "Proposed \(items.count) action\(items.count == 1 ? "" : "s"): \(spokenItems). Confirm or cancel?"
+        feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
+        feedback.speak(spoken, verbosity: verbosity)
+        let fallbackNote = result.fallbackReason.map { " (Fallback: \($0))" } ?? ""
+        recordAudit(
+            transcript: transcript,
+            summary: "[\(result.engineLabel)] Proposed \(items.count) action\(items.count == 1 ? "" : "s").\(fallbackNote)"
+        )
     }
 
     private func commitPendingConfirmation() async {
@@ -1432,6 +1767,128 @@ struct BenchModeView: View {
             feedback.playEarcon(.captured, verbosity: verbosity)
             feedback.speak(summary, verbosity: verbosity)
             recordAudit(transcript: transcript, summary: summary)
+
+        case .slmBatch(let batch):
+            let selectedItems = batch.items.filter(\.isIncluded)
+            guard !selectedItems.isEmpty else { return }
+            var completedSummaries: [String] = []
+
+            for item in selectedItems {
+                switch item.kind {
+                case .reagentAction(let storedReagentClientID, let reagentName, let quantity, let unit, let actionType):
+                    guard let stored = allStoredReagents.first(where: { $0.clientID == storedReagentClientID }) else { continue }
+                    let previousQuantity = stored.currentQuantity
+                    if actionType == "add" {
+                        stored.currentQuantity = stored.currentQuantity + quantity
+                    } else {
+                        stored.currentQuantity = max(0, stored.currentQuantity - quantity)
+                    }
+                    let matchedStepReagent = currentStep.flatMap { step in
+                        stepReagents(for: step).first { pair in
+                            if let storedReagentID = stored.reagentServerID, pair.reagent.serverID == storedReagentID {
+                                return true
+                            }
+                            return pair.reagent.name.caseInsensitiveCompare(reagentName) == .orderedSame
+                        }?.stepReagent
+                    }
+                    let action = CachedReagentAction(
+                        storedReagentClientID: storedReagentClientID,
+                        actionType: actionType,
+                        quantity: quantity,
+                        notes: "Bench SLM (\(batch.engineLabel)): \(batch.transcript)",
+                        sessionServerID: sessionServerID,
+                        stepServerID: currentStep?.serverID,
+                        stepReagentServerID: matchedStepReagent?.serverID
+                    )
+                    modelContext.insert(action)
+                    try? modelContext.save()
+                    lastUndoAction = .reagentAction(
+                        actionClientID: action.clientID,
+                        storedReagentClientID: storedReagentClientID,
+                        previousQuantity: previousQuantity
+                    )
+                    if appSession.isForceOffline {
+                        try? await services.outboxSync.enqueueCreateReagentAction(clientID: action.clientID)
+                    } else {
+                        do {
+                            try await services.inventorySync.syncLocallyCreatedReagentAction(clientID: action.clientID)
+                        } catch {
+                            try? await services.outboxSync.enqueueCreateReagentAction(clientID: action.clientID)
+                        }
+                    }
+                    completedSummaries.append("\(actionType == "add" ? "Added" : "Reserved") \(quantity.formatted()) \(unit) \(reagentName)")
+
+                case .addVariation(let stepClientID, let text):
+                    let annotationText = "Variation: \(text)\n[Transcript: \(batch.transcript)]"
+                    let note = CachedStepAnnotation(
+                        sessionClientID: sessionClientID,
+                        stepClientID: stepClientID,
+                        annotationText: annotationText,
+                        annotationType: "text"
+                    )
+                    modelContext.insert(note)
+                    try? modelContext.save()
+                    lastUndoAction = .annotation(clientID: note.clientID)
+                    if appSession.isForceOffline {
+                        try? await services.outboxSync.enqueueCreateTextAnnotation(clientID: note.clientID)
+                    } else {
+                        do {
+                            try await services.stepAnnotationSync.syncLocallyCreatedTextAnnotation(clientID: note.clientID)
+                        } catch {
+                            try? await services.outboxSync.enqueueCreateTextAnnotation(clientID: note.clientID)
+                        }
+                    }
+                    completedSummaries.append("Logged variation")
+
+                case .addNote(let stepClientID, let text):
+                    let note = CachedStepAnnotation(
+                        sessionClientID: sessionClientID,
+                        stepClientID: stepClientID,
+                        annotationText: text,
+                        annotationType: "text"
+                    )
+                    modelContext.insert(note)
+                    try? modelContext.save()
+                    lastUndoAction = .annotation(clientID: note.clientID)
+                    if appSession.isForceOffline {
+                        try? await services.outboxSync.enqueueCreateTextAnnotation(clientID: note.clientID)
+                    } else {
+                        do {
+                            try await services.stepAnnotationSync.syncLocallyCreatedTextAnnotation(clientID: note.clientID)
+                        } catch {
+                            try? await services.outboxSync.enqueueCreateTextAnnotation(clientID: note.clientID)
+                        }
+                    }
+                    completedSummaries.append("Added note")
+
+                case .timer(let action, _):
+                    await mutateCurrentTimer(action: action, transcript: batch.transcript, announce: false)
+                    completedSummaries.append(item.title)
+
+                case .setMetadata(let columnServerID, let columnLabel, let value, _):
+                    if let column = allMetadataColumns.first(where: { $0.serverID == columnServerID }) {
+                        column.value = value
+                        try? modelContext.save()
+                    }
+                    try? await services.metadataColumnSync.applyLocalValueUpdate(columnServerID: columnServerID, value: value)
+                    if appSession.isForceOffline || columnServerID < 0 {
+                        try? await services.outboxSync.enqueueUpdateMetadataColumnValue(columnServerID: columnServerID, value: value)
+                    } else {
+                        do {
+                            _ = try await services.metadataColumnSync.updateColumnValue(columnServerID: columnServerID, value: value)
+                        } catch {
+                            try? await services.outboxSync.enqueueUpdateMetadataColumnValue(columnServerID: columnServerID, value: value)
+                        }
+                    }
+                    completedSummaries.append("Set \(columnLabel)")
+                }
+            }
+
+            let summary = "Applied \(completedSummaries.count) action\(completedSummaries.count == 1 ? "" : "s"): \(completedSummaries.joined(separator: ", "))."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak("Applied \(completedSummaries.count) action\(completedSummaries.count == 1 ? "" : "s").", verbosity: verbosity)
+            recordAudit(transcript: batch.transcript, summary: "[\(batch.engineLabel)] \(summary)")
         }
     }
 
@@ -1503,26 +1960,28 @@ struct BenchModeView: View {
         guard let step = currentStep else { return }
         let existing = allTimeKeepers.first { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID }
         if existing?.started == true {
-            await mutateCurrentTimer(action: .stop, customDuration: nil, transcript: "Stop timer")
+            await mutateCurrentTimer(action: .stop, transcript: "Stop timer")
         } else {
-            await mutateCurrentTimer(action: .start, customDuration: nil, transcript: "Start timer")
+            await mutateCurrentTimer(action: .start, transcript: "Start timer")
         }
     }
 
-    private func mutateCurrentTimer(action: TimeKeeperActionKind, customDuration: Int?, transcript: String) async {
+    private func mutateCurrentTimer(action: TimeKeeperActionKind, transcript: String, announce: Bool = true) async {
         guard let step = currentStep else { return }
+        guard let stepDuration = step.stepDuration, stepDuration > 0 else {
+            if announce {
+                reportError("This step has no preset timer.", transcript: transcript)
+            }
+            return
+        }
         let existing = allTimeKeepers.first { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID }
-        let fallbackDuration = customDuration ?? step.stepDuration ?? 60
         let nowString = ISO8601DateFormatter().string(from: Date())
         let target: CachedTimeKeeper
         switch action {
         case .start:
             if let existing {
-                if let customDuration {
-                    existing.originalDuration = customDuration
-                    existing.currentDuration = customDuration
-                } else if existing.currentDuration <= 0 {
-                    existing.currentDuration = fallbackDuration
+                if existing.currentDuration <= 0 {
+                    existing.currentDuration = stepDuration
                 }
                 existing.started = true
                 existing.startTime = nowString
@@ -1534,8 +1993,8 @@ struct BenchModeView: View {
                     stepClientID: step.clientID,
                     started: true,
                     startTime: nowString,
-                    currentDuration: fallbackDuration,
-                    originalDuration: fallbackDuration
+                    currentDuration: stepDuration,
+                    originalDuration: stepDuration
                 )
                 modelContext.insert(created)
                 target = created
@@ -1583,10 +2042,12 @@ struct BenchModeView: View {
         case .stop: summary = "Timer paused."
         case .reset: summary = "Timer reset."
         }
-        statusBanner = summary
-        feedback.playEarcon(.captured, verbosity: verbosity)
-        feedback.speak(summary, verbosity: verbosity)
-        recordAudit(transcript: transcript, summary: summary)
+        if announce {
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(summary, verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: summary)
+        }
     }
 
     private func goToNextStep() {

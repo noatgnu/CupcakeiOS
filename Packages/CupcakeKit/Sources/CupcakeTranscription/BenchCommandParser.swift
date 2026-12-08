@@ -91,37 +91,14 @@ public enum BenchCommandParser {
     }
 
     private static func parseTimer(_ lower: String) -> BenchCommand? {
-        if ["start timer", "start the timer", "resume timer", "resume the timer", "continue timer", "begin timer"].contains(lower) {
+        if ["start timer", "start the timer", "start step timer", "resume timer", "resume the timer", "continue timer", "begin timer"].contains(lower) {
             return .startTimer
         }
-        if ["stop timer", "stop the timer", "pause timer", "pause the timer", "hold timer"].contains(lower) {
+        if ["stop timer", "stop the timer", "stop step timer", "pause timer", "pause the timer", "pause step timer", "hold timer"].contains(lower) {
             return .stopTimer
         }
-        if ["reset timer", "reset the timer", "restart timer", "clear timer"].contains(lower) {
+        if ["reset timer", "reset the timer", "reset step timer", "restart timer", "clear timer"].contains(lower) {
             return .resetTimer
-        }
-        let timerPattern = #"^(?:set|start)?\s*(?:a\s+)?(?:timer\s+(?:for\s+)?)?([a-z0-9.]+)\s*(hours?|hrs?|hr|minutes?|mins?|min|seconds?|secs?|sec)\s*(?:timer)?$"#
-        if let regex = try? NSRegularExpression(pattern: timerPattern, options: .caseInsensitive) {
-            let range = NSRange(lower.startIndex..., in: lower)
-            if let match = regex.firstMatch(in: lower, range: range),
-               let numRange = Range(match.range(at: 1), in: lower),
-               let unitRange = Range(match.range(at: 2), in: lower),
-               let value = parseNumberToken(String(lower[numRange])),
-               value > 0 {
-                let unit = String(lower[unitRange])
-                let multiplier: Double
-                if unit.hasPrefix("h") {
-                    multiplier = 3600
-                } else if unit.hasPrefix("m") {
-                    multiplier = 60
-                } else {
-                    multiplier = 1
-                }
-                let seconds = Int((value * multiplier).rounded())
-                if seconds > 0 {
-                    return .setTimer(durationSeconds: seconds)
-                }
-            }
         }
         return nil
     }
