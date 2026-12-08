@@ -15,7 +15,7 @@ public enum BenchBLEInstrumentCategory: String, Codable, CaseIterable, Identifia
         case .balance: return "Balance"
         case .pHMeter: return "pH Meter"
         case .thermometer: return "Thermometer"
-        case .pipette: return "Smart Pipette"
+        case .pipette: return "Pipette"
         case .environmental: return "Environmental Sensor"
         case .generic: return "BLE Lab Sensor"
         }

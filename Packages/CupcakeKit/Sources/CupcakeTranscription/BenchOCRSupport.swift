@@ -55,7 +55,7 @@ public enum BenchOCRInstrumentPreset: String, CaseIterable, Identifiable, Codabl
         case .balance: return "Balance"
         case .phMeter: return "pH + Temp"
         case .incubator: return "Incubator"
-        case .spectrophotometer: return "OD / NanoDrop"
+        case .spectrophotometer: return "Spectrophotometer / OD"
         }
     }
 

@@ -194,7 +194,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     func testCaptureBenchBLEManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]
-        app.launchEnvironment["CUPCAKE_UI_TEST_BLE_SIM_PAYLOAD"] = "Hanna HALO2|pH 7.42, 23.4 C"
+        app.launchEnvironment["CUPCAKE_UI_TEST_BLE_SIM_PAYLOAD"] = "BLE pH/Temp Sensor|pH 7.42, 23.4 C"
         app.launch()
 
         signIn(app)

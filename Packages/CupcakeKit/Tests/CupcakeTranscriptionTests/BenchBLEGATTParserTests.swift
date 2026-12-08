@@ -103,10 +103,10 @@ struct BenchBLEGATTParserTests {
         #expect(abs(lb.value - 5.0) < 0.001)
     }
 
-    @Test("Parses Mettler Toledo MT-SICS, Ohaus, pH probe, and smart pipette serial lines")
+    @Test("Parses generic serial balance, pH/temp probe, and dispenser ASCII lines")
     func parsesSerialInstruments() throws {
         let stableBalance = try #require(
-            BenchBLEGATTParser.parseSerialLine("S S     12.3456 g", deviceName: "Mettler XPR").first
+            BenchBLEGATTParser.parseSerialLine("S S     12.3456 g", deviceName: "BLE Balance (UART)").first
         )
         #expect(stableBalance.category == .balance)
         #expect(abs(stableBalance.value - 12.3456) < 0.0001)
@@ -114,17 +114,17 @@ struct BenchBLEGATTParserTests {
         #expect(stableBalance.isStable == true)
 
         let unstableBalance = try #require(
-            BenchBLEGATTParser.parseSerialLine("S D     12.3450 g", deviceName: "Mettler XPR").first
+            BenchBLEGATTParser.parseSerialLine("S D     12.3450 g", deviceName: "BLE Balance (UART)").first
         )
         #expect(unstableBalance.isStable == false)
 
-        let ohaus = try #require(
-            BenchBLEGATTParser.parseSerialLine("ST,+0012.34 g", deviceName: "Ohaus Scout").first
+        let altBalance = try #require(
+            BenchBLEGATTParser.parseSerialLine("ST,+0012.34 g", deviceName: "BLE Scale (UART)").first
         )
-        #expect(ohaus.isStable == true)
-        #expect(abs(ohaus.value - 12.34) < 0.001)
+        #expect(altBalance.isStable == true)
+        #expect(abs(altBalance.value - 12.34) < 0.001)
 
-        let phProbe = BenchBLEGATTParser.parseSerialLine("pH 7.42, 23.4 C", deviceName: "Hanna HALO2")
+        let phProbe = BenchBLEGATTParser.parseSerialLine("pH 7.42, 23.4 C", deviceName: "BLE pH/Temp Sensor")
         #expect(phProbe.count == 2)
         #expect(phProbe[0].category == .pHMeter)
         #expect(phProbe[0].formattedValue == "pH 7.42")
@@ -132,7 +132,7 @@ struct BenchBLEGATTParserTests {
         #expect(phProbe[1].formattedValue == "23.4 °C")
 
         let pipette = try #require(
-            BenchBLEGATTParser.parseSerialLine("VOL 250.0 uL", deviceName: "SmartPipette").first
+            BenchBLEGATTParser.parseSerialLine("VOL 250.0 uL", deviceName: "BLE Pipette (UART)").first
         )
         #expect(pipette.category == .pipette)
         #expect(pipette.unit == "µL")
@@ -159,7 +159,7 @@ struct BenchBLEGATTParserTests {
         let t1 = t0.addingTimeInterval(2.5)
         let r1 = BenchBLEReading(
             timestamp: t0,
-            deviceName: "Hanna HALO2",
+            deviceName: "BLE pH/Temp Sensor",
             category: .pHMeter,
             label: "pH",
             value: 7.40,
@@ -169,7 +169,7 @@ struct BenchBLEGATTParserTests {
         )
         let r2 = BenchBLEReading(
             timestamp: t1,
-            deviceName: "Hanna HALO2",
+            deviceName: "BLE pH/Temp Sensor",
             category: .pHMeter,
             label: "pH",
             value: 7.44,
@@ -179,15 +179,15 @@ struct BenchBLEGATTParserTests {
         )
 
         let snap = BenchBLESessionFormatter.formatSnapshotNote(readings: [r1, r2])
-        #expect(snap == "[BLE · Hanna HALO2] pH 7.40, pH 7.44 (unstable)")
+        #expect(snap == "[BLE · BLE pH/Temp Sensor] pH 7.40, pH 7.44 (unstable)")
 
-        let stream = BenchBLESessionFormatter.formatContinuousLogNote(deviceName: "Hanna HALO2", readings: [r1, r2])
-        #expect(stream == "[BLE Stream · Hanna HALO2] pH: pH 7.44 (min 7.40, max 7.44, n=2)")
+        let stream = BenchBLESessionFormatter.formatContinuousLogNote(deviceName: "BLE pH/Temp Sensor", readings: [r1, r2])
+        #expect(stream == "[BLE Stream · BLE pH/Temp Sensor] pH: pH 7.44 (min 7.40, max 7.44, n=2)")
 
         let csv = BenchBLESessionFormatter.exportCSV(readings: [r1, r2])
         #expect(csv.hasPrefix("elapsed_s,timestamp_iso,device,label,value,unit,stable,raw\n"))
         #expect(csv.contains("0.00,"))
         #expect(csv.contains("2.50,"))
-        #expect(csv.contains(",Hanna HALO2,pH,7.44,pH,false,US pH 7.44"))
+        #expect(csv.contains(",BLE pH/Temp Sensor,pH,7.44,pH,false,US pH 7.44"))
     }
 }

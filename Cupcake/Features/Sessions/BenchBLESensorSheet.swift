@@ -104,7 +104,7 @@ struct BenchBLESensorSheet: View {
                             Button {
                                 bleController.sendPollCommand()
                             } label: {
-                                Label("Request Reading (MT-SICS / Serial)", systemImage: "arrow.clockwise")
+                                Label("Request Reading (Serial Poll)", systemImage: "arrow.clockwise")
                             }
                             .accessibilityIdentifier("blePollButton")
                         }
@@ -152,7 +152,7 @@ struct BenchBLESensorSheet: View {
                         if bleController.discoveredDevices.isEmpty {
                             Text(
                                 bleController.isScanning
-                                    ? "Searching for BLE balances, pH probes, thermometers, and UART adapters…"
+                                    ? "Searching for Bluetooth SIG sensors and serial UART BLE adapters…"
                                     : "Tap Scan to discover Bluetooth Low Energy lab instruments."
                             )
                             .font(.callout)
@@ -184,7 +184,7 @@ struct BenchBLESensorSheet: View {
                     }
 
                     Section {
-                        Text("Supports standard Bluetooth SIG Weight Scale (0x181D), Health Thermometer (0x1809), Environmental Sensing (0x181A), and serial BLE instruments over Nordic UART, HM-10, and Microchip Transparent UART (Mettler Toledo MT-SICS, Sartorius, Ohaus/A&D balances, BLE pH probes, and smart pipettes).")
+                        Text("Supports standard Bluetooth SIG Weight Scale (0x181D), Health Thermometer (0x1809), Environmental Sensing (0x181A), and generic ASCII serial instruments over Nordic UART, HM-10, and Microchip Transparent UART. Proprietary vendor-specific BLE protocols require a serial UART bridge or Display OCR.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } header: {
