@@ -23,6 +23,7 @@ struct TranscriptionSettingsView: View {
     @State private var isWakeWordModelDownloaded = BenchWakeWordModelStore.isDownloaded()
     @State private var isDownloadingWakeWordModel = false
     @State private var wakeWordDownloadProgress: Double = 0
+    @State private var isShowingBenchQRDeck = false
 
     private var engineKind: Binding<TranscriptionEngineKind> {
         Binding(
@@ -140,6 +141,19 @@ struct TranscriptionSettingsView: View {
                 Text("Runs completely on-device while Bench Mode is open. Uses sherpa-onnx keyword spotting with no external network calls.")
             }
 
+            Section {
+                Button {
+                    isShowingBenchQRDeck = true
+                } label: {
+                    Label("Print / Export Bench Action QR Deck (PDF)", systemImage: "qrcode")
+                }
+                .accessibilityIdentifier("exportBenchQRDeckSettingsButton")
+            } header: {
+                Text("Bench Action QR Cards")
+            } footer: {
+                Text("Generate a printable PDF sheet of 8 QR command cards for zero-battery, noise-immune control in Bench Mode Scan Stand.")
+            }
+
             Section("Custom Vocabulary") {
                 HStack {
                     TextField("Add a term (e.g. cryo-EM, Rab10 GTPase)", text: $newTermText)
@@ -173,6 +187,9 @@ struct TranscriptionSettingsView: View {
             Button("OK") {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .sheet(isPresented: $isShowingBenchQRDeck) {
+            QRLabelExportSheet.benchActionDeck()
         }
     }
 

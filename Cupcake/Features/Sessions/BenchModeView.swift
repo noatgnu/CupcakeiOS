@@ -146,6 +146,8 @@ struct BenchModeView: View {
     @Query private var allStepReagents: [CachedStepReagent]
     @Query private var allReagents: [CachedReagent]
     @Query private var allStoredReagents: [CachedStoredReagent]
+    @Query private var allReagentActions: [CachedReagentAction]
+    @Query private var allStorageObjects: [CachedStorageObject]
     @Query private var allTimeKeepers: [CachedTimeKeeper]
     @Query private var allMetadataColumns: [CachedMetadataColumn]
     @Query private var allFavourites: [CachedFavouriteMetadataOption]
@@ -166,6 +168,11 @@ struct BenchModeView: View {
     @State private var isShowingOCRCapture = false
     @State private var ocrCaptureMode: BenchOCRCaptureMode = .staticDisplay
     @State private var ocrCapturePreset: BenchOCRInstrumentPreset = .general
+    @State private var isShowingScanStand = false
+    @State private var isShowingBenchQRDeck = false
+    @State private var unmatchedScanStandBarcode: String?
+    @State private var bindBarcodeTarget: String?
+    @State private var registerReagentBarcodeTarget: String?
     #if os(macOS)
     @State private var isFloatingOnTop = false
     #endif
@@ -317,6 +324,20 @@ struct BenchModeView: View {
                                 Text(preset.label).tag(preset.rawValue)
                             }
                         }
+                        Divider()
+                        Button {
+                            unmatchedScanStandBarcode = nil
+                            isShowingScanStand = true
+                        } label: {
+                            Label("Continuous Scan Stand", systemImage: "qrcode.viewfinder")
+                        }
+                        .accessibilityIdentifier("benchMenuScanStandButton")
+                        Button {
+                            isShowingBenchQRDeck = true
+                        } label: {
+                            Label("Print / Export Bench QR Deck", systemImage: "qrcode")
+                        }
+                        .accessibilityIdentifier("benchMenuExportQRDeckButton")
                     } label: {
                         Label(
                             verbosity.label,
@@ -390,6 +411,9 @@ struct BenchModeView: View {
             .onChange(of: isShowingOCRCapture) { _, _ in
                 syncWakeWordState()
             }
+            .onChange(of: isShowingScanStand) { _, _ in
+                syncWakeWordState()
+            }
             .onDisappear {
                 resumeWakeWordTask?.cancel()
                 resumeWakeWordTask = nil
@@ -450,6 +474,66 @@ struct BenchModeView: View {
                         await saveOCRStreamResult(videoURL: videoURL, vtt: vtt)
                     }
                 )
+            }
+            .sheet(isPresented: $isShowingScanStand) {
+                ContinuousScanStandSheet(
+                    title: "Bench Scan Stand",
+                    statusText: statusBanner,
+                    unmatchedBarcode: unmatchedScanStandBarcode,
+                    onScan: { payload in
+                        Task { await handleBenchScannedPayload(payload) }
+                    },
+                    onRegisterNewReagent: allStorageObjects.first != nil ? { code in
+                        isShowingScanStand = false
+                        unmatchedScanStandBarcode = nil
+                        registerReagentBarcodeTarget = code
+                    } : nil,
+                    onBindExistingReagent: { code in
+                        isShowingScanStand = false
+                        unmatchedScanStandBarcode = nil
+                        bindBarcodeTarget = code
+                    },
+                    bannerContent: {
+                        if let pending = pendingConfirmation {
+                            confirmationBanner(pending)
+                        }
+                    }
+                )
+            }
+            .sheet(isPresented: $isShowingBenchQRDeck) {
+                QRLabelExportSheet.benchActionDeck()
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { bindBarcodeTarget != nil },
+                    set: { if !$0 { bindBarcodeTarget = nil } }
+                )
+            ) {
+                if let code = bindBarcodeTarget {
+                    BindBarcodeToReagentSheet(barcode: code) { bound in
+                        bindBarcodeTarget = nil
+                        let summary = "Bound barcode \(code) to \(bound.reagentName ?? "reagent")."
+                        statusBanner = summary
+                        feedback.playEarcon(.captured, verbosity: verbosity)
+                        feedback.speak(summary, verbosity: verbosity)
+                        recordAudit(transcript: "Bind barcode", summary: summary)
+                    }
+                }
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { registerReagentBarcodeTarget != nil },
+                    set: { if !$0 { registerReagentBarcodeTarget = nil } }
+                )
+            ) {
+                if let code = registerReagentBarcodeTarget,
+                   let firstStorage = allStorageObjects.sorted(by: { $0.objectName < $1.objectName }).first {
+                    AddStoredReagentSheet(
+                        storageObjectServerID: firstStorage.serverID,
+                        storageObjectName: firstStorage.objectName,
+                        initialBarcode: code
+                    )
+                }
             }
         }
         #if os(macOS)
@@ -793,6 +877,15 @@ struct BenchModeView: View {
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("benchOCRButton")
 
+                    Button {
+                        unmatchedScanStandBarcode = nil
+                        isShowingScanStand = true
+                    } label: {
+                        Label("Scan Stand", systemImage: "qrcode.viewfinder")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("benchScanStandButton")
+
                     #if os(iOS)
                     if CameraPhotoCaptureAvailability.isAvailable {
                         Button {
@@ -824,7 +917,7 @@ struct BenchModeView: View {
                         .accessibilityIdentifier("benchRunCommandButton")
                     }
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Button {
                             togglePushToTalk()
                         } label: {
@@ -832,9 +925,10 @@ struct BenchModeView: View {
                                 speechEngine.isListening ? "Stop Listening" : "Tap to Speak Command",
                                 systemImage: speechEngine.isListening ? "stop.circle.fill" : "mic.fill"
                             )
-                            .font(.title3.weight(.semibold))
+                            .labelStyle(.iconOnly)
+                            .font(.title2.weight(.semibold))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
+                            .frame(height: 52)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(speechEngine.isListening ? .red : .accentColor)
@@ -847,10 +941,21 @@ struct BenchModeView: View {
                         } label: {
                             Image(systemName: "text.viewfinder")
                                 .font(.title2)
-                                .frame(width: 56, height: 60)
+                                .frame(width: 52, height: 52)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("benchOCRButton")
+
+                        Button {
+                            unmatchedScanStandBarcode = nil
+                            isShowingScanStand = true
+                        } label: {
+                            Image(systemName: "qrcode.viewfinder")
+                                .font(.title2)
+                                .frame(width: 52, height: 52)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("benchScanStandButton")
 
                         #if os(iOS)
                         if CameraPhotoCaptureAvailability.isAvailable {
@@ -859,7 +964,7 @@ struct BenchModeView: View {
                             } label: {
                                 Image(systemName: "camera.fill")
                                     .font(.title2)
-                                    .frame(width: 60, height: 60)
+                                    .frame(width: 52, height: 52)
                             }
                             .buttonStyle(.bordered)
                             .accessibilityIdentifier("benchCameraButton")
@@ -917,7 +1022,8 @@ struct BenchModeView: View {
               BenchWakeWordModelStore.isDownloaded(),
               !isShowingCamera,
               !isShowingAudioRecorder,
-              !isShowingOCRCapture else {
+              !isShowingOCRCapture,
+              !isShowingScanStand else {
             wakeWordEngine.stop()
             return
         }
@@ -940,7 +1046,8 @@ struct BenchModeView: View {
                       !feedback.isSpeaking,
                       !isShowingCamera,
                       !isShowingAudioRecorder,
-                      !isShowingOCRCapture else { return }
+                      !isShowingOCRCapture,
+                      !isShowingScanStand else { return }
                 wakeWordEngine.resume()
             }
         } else if !wakeWordEngine.isArmed {
@@ -954,7 +1061,8 @@ struct BenchModeView: View {
                       !feedback.isSpeaking,
                       !isShowingCamera,
                       !isShowingAudioRecorder,
-                      !isShowingOCRCapture else { return }
+                      !isShowingOCRCapture,
+                      !isShowingScanStand else { return }
                 await wakeWordEngine.start(phrase: phrase, sensitivity: sensitivity) { keyword in
                     handleWakeWordTriggered(keyword)
                 }
@@ -1562,6 +1670,129 @@ struct BenchModeView: View {
         } catch {
             reportError("Could not save OCR stream: \(error.localizedDescription)", transcript: "OCR stream")
         }
+    }
+
+    private func handleBenchScannedPayload(_ raw: String) async {
+        guard let payload = CupcakeScanPayloadParser.parse(raw) else { return }
+        unmatchedScanStandBarcode = nil
+        switch payload {
+        case .benchAction(let action):
+            await executeBenchActionCard(action)
+        case .storedReagent(let serverID, _):
+            if let matched = allStoredReagents.first(where: { $0.serverID == serverID }) {
+                proposeReagentDeduction(for: matched, sourceLabel: "QR scan #\(serverID)")
+            } else {
+                reportError("Stored reagent #\(serverID) is not in local cache.", transcript: "QR scan")
+            }
+        case .barcode(let code):
+            if let matched = allStoredReagents.first(where: { $0.barcode?.caseInsensitiveCompare(code) == .orderedSame }) {
+                proposeReagentDeduction(for: matched, sourceLabel: "Barcode \(code)")
+            } else {
+                unmatchedScanStandBarcode = code
+                reportError("Barcode \(code) not found in cached inventory.", transcript: "Barcode scan")
+            }
+        case .storageObject(let serverID):
+            let name = allStorageObjects.first(where: { $0.serverID == serverID })?.objectName ?? "Storage #\(serverID)"
+            let summary = "Scanned storage location: \(name)."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(summary, verbosity: verbosity)
+            recordAudit(transcript: "QR scan", summary: summary)
+        case .instrument(let serverID):
+            let summary = "Scanned instrument #\(serverID)."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak(summary, verbosity: verbosity)
+            recordAudit(transcript: "QR scan", summary: summary)
+        case .sessionAnnotation:
+            break
+        }
+    }
+
+    private func executeBenchActionCard(_ action: CupcakeBenchAction) async {
+        let label = "QR Card: \(action.displayTitle)"
+        switch action {
+        case .nextStep:
+            goToNextStep()
+            recordAudit(transcript: label, summary: "Moved to step \(currentStepIndex + 1).")
+        case .previousStep:
+            goToPreviousStep()
+            recordAudit(transcript: label, summary: "Moved to step \(currentStepIndex + 1).")
+        case .timerToggle:
+            await toggleCurrentStepTimer()
+        case .takePhoto:
+            isShowingScanStand = false
+            handleHardwareTrigger(.takePhoto)
+            recordAudit(transcript: label, summary: "Opened photo capture.")
+        case .startNote:
+            isShowingScanStand = false
+            if !speechEngine.isListening {
+                togglePushToTalk()
+            }
+            recordAudit(transcript: label, summary: "Started voice note capture.")
+        case .readDisplay:
+            isShowingScanStand = false
+            ocrCaptureMode = .staticDisplay
+            ocrCapturePreset = .general
+            isShowingOCRCapture = true
+            statusBanner = "Instrument OCR ready"
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak("Instrument display reader ready.", verbosity: verbosity)
+            recordAudit(transcript: label, summary: "Opened display OCR reader.")
+        case .confirm:
+            await commitPendingConfirmation()
+        case .cancel:
+            cancelPendingConfirmation()
+        }
+    }
+
+    private func proposeReagentDeduction(for stored: CachedStoredReagent, sourceLabel: String) {
+        let name = stored.reagentName ?? "Reagent"
+        let inputs: [BenchStepReagentInput] = currentStep.map { step in
+            stepReagents(for: step).map { pair in
+                BenchStepReagentInput(
+                    stepReagentServerID: pair.stepReagent.serverID,
+                    reagentServerID: pair.reagent.serverID,
+                    reagentName: pair.reagent.name,
+                    requiredQuantity: pair.stepReagent.quantity,
+                    unit: pair.reagent.unit
+                )
+            }
+        } ?? []
+
+        var reservedByStepReagent: [Int64: Double] = [:]
+        if let stepServerID = currentStep?.serverID {
+            for action in allReagentActions where action.actionType == "reserve"
+                && action.stepServerID == stepServerID
+                && (sessionServerID == nil || action.sessionServerID == sessionServerID) {
+                if let srID = action.stepReagentServerID {
+                    reservedByStepReagent[srID, default: 0] += action.quantity
+                }
+            }
+        }
+
+        let suggestion = BenchScanSuggestionCalculator.suggest(
+            storedReagentServerID: stored.reagentServerID,
+            storedReagentName: name,
+            storedReagentUnit: stored.reagentUnit,
+            stepReagents: inputs,
+            alreadyReservedForStepReagentID: reservedByStepReagent
+        )
+        let mutation = PendingBenchMutation.deductReagent(
+            storedReagentClientID: stored.clientID,
+            reagentName: name,
+            quantity: suggestion.quantity,
+            unit: suggestion.unit,
+            transcript: sourceLabel
+        )
+        pendingConfirmation = mutation
+        let stockUnit = stored.reagentUnit ?? suggestion.unit
+        let stepNote = suggestion.matchesActiveStep ? " Matches current step." : ""
+        let spoken = "Scanned \(name). \(stored.currentQuantity.formatted()) \(stockUnit) remaining.\(stepNote) \(mutation.promptText)"
+        statusBanner = mutation.promptText
+        feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
+        feedback.speak(spoken, verbosity: verbosity)
+        recordAudit(transcript: sourceLabel, summary: "Scanned \(name), proposed deducting \(suggestion.quantity.formatted()) \(suggestion.unit).")
     }
 
     private func plainStepText(for step: CachedProtocolStep) -> String {

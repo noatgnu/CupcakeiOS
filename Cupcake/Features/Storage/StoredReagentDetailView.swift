@@ -23,6 +23,7 @@ struct StoredReagentDetailView: View {
     @State private var editingMetadataColumn: CachedMetadataColumn?
     @State private var isShowingAddMetadataColumnSheet = false
     @State private var copiedLinkBanner = false
+    @State private var isShowingQRLabelSheet = false
 
     private var storedReagent: CachedStoredReagent? {
         storedReagents.first(where: { $0.clientID == storedReagentClientID })
@@ -254,6 +255,13 @@ struct StoredReagentDetailView: View {
                                 Label("Copy Share Link", systemImage: "link")
                             }
                             .accessibilityIdentifier("copyStoredReagentLinkButton")
+
+                            Button {
+                                isShowingQRLabelSheet = true
+                            } label: {
+                                Label("Print / Export QR Label", systemImage: "qrcode")
+                            }
+                            .accessibilityIdentifier("exportStoredReagentQRButton")
                         }
                     } label: {
                         Label("More", systemImage: "ellipsis.circle")
@@ -291,6 +299,30 @@ struct StoredReagentDetailView: View {
             if let tableServerID = storedReagent?.metadataTableServerID {
                 AddMetadataColumnSheet(tableServerID: tableServerID, ontologyStore: ontologyStore) {
                     await refreshMetadataTable()
+                }
+            }
+        }
+        .sheet(isPresented: $isShowingQRLabelSheet) {
+            if let storedReagent, let serverID = storedReagent.serverID {
+                let name = storedReagent.reagentName ?? "Reagent"
+                let unit = storedReagent.reagentUnit ?? ""
+                let qtySummary = "\(storedReagent.currentQuantity.formatted()) \(unit)".trimmingCharacters(in: .whitespaces)
+                QRLabelExportSheet(
+                    documentTitle: "QR Label: \(name)",
+                    filenameBase: "reagent_\(serverID)_\(name)"
+                ) { mode in
+                    [
+                        CupcakeQRLabelSpec.forStoredReagent(
+                            name: name,
+                            serverID: serverID,
+                            storageObjectServerID: storedReagent.storageObjectServerID,
+                            storageLocationName: locationBreadcrumb ?? storedReagent.storageObjectName,
+                            barcode: storedReagent.barcode,
+                            quantitySummary: qtySummary,
+                            serverBaseURLString: appSession.baseURL?.absoluteString,
+                            mode: mode
+                        )
+                    ]
                 }
             }
         }

@@ -22,6 +22,7 @@ struct InstrumentDetailView: View {
     @State private var editingMetadataColumn: CachedMetadataColumn?
     @State private var isShowingAddMetadataColumnSheet = false
     @State private var copiedLinkBanner = false
+    @State private var isShowingQRLabelSheet = false
 
     private var instrument: CachedInstrument? {
         instruments.first(where: { $0.serverID == instrumentServerID })
@@ -177,6 +178,13 @@ struct InstrumentDetailView: View {
                             Label("Copy Share Link", systemImage: "link")
                         }
                         .accessibilityIdentifier("copyInstrumentLinkButton")
+
+                        Button {
+                            isShowingQRLabelSheet = true
+                        } label: {
+                            Label("Print / Export QR Label", systemImage: "qrcode")
+                        }
+                        .accessibilityIdentifier("exportInstrumentQRButton")
                     }
                     Button(role: .destructive) {
                         Task { await deleteInstrument() }
@@ -209,6 +217,23 @@ struct InstrumentDetailView: View {
                 AddMetadataColumnSheet(tableServerID: tableServerID, ontologyStore: ontologyStore) {
                     await refreshMetadataTable()
                 }
+            }
+        }
+        .sheet(isPresented: $isShowingQRLabelSheet) {
+            let name = instrument?.instrumentName ?? "Instrument"
+            QRLabelExportSheet(
+                documentTitle: "QR Label: \(name)",
+                filenameBase: "instrument_\(instrumentServerID)_\(name)"
+            ) { mode in
+                [
+                    CupcakeQRLabelSpec.forInstrument(
+                        name: name,
+                        serverID: instrumentServerID,
+                        descriptionText: instrument?.instrumentDescription,
+                        serverBaseURLString: appSession.baseURL?.absoluteString,
+                        mode: mode
+                    )
+                ]
             }
         }
         .alert("Couldn't update instrument", isPresented: $isShowingError) {

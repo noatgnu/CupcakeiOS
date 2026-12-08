@@ -20,7 +20,12 @@ struct StorageListView<SectionPicker: View>: View {
     @State private var isShowingNewLocationSheet = false
     @State private var editLocationTarget: CachedStorageObject?
     @State private var accessLocationTarget: CachedStorageObject?
+    @State private var qrLabelLocationTarget: CachedStorageObject?
     @State private var isShowingBarcodeScanner = false
+    @State private var isShowingScanStand = false
+    @State private var scanStandStatusText: String?
+    @State private var scanStandUnmatchedBarcode: String?
+    @State private var bindBarcodeTarget: String?
     @State private var deepLinkedReagentClientID: UUID?
     @State private var unmatchedScannedBarcode: String?
     @State private var errorMessage: String?
@@ -152,6 +157,11 @@ struct StorageListView<SectionPicker: View>: View {
                                 Label("Copy Share Link", systemImage: "link")
                             }
                         }
+                        Button {
+                            qrLabelLocationTarget = object
+                        } label: {
+                            Label("Print / Export QR Label", systemImage: "qrcode")
+                        }
                         Button(role: .destructive) {
                             Task { await deleteLocation(object) }
                         } label: {
@@ -222,16 +232,29 @@ struct StorageListView<SectionPicker: View>: View {
                 }
             }
             .toolbar {
-                if BarcodeScannerAvailability.isSupported {
-                    ToolbarItem {
-                        Button {
-                            isShowingBarcodeScanner = true
-                        } label: {
-                            Label("Scan Barcode", systemImage: "barcode.viewfinder")
+                ToolbarItem {
+                    Menu {
+                        if BarcodeScannerAvailability.isSupported {
+                            Button {
+                                isShowingBarcodeScanner = true
+                            } label: {
+                                Label("Scan Single Barcode", systemImage: "barcode.viewfinder")
+                            }
+                            .accessibilityIdentifier("scanStorageBarcodeMenuItem")
                         }
-                        .accessibilityIdentifier("scanStorageBarcodeButton")
-                        .help("Scan Barcode or QR Label")
+                        Button {
+                            scanStandStatusText = nil
+                            scanStandUnmatchedBarcode = nil
+                            isShowingScanStand = true
+                        } label: {
+                            Label("Continuous Scan Stand", systemImage: "qrcode.viewfinder")
+                        }
+                        .accessibilityIdentifier("openStorageScanStandButton")
+                    } label: {
+                        Label("Scan Barcode", systemImage: "barcode.viewfinder")
                     }
+                    .accessibilityIdentifier("scanStorageBarcodeButton")
+                    .help("Scan Barcode, QR Label, or Open Scan Stand")
                 }
                 if let currentLocationObject {
                     ToolbarItem {
@@ -258,6 +281,12 @@ struct StorageListView<SectionPicker: View>: View {
                                 }
                                 .accessibilityIdentifier("copyStorageLinkButton")
                             }
+                            Button {
+                                qrLabelLocationTarget = currentLocationObject
+                            } label: {
+                                Label("Print / Export QR Label", systemImage: "qrcode")
+                            }
+                            .accessibilityIdentifier("exportStorageQRButton")
                         } label: {
                             Label("Location Options", systemImage: "ellipsis.circle")
                         }
@@ -321,9 +350,65 @@ struct StorageListView<SectionPicker: View>: View {
         .sheet(item: $accessLocationTarget) { object in
             StorageAccessSheet(storageObject: object)
         }
+        .sheet(item: $qrLabelLocationTarget) { object in
+            QRLabelExportSheet(
+                documentTitle: "QR Label: \(object.objectName)",
+                filenameBase: "storage_\(object.serverID)_\(object.objectName)"
+            ) { mode in
+                [
+                    CupcakeQRLabelSpec.forStorageLocation(
+                        name: object.objectName,
+                        objectType: object.objectType,
+                        serverID: object.serverID,
+                        breadcrumb: breadcrumbPath(for: object.serverID),
+                        serverBaseURLString: appSession.baseURL?.absoluteString,
+                        mode: mode
+                    )
+                ]
+            }
+        }
         .sheet(isPresented: $isShowingBarcodeScanner) {
             BarcodeScannerSheet(title: "Scan Barcode or QR Label") { payload in
                 Task { await handleScannedPayload(payload) }
+            }
+        }
+        .sheet(isPresented: $isShowingScanStand) {
+            ContinuousScanStandSheet(
+                title: "Inventory Scan Stand",
+                statusText: scanStandStatusText,
+                unmatchedBarcode: scanStandUnmatchedBarcode,
+                onScan: { payload in
+                    Task { await handleScanStandPayload(payload) }
+                },
+                onRegisterNewReagent: currentLocationID != nil ? { code in
+                    isShowingScanStand = false
+                    addReagentInitialBarcode = code
+                    scanStandUnmatchedBarcode = nil
+                    isShowingAddReagentSheet = true
+                } : nil,
+                onBindExistingReagent: { code in
+                    isShowingScanStand = false
+                    scanStandUnmatchedBarcode = nil
+                    bindBarcodeTarget = code
+                },
+                bannerContent: { EmptyView() }
+            )
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { bindBarcodeTarget != nil },
+                set: { if !$0 { bindBarcodeTarget = nil } }
+            )
+        ) {
+            if let code = bindBarcodeTarget {
+                BindBarcodeToReagentSheet(barcode: code) { bound in
+                    bindBarcodeTarget = nil
+                    copiedLinkMessage = "Bound \(code) to \(bound.reagentName ?? "reagent")"
+                    Task {
+                        try? await Task.sleep(for: .seconds(2.5))
+                        copiedLinkMessage = nil
+                    }
+                }
             }
         }
         .alert("Couldn't delete location", isPresented: $isShowingError) {
@@ -343,6 +428,12 @@ struct StorageListView<SectionPicker: View>: View {
                     addReagentInitialBarcode = code
                     unmatchedScannedBarcode = nil
                     isShowingAddReagentSheet = true
+                }
+            }
+            if let code = unmatchedScannedBarcode {
+                Button("Bind to Existing Reagent") {
+                    bindBarcodeTarget = code
+                    unmatchedScannedBarcode = nil
                 }
             }
             Button("OK", role: .cancel) {
@@ -446,6 +537,44 @@ struct StorageListView<SectionPicker: View>: View {
             }
         case .sessionAnnotation, .benchAction:
             break
+        }
+    }
+
+    private func handleScanStandPayload(_ raw: String) async {
+        guard let payload = CupcakeScanPayloadParser.parse(raw) else { return }
+        scanStandUnmatchedBarcode = nil
+        switch payload {
+        case .storedReagent(let serverID, let storageID):
+            isShowingScanStand = false
+            await openStoredReagentByServerID(serverID, storageHint: storageID)
+        case .storageObject(let serverID):
+            isShowingScanStand = false
+            navigateToStorageServerID(serverID)
+        case .instrument(let serverID):
+            isShowingScanStand = false
+            appSession.routeInventoryDeepLink(.instrument(serverID: serverID))
+        case .barcode(let code):
+            let exactMatches = allStoredReagents.filter {
+                $0.barcode?.caseInsensitiveCompare(code) == .orderedSame
+            }
+            if exactMatches.count == 1, let only = exactMatches.first {
+                scanStandStatusText = "Matched: \(only.reagentName ?? "Reagent") (\(only.currentQuantity.formatted()) \(only.reagentUnit ?? ""))"
+                isShowingScanStand = false
+                if let locID = only.storageObjectServerID {
+                    navigateToStorageServerID(locID)
+                }
+                deepLinkedReagentClientID = only.clientID
+            } else if exactMatches.count > 1 {
+                scanStandStatusText = "Found \(exactMatches.count) reagents with barcode \(code)"
+                isShowingScanStand = false
+                reagentSearchText = code
+                includeSubStorage = true
+            } else {
+                scanStandStatusText = "No reagent matched \(code)"
+                scanStandUnmatchedBarcode = code
+            }
+        case .sessionAnnotation, .benchAction:
+            scanStandStatusText = "Bench action cards work inside Bench Mode"
         }
     }
 

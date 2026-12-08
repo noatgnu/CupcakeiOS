@@ -94,6 +94,114 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureScanStandAndQRManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Inventory", in: app)
+        let freezerRow = app.buttons["storageLocationRow_Proteomics Freezer"]
+        XCTAssertTrue(freezerRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(freezerRow)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        let reagentRow = app.buttons["storedReagentRow_Trypsin Gold (MS Grade)"]
+        XCTAssertTrue(reagentRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(reagentRow)
+
+        let moreMenu = app.buttons["storedReagentMoreMenu"]
+        XCTAssertTrue(moreMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(moreMenu)
+
+        let exportQRButton = app.buttons["exportStoredReagentQRButton"]
+        XCTAssertTrue(exportQRButton.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(exportQRButton)
+
+        XCTAssertTrue(app.buttons["printQRLabelPDFButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+
+        var reagentQRPayload = "cupcake://action/next-step"
+        for textElement in app.staticTexts.allElementsBoundByIndex {
+            let label = textElement.label
+            if label.contains("reagentId=") || label.hasPrefix("cupcake://reagent/") {
+                reagentQRPayload = label
+                break
+            }
+        }
+
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "storage-11-qr-label",
+            caption: "Print or export QR labels for a stored reagent in Web Share URL or compact offline cupcake:// URI format, with selectable copies per US Letter sheet.",
+            in: app
+        )
+        waitUntilHittableAndTap(app.buttons["closeQRLabelExportButton"])
+        popBackToTabs(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        let openBenchButton = app.buttons["openBenchModeButton"]
+        if openBenchButton.waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(openBenchButton)
+        } else {
+            tapOverflowItem("Bench Mode", identifier: "openBenchModeButton", in: app)
+        }
+
+        let scanStandButton = app.buttons["benchScanStandButton"]
+        XCTAssertTrue(scanStandButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(scanStandButton)
+
+        let manualField = app.textFields["scanStandManualPayloadField"]
+        XCTAssertTrue(manualField.waitForExistence(timeout: 10))
+        replaceText(in: manualField, with: "cupcake://action/next-step", in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["scanStandManualSubmitButton"])
+        Thread.sleep(forTimeInterval: 0.5)
+
+        replaceText(in: manualField, with: reagentQRPayload, in: app)
+        dismissKeyboardIfPresent(in: app)
+        waitUntilHittableAndTap(app.buttons["scanStandManualSubmitButton"])
+        XCTAssertTrue(app.buttons.matching(identifier: "benchConfirmButton").firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-08-scan-stand",
+            caption: "Bench Scan Stand continuously reads reagent labels and Bench Action QR cards with a 2.5-second cooldown, surfacing step-linked deduction confirmations inline.",
+            in: app
+        )
+        waitUntilHittableAndTap(app.buttons["closeScanStandButton"])
+        Thread.sleep(forTimeInterval: 0.4)
+        if app.buttons["benchCancelButton"].waitForExistence(timeout: 2) {
+            waitUntilHittableAndTap(app.buttons["benchCancelButton"])
+        }
+
+        let verbosityMenu = app.buttons["benchVerbosityMenu"]
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 8))
+        waitUntilHittableAndTap(verbosityMenu)
+        let qrDeckButton = app.buttons["benchMenuExportQRDeckButton"]
+        XCTAssertTrue(qrDeckButton.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(qrDeckButton)
+
+        XCTAssertTrue(app.buttons["printQRLabelPDFButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-09-qr-deck",
+            caption: "Print or share the 8-card Bench Action QR Deck PDF for zero-battery, noise-immune control in Bench Scan Stand.",
+            in: app
+        )
+        waitUntilHittableAndTap(app.buttons["closeQRLabelExportButton"])
+    }
+
+    @MainActor
     func testCaptureBenchOCRManualSteps() throws {
         let fixturesDir = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures"
         let outDir = URL(fileURLWithPath: "/tmp/cupcake_ocr_shots_ios", isDirectory: true)

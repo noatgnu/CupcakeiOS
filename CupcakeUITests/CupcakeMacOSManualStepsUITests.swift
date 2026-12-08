@@ -94,6 +94,112 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureScanStandAndQRManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Inventory", in: app)
+        let freezerRow = app.descendants(matching: .any).matching(identifier: "storageLocationRow_Proteomics Freezer").firstMatch
+        XCTAssertTrue(freezerRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(freezerRow)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        let reagentRow = app.descendants(matching: .any).matching(identifier: "storedReagentRow_Trypsin Gold (MS Grade)").firstMatch
+        XCTAssertTrue(reagentRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(reagentRow)
+
+        let moreMenu = firstExisting(app.menuButtons["storedReagentMoreMenu"], app.buttons["storedReagentMoreMenu"])
+        XCTAssertTrue(moreMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(moreMenu)
+
+        let exportQRItem = firstExisting(app.menuItems["Print / Export QR Label"], app.buttons["exportStoredReagentQRButton"])
+        XCTAssertTrue(exportQRItem.waitForExistence(timeout: 5))
+        exportQRItem.tap()
+
+        let printButton = app.buttons["printQRLabelPDFButton"]
+        XCTAssertTrue(printButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+
+        var reagentQRPayload = "cupcake://action/next-step"
+        for textElement in app.staticTexts.allElementsBoundByIndex {
+            let value = textElement.value as? String ?? textElement.label
+            if value.contains("reagentId=") || value.hasPrefix("cupcake://reagent/") {
+                reagentQRPayload = value
+                break
+            }
+        }
+
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "storage-11-qr-label",
+            caption: "Print or export QR labels for a stored reagent in Web Share URL or compact offline cupcake:// URI format, with selectable copies per US Letter sheet.",
+            in: app
+        )
+        waitUntilHittableAndTap(app.buttons["closeQRLabelExportButton"])
+        Thread.sleep(forTimeInterval: 0.4)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
+        let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
+        XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+
+        let scanStandButton = benchWindow.buttons["benchScanStandButton"]
+        XCTAssertTrue(scanStandButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(scanStandButton)
+
+        let manualField = benchWindow.textFields["scanStandManualPayloadField"]
+        XCTAssertTrue(manualField.waitForExistence(timeout: 10))
+        replaceText(in: manualField, with: "cupcake://action/next-step", in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["scanStandManualSubmitButton"])
+        Thread.sleep(forTimeInterval: 0.5)
+
+        replaceText(in: manualField, with: reagentQRPayload, in: app)
+        waitUntilHittableAndTap(benchWindow.buttons["scanStandManualSubmitButton"])
+        XCTAssertTrue(benchWindow.buttons.matching(identifier: "benchConfirmButton").firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-08-scan-stand",
+            caption: "Bench Scan Stand continuously reads reagent labels and Bench Action QR cards from built-in, USB, or Continuity cameras with a 2.5-second cooldown.",
+            window: benchWindow,
+            in: app
+        )
+        waitUntilHittableAndTap(benchWindow.buttons["closeScanStandButton"])
+        Thread.sleep(forTimeInterval: 0.4)
+        if benchWindow.buttons["benchCancelButton"].waitForExistence(timeout: 2) {
+            waitUntilHittableAndTap(benchWindow.buttons["benchCancelButton"])
+        }
+
+        let verbosityMenu = firstExisting(benchWindow.menuButtons["benchVerbosityMenu"], benchWindow.buttons["benchVerbosityMenu"])
+        XCTAssertTrue(verbosityMenu.waitForExistence(timeout: 8))
+        waitUntilHittableAndTap(verbosityMenu)
+        let qrDeckItem = firstExisting(app.menuItems["Print / Export Bench QR Deck"], app.buttons["benchMenuExportQRDeckButton"])
+        XCTAssertTrue(qrDeckItem.waitForExistence(timeout: 5))
+        qrDeckItem.tap()
+
+        XCTAssertTrue(benchWindow.buttons["printQRLabelPDFButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "bench-09-qr-deck",
+            caption: "Print or share the 8-card Bench Action QR Deck PDF for zero-battery, noise-immune control in Bench Scan Stand.",
+            window: benchWindow,
+            in: app
+        )
+        waitUntilHittableAndTap(benchWindow.buttons["closeQRLabelExportButton"])
+    }
+
+    @MainActor
     func testCaptureBenchOCRManualSteps() throws {
         let fixturesDir = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures"
         let outDir = URL(fileURLWithPath: "/tmp/cupcake_ocr_shots_macos", isDirectory: true)
