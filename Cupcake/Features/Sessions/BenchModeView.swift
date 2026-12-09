@@ -263,7 +263,7 @@ struct BenchModeView: View {
         var promptText: String {
             switch self {
             case .deductReagent(_, let reagentName, let quantity, let unit, _):
-                return "Deduct \(quantity.formatted()) \(unit) of \(reagentName). Confirm?"
+                return "Reserve \(quantity.formatted()) \(unit) of \(reagentName). Confirm?"
             case .setMetadata(_, let columnLabel, let value, _, _):
                 return "Set \(columnLabel) to \(value). Confirm?"
             case .addVariation(_, let text, _):
@@ -414,6 +414,19 @@ struct BenchModeView: View {
                             Label("BLE Lab Sensors", systemImage: "antenna.radiowaves.left.and.right")
                         }
                         .accessibilityIdentifier("benchMenuBLESensorsButton")
+                        #if os(iOS)
+                        Button {
+                            appSession.watchBenchSync.pushSnapshot(
+                                appSession: appSession,
+                                activeSessionClientID: sessionClientID,
+                                activeStepIndex: currentStepIndex
+                            )
+                            statusBanner = "Synced active session to Apple Watch"
+                        } label: {
+                            Label("Sync to Apple Watch", systemImage: "applewatch")
+                        }
+                        .accessibilityIdentifier("benchMenuSyncWatchButton")
+                        #endif
                         if CupcakeNFCAvailability.isSupported {
                             Button {
                                 nfcService.startReading(alertMessage: "Hold a Cupcake NFC tag near your iPhone.") { payload in
@@ -486,7 +499,23 @@ struct BenchModeView: View {
                     }
                 }
                 syncWakeWordState()
+                #if os(iOS)
+                appSession.watchBenchSync.pushSnapshot(
+                    appSession: appSession,
+                    activeSessionClientID: sessionClientID,
+                    activeStepIndex: currentStepIndex
+                )
+                #endif
             }
+            #if os(iOS)
+            .onChange(of: currentStepIndex) { _, newIndex in
+                appSession.watchBenchSync.pushSnapshot(
+                    appSession: appSession,
+                    activeSessionClientID: sessionClientID,
+                    activeStepIndex: newIndex
+                )
+            }
+            #endif
             .onChange(of: wakeWordEnabled) { _, _ in
                 syncWakeWordState(restartIfNeeded: true)
             }
@@ -1581,7 +1610,7 @@ struct BenchModeView: View {
 
         for call in proposal.reagentActions {
             if let match = BenchEntityResolver.bestReagentMatch(query: call.reagentQuery, candidates: reagentCandidates) {
-                let verb = call.actionType == "add" ? "Add" : "Deduct"
+                let verb = call.actionType == "add" ? "Add" : "Reserve"
                 items.append(
                     BenchSLMResolvedItem(
                         id: UUID(),
@@ -2398,7 +2427,7 @@ struct BenchModeView: View {
         statusBanner = mutation.promptText
         feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
         feedback.speak(spoken, verbosity: verbosity)
-        recordAudit(transcript: sourceLabel, summary: "Scanned \(name), proposed deducting \(suggestion.quantity.formatted()) \(suggestion.unit).")
+        recordAudit(transcript: sourceLabel, summary: "Scanned \(name), proposed reserving \(suggestion.quantity.formatted()) \(suggestion.unit).")
     }
 
     private func handleScannedInstrument(serverID: Int64) async {

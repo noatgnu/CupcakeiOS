@@ -110,6 +110,7 @@ final class AppSession {
     private(set) var defaultSDRFSchemaOverride: String?
     @ObservationIgnored private var retryableAsyncTasks: [String: AsyncTaskRetryAction] = [:]
     @ObservationIgnored var activeBenchScanHandler: ((String) -> Void)?
+    let watchBenchSync = WatchBenchSyncManager()
     private(set) var pendingBenchModeInterruption: PendingBenchModeInterruption?
     var dismissBenchModeRequested = false
 
@@ -175,6 +176,7 @@ final class AppSession {
         CachedSession.backfillProtocolClientIDsIfNeeded(in: modelContainer)
         loadActiveInstanceState()
         startMonitoringConnectivity()
+        watchBenchSync.activate(appSession: self)
     }
 
     private func loadActiveInstanceState() {

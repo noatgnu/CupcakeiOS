@@ -366,6 +366,79 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureBenchWatchManualSteps() throws {
+        let outDir = URL(fileURLWithPath: "/tmp/cupcake_watch_shots_ios", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+
+        let pinButton = app.buttons["pinSessionToWatchButton"]
+        var usedOverflowMenu = false
+        if pinButton.waitForExistence(timeout: 3) && pinButton.isHittable {
+            waitUntilHittableAndTap(pinButton)
+        } else {
+            usedOverflowMenu = true
+            tapOverflowItem("Pin to Apple Watch", identifier: "pinSessionToWatchButton", in: app)
+        }
+        Thread.sleep(forTimeInterval: 0.5)
+
+        if usedOverflowMenu {
+            let more = firstExisting(app.navigationBars.buttons["More"], app.buttons["More"], app.buttons["more toolbar items"])
+            XCTAssertTrue(more.waitForExistence(timeout: 5))
+            waitUntilHittableAndTap(more)
+            XCTAssertTrue(firstExisting(app.buttons["Pinned to Apple Watch"], app.buttons["pinSessionToWatchButton"]).waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 0.4)
+            captureScreenshot(
+                lineup: "steps-ios",
+                name: "bench-13-watch-pin-ios",
+                caption: "Pin up to 3 sessions from Session Detail so they stay cached on Apple Watch alongside your most recently opened Bench Mode session.",
+                in: app
+            )
+            try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-13-watch-pin-ios.png"))
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 0.4)
+            let openBenchButton = app.buttons["openBenchModeButton"]
+            XCTAssertTrue(openBenchButton.waitForExistence(timeout: 5))
+            waitUntilHittableAndTap(openBenchButton)
+        } else {
+            captureScreenshot(
+                lineup: "steps-ios",
+                name: "bench-13-watch-pin-ios",
+                caption: "Pin up to 3 sessions from Session Detail so they stay cached on Apple Watch alongside your most recently opened Bench Mode session.",
+                in: app
+            )
+            try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-13-watch-pin-ios.png"))
+            let openBenchButton = app.buttons["openBenchModeButton"]
+            if openBenchButton.waitForExistence(timeout: 3) && openBenchButton.isHittable {
+                waitUntilHittableAndTap(openBenchButton)
+            } else {
+                tapOverflowItem("Bench Mode", identifier: "openBenchModeButton", in: app)
+            }
+        }
+        XCTAssertTrue(app.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let controlsMenu = app.buttons["benchVerbosityMenu"]
+        XCTAssertTrue(controlsMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(controlsMenu)
+        let syncWatchItem = firstExisting(app.buttons["benchMenuSyncWatchButton"], app.buttons["Sync to Apple Watch"])
+        XCTAssertTrue(syncWatchItem.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(syncWatchItem)
+        Thread.sleep(forTimeInterval: 0.3)
+    }
+
+    @MainActor
     func testCaptureBenchOCRManualSteps() throws {
         let fixturesDir = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures"
         let outDir = URL(fileURLWithPath: "/tmp/cupcake_ocr_shots_ios", isDirectory: true)

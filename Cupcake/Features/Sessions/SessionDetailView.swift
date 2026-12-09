@@ -626,6 +626,22 @@ struct SessionDetailView: View {
                     .accessibilityIdentifier("openSessionInWindowButton")
                 }
             }
+            #if os(iOS)
+            if currentSession != nil {
+                ToolbarItem(placement: .secondaryAction) {
+                    let isPinnedToWatch = appSession.watchBenchSync.isPinned(sessionClientID)
+                    Button {
+                        appSession.watchBenchSync.togglePinned(sessionClientID, appSession: appSession)
+                    } label: {
+                        Label(
+                            isPinnedToWatch ? "Pinned to Apple Watch" : "Pin to Apple Watch",
+                            systemImage: isPinnedToWatch ? "applewatch.radiowaves.left.and.right" : "applewatch"
+                        )
+                    }
+                    .accessibilityIdentifier("pinSessionToWatchButton")
+                }
+            }
+            #endif
             if currentSession?.serverID != nil {
                 ToolbarItem {
                     Button {

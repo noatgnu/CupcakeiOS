@@ -6,6 +6,7 @@ let package = Package(
     platforms: [
         .iOS(.v18),
         .macOS(.v15),
+        .watchOS(.v11),
     ],
     products: [
         .library(name: "CupcakeModels", targets: ["CupcakeModels"]),
@@ -14,6 +15,7 @@ let package = Package(
         .library(name: "CupcakeSync", targets: ["CupcakeSync"]),
         .library(name: "CupcakeOntology", targets: ["CupcakeOntology"]),
         .library(name: "CupcakeTranscription", targets: ["CupcakeTranscription"]),
+        .library(name: "CupcakeWatchShared", targets: ["CupcakeWatchShared"]),
     ],
     dependencies: [
         .package(url: "https://github.com/yangzichao/argmax-oss-swift", revision: "9e59d8d39ab95a69b886584b74d811bff1789882"),
@@ -58,6 +60,7 @@ let package = Package(
                 .product(name: "sherpa-onnx", package: "sherpa-onnx"),
             ]
         ),
+        .target(name: "CupcakeWatchShared"),
 
         .testTarget(
             name: "CupcakeNetworkingTests",
@@ -79,6 +82,10 @@ let package = Package(
             name: "CupcakeTranscriptionTests",
             dependencies: ["CupcakeTranscription"],
             resources: [.copy("Fixtures")]
+        ),
+        .testTarget(
+            name: "CupcakeWatchSharedTests",
+            dependencies: ["CupcakeWatchShared"]
         ),
     ]
 )

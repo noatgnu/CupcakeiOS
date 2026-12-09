@@ -44,8 +44,8 @@ struct LogCupcakeNoteIntent: AppIntent {
 }
 
 struct DeductCupcakeReagentIntent: AppIntent {
-    static let title: LocalizedStringResource = "Deduct Cupcake Reagent"
-    static let description = IntentDescription("Queues a reagent deduction in Cupcake Bench Mode.")
+    static let title: LocalizedStringResource = "Reserve Cupcake Reagent"
+    static let description = IntentDescription("Queues a reagent reservation in Cupcake Bench Mode.")
     static let openAppWhenRun = true
 
     @Parameter(title: "Quantity")
@@ -59,7 +59,7 @@ struct DeductCupcakeReagentIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         PendingBenchShortcutStore.enqueue("Used \(quantity) \(unit) of \(reagent)")
-        return .result(dialog: "Queued reagent deduction for confirmation in Cupcake.")
+        return .result(dialog: "Queued reagent reservation for confirmation in Cupcake.")
     }
 }
 
@@ -86,10 +86,10 @@ struct CupcakeAppShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: DeductCupcakeReagentIntent(),
             phrases: [
-                "Deduct reagent in \(.applicationName)",
                 "Reserve reagent in \(.applicationName)",
+                "Use reagent in \(.applicationName)",
             ],
-            shortTitle: "Deduct Reagent",
+            shortTitle: "Reserve Reagent",
             systemImageName: "flask"
         )
     }
