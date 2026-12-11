@@ -220,7 +220,7 @@ struct InstrumentDetailView: View {
             }
         }
         .sheet(item: $editingMetadataColumn) { column in
-            MetadataValueEditSheet(column: column, projectServerID: nil, ontologyStore: ontologyStore)
+            MetadataValueEditSheet(column: column, jobServerID: nil, ontologyStore: ontologyStore)
         }
         .sheet(isPresented: $isShowingAddMetadataColumnSheet) {
             if let tableServerID = instrument?.metadataTableServerID {

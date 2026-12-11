@@ -11,6 +11,7 @@ struct EditSessionSheet: View {
 
     @State private var name: String
     @State private var isPublic: Bool
+    @State private var selectedProjectIDs: Set<Int64>
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var isShowingError = false
@@ -19,6 +20,7 @@ struct EditSessionSheet: View {
         self.session = session
         _name = State(initialValue: session.name ?? "")
         _isPublic = State(initialValue: session.enabled)
+        _selectedProjectIDs = State(initialValue: Set(session.projectServerIDs ?? []))
     }
 
     var body: some View {
@@ -28,6 +30,7 @@ struct EditSessionSheet: View {
                     .accessibilityIdentifier("editSessionNameField")
                 Toggle("Public", isOn: $isPublic)
                     .accessibilityIdentifier("editSessionPublicToggle")
+                SessionProjectsSection(selectedProjectIDs: $selectedProjectIDs)
             }
             .formStyle(.grouped)
             .navigationTitle("Edit Session")
@@ -59,7 +62,10 @@ struct EditSessionSheet: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            try await appSession.makeSyncServices().sessionSync.update(serverID: serverID, name: name, enabled: isPublic)
+            let projects = selectedProjectIDs == Set(session.projectServerIDs ?? []) ? nil : selectedProjectIDs.sorted()
+            try await appSession.makeSyncServices().sessionSync.update(
+                serverID: serverID, name: name, enabled: isPublic, projects: projects
+            )
             dismiss()
         } catch {
             errorMessage = error.userFacingMessage

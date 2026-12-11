@@ -46,6 +46,42 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureProjectHistoryManualSteps() async throws {
+        let fixture = ManualProjectHistoryFixture(baseURL: baseURL)
+        addTeardownBlock { await fixture.cleanUp() }
+        try await fixture.prepare()
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+        openTab("Jobs", in: app)
+        let job = app.descendants(matching: .any).matching(identifier: "jobRow_\(fixture.jobName)").firstMatch
+        XCTAssertTrue(job.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(job)
+        XCTAssertTrue(app.buttons["jobProjectPicker"].waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForTextAppearing(fixture.projectName, in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-ios", name: "job-project-assignment", caption: "The job belongs to the same project as the session.", in: app)
+
+        let column = app.buttons["metadataColumnRow_\(fixture.columnName)"]
+        scrollDownUntilVisible(column, in: app)
+        XCTAssertTrue(column.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(column)
+        let editor = app
+        let suggestion = editor.buttons["projectSessionAnnotationValue_\(fixture.suggestedValue)"]
+        scrollDownUntilVisible(suggestion, in: app)
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-ios", name: "job-project-suggestions", caption: "Project Session Annotations offers the organism value from the session.", in: app)
+        waitUntilHittableAndTap(suggestion)
+        waitUntilHittableAndTap(editor.buttons["saveMetadataValueButton"])
+        XCTAssertTrue(waitForTextAppearing(fixture.suggestedValue, in: app, timeout: 10))
+        let saved = try await fixture.savedValue()
+        XCTAssertEqual(saved, fixture.suggestedValue)
+        captureScreenshot(lineup: "steps-ios", name: "job-project-suggestion-saved", caption: "The job metadata shows the organism value after saving.", in: app)
+    }
+
+    @MainActor
     func testCaptureFavouritesManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]

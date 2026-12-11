@@ -59,6 +59,23 @@ public struct UpdateInstrumentJobFunderCostCenterRequest: Encodable, Sendable {
     }
 }
 
+public struct UpdateInstrumentJobProjectRequest: Encodable, Sendable {
+    public let project: Int64?
+
+    public init(project: Int64?) {
+        self.project = project
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(project, forKey: .project)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case project
+    }
+}
+
 public struct UpdateInstrumentJobLabGroupRequest: Encodable, Sendable {
     public var labGroup: Int64
 
@@ -97,4 +114,10 @@ public struct CreateInstrumentJobRequest: Encodable, Sendable {
 
 public struct ProjectColumnValuesResponse: Decodable, Sendable {
     public let values: [String]
+    public let sessionAnnotationValues: [String]?
+
+    public init(values: [String], sessionAnnotationValues: [String]? = nil) {
+        self.values = values
+        self.sessionAnnotationValues = sessionAnnotationValues
+    }
 }

@@ -6,11 +6,12 @@ struct NewSessionSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \CachedProtocol.createdAt, order: .reverse) private var allProtocols: [CachedProtocol]
 
-    let onSave: (_ name: String, _ enabled: Bool, _ protocolClientIDs: [UUID]) -> Void
+    let onSave: (_ name: String, _ enabled: Bool, _ protocolClientIDs: [UUID], _ projectServerIDs: [Int64]) -> Void
 
     @State private var name = ""
     @State private var enabled = true
     @State private var selectedProtocolClientIDs: Set<UUID> = []
+    @State private var selectedProjectIDs: Set<Int64> = []
     @State private var protocolSearchText = ""
 
     var body: some View {
@@ -22,6 +23,7 @@ struct NewSessionSheet: View {
                     Toggle("Public", isOn: $enabled)
                         .accessibilityIdentifier("newSessionEnabledToggle")
                 }
+                SessionProjectsSection(selectedProjectIDs: $selectedProjectIDs)
                 Section("Protocols (optional)") {
                     SearchableSelectionList(
                         items: allProtocols,
@@ -45,7 +47,7 @@ struct NewSessionSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
-                        onSave(name, enabled, Array(selectedProtocolClientIDs))
+                        onSave(name, enabled, Array(selectedProtocolClientIDs), selectedProjectIDs.sorted())
                         dismiss()
                     }
                     .disabled(name.isEmpty)
@@ -63,6 +65,35 @@ struct NewSessionSheet: View {
             selectedProtocolClientIDs.remove(clientID)
         } else {
             selectedProtocolClientIDs.insert(clientID)
+        }
+    }
+}
+
+struct SessionProjectsSection: View {
+    @Query(sort: \CachedProject.projectName) private var projects: [CachedProject]
+    @Binding var selectedProjectIDs: Set<Int64>
+
+    var body: some View {
+        Section("Projects") {
+            let availableProjects = projects.filter { $0.serverID != nil }
+            if availableProjects.isEmpty {
+                Text("No synced projects available")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(availableProjects) { project in
+                if let serverID = project.serverID {
+                    Toggle(project.projectName, isOn: Binding(
+                        get: { selectedProjectIDs.contains(serverID) },
+                        set: { selected in
+                            if selected {
+                                selectedProjectIDs.insert(serverID)
+                            } else {
+                                selectedProjectIDs.remove(serverID)
+                            }
+                        }
+                    ))
+                }
+            }
         }
     }
 }

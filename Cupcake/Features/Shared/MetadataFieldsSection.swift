@@ -75,7 +75,7 @@ struct MetadataFieldsSection: View {
 
     private func openEditor(for column: CachedMetadataColumn) {
         if PlatformWindowPreference.prefersSeparateWindow {
-            openWindow(id: "metadata-value-editor", value: MetadataValueEditWindowID(namespaceID: namespaceID, columnServerID: column.serverID, sampleIndex: nil, projectServerID: nil))
+            openWindow(id: "metadata-value-editor", value: MetadataValueEditWindowID(namespaceID: namespaceID, columnServerID: column.serverID, sampleIndex: nil, jobServerID: nil))
         } else {
             editingColumn = column
         }

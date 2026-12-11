@@ -156,8 +156,8 @@ struct ProtocolDetailView: View {
             try? await appSession.makeSyncServices().protocolRatingSync.refetchMyRating(protocolServerID: protocolServerID, userID: userID)
         }
         .sheet(isPresented: $isShowingStartSessionSheet) {
-            StartSessionSheet(defaultName: "\(protocolModel.protocolTitle), \(Date().formatted(date: .abbreviated, time: .shortened))") { name, enabled in
-                Task { await startSession(name: name, enabled: enabled) }
+            StartSessionSheet(defaultName: "\(protocolModel.protocolTitle), \(Date().formatted(date: .abbreviated, time: .shortened))") { name, enabled, projectServerIDs in
+                Task { await startSession(name: name, enabled: enabled, projectServerIDs: projectServerIDs) }
             }
         }
         .alert("Couldn't start session", isPresented: $isShowingError) {
@@ -576,7 +576,7 @@ struct ProtocolDetailView: View {
         section.sectionDuration = durations.isEmpty ? nil : durations.reduce(0, +)
     }
 
-    private func startSession(name: String, enabled: Bool) async {
+    private func startSession(name: String, enabled: Bool, projectServerIDs: [Int64]) async {
         isCreatingSession = true
         defer { isCreatingSession = false }
 
@@ -584,6 +584,7 @@ struct ProtocolDetailView: View {
             name: name,
             enabled: enabled,
             protocolClientIDs: [protocolModel.clientID],
+            projectServerIDs: projectServerIDs,
             canAuthorOnline: canAuthorOnline,
             modelContext: modelContext,
             appSession: appSession

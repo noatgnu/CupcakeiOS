@@ -10,6 +10,7 @@ public final class CachedSession {
     public var enabled: Bool
     public var isRunning: Bool?
     public var status: String
+    public var projectServerIDs: [Int64]?
     public var protocolServerIDs: [Int64]
     public var protocolClientIDs: [UUID]
     @available(*, deprecated, message: "Use protocolClientIDs instead, kept for one release.")
@@ -28,6 +29,7 @@ public final class CachedSession {
         enabled: Bool,
         isRunning: Bool?,
         status: String,
+        projectServerIDs: [Int64]? = nil,
         protocolServerIDs: [Int64] = [],
         protocolClientIDs: [UUID] = [],
         primaryProtocolClientID: UUID? = nil,
@@ -44,6 +46,7 @@ public final class CachedSession {
         self.enabled = enabled
         self.isRunning = isRunning
         self.status = status
+        self.projectServerIDs = projectServerIDs
         self.protocolServerIDs = protocolServerIDs
         self.protocolClientIDs = protocolClientIDs
         self.primaryProtocolClientID = primaryProtocolClientID

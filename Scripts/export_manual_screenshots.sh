@@ -2,13 +2,14 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: $0 --platform ios|macos [--destination DEST] --manual-app NAME --manual-root PATH [--label LABEL]"
+  echo "Usage: $0 --platform ios|macos [--destination DEST] [--only-testing TEST] --manual-app NAME --manual-root PATH [--label LABEL]"
   echo ""
   echo "Runs CupcakeDocumentationScreenshotsUITests and writes its captioned"
   echo "screenshots straight into <manual-root>/screenshots/<manual-app>/,"
   echo "in the exact manifest.json shape cupcake-manual's build expects."
   echo ""
-  echo "Requires a local backend reachable at http://127.0.0.1:8002/api/v1/"
+  echo "The overview tests use http://127.0.0.1:8002/api/v1/."
+  echo "The project history walkthrough tests use the isolated backend on port 8003,"
   echo "signed into as testuser/testuser123."
   exit 1
 }
@@ -19,12 +20,14 @@ PLATFORM=""
 DESTINATION=""
 MANUAL_APP=""
 MANUAL_ROOT=""
+ONLY_TESTING="CupcakeUITests/CupcakeDocumentationScreenshotsUITests"
 LABEL="$(date -u +%Y-%m-%dT%H:%M:%S+0000)"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --platform) PLATFORM="$2"; shift 2 ;;
     --destination) DESTINATION="$2"; shift 2 ;;
+    --only-testing) ONLY_TESTING="$2"; shift 2 ;;
     --manual-app) MANUAL_APP="$2"; shift 2 ;;
     --manual-root) MANUAL_ROOT="$2"; shift 2 ;;
     --label) LABEL="$2"; shift 2 ;;
@@ -47,9 +50,11 @@ mkdir -p "$OUTPUT_ROOT"
 XCRESULT_DIR="$(mktemp -d)"
 XCRESULT="$XCRESULT_DIR/documentation_screenshots.xcresult"
 
-echo "=== Running CupcakeDocumentationScreenshotsUITests on $PLATFORM ($DESTINATION) ==="
+echo "=== Running $ONLY_TESTING on $PLATFORM ($DESTINATION) ==="
+echo "Result bundle: $XCRESULT"
 xcodebuild test -scheme "$SCHEME" -destination "$DESTINATION" \
-  -only-testing:CupcakeUITests/CupcakeDocumentationScreenshotsUITests \
+  -parallel-testing-enabled NO \
+  "-only-testing:$ONLY_TESTING" \
   -resultBundlePath "$XCRESULT"
 
 echo "=== Writing manual manifest to $OUTPUT_ROOT ==="

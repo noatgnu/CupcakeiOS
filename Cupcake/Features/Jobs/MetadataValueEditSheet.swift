@@ -35,7 +35,7 @@ struct MetadataValueEditWindowID: Codable, Hashable {
     let namespaceID: UUID
     let columnServerID: Int64
     let sampleIndex: Int?
-    let projectServerID: Int64?
+    let jobServerID: Int64?
 }
 
 struct MetadataValueEditWindowContent: View {
@@ -51,7 +51,7 @@ struct MetadataValueEditWindowContent: View {
 
     var body: some View {
         if let windowID, let column {
-            MetadataValueEditSheet(column: column, sampleIndex: windowID.sampleIndex, projectServerID: windowID.projectServerID, ontologyStore: ontologyStore)
+            MetadataValueEditSheet(column: column, sampleIndex: windowID.sampleIndex, jobServerID: windowID.jobServerID, ontologyStore: ontologyStore)
         } else {
             ContentUnavailableView("Column Not Found", systemImage: "questionmark.square.dashed")
         }
@@ -69,7 +69,7 @@ struct MetadataValueEditSheet: View {
 
     let column: CachedMetadataColumn
     let sampleIndex: Int?
-    let projectServerID: Int64?
+    let jobServerID: Int64?
     let ontologyStore: ModelContainer
 
     @State private var value: String
@@ -84,6 +84,7 @@ struct MetadataValueEditSheet: View {
     @State private var favouriteSearchText = ""
     @State private var favouriteDisplayNameOverride = ""
     @State private var projectHistoryValues: [String] = []
+    @State private var projectSessionAnnotationValues: [String] = []
     @State private var keyValueFields: [String: String] = [:]
     @State private var ageYears = ""
     @State private var ageMonths = ""
@@ -98,10 +99,10 @@ struct MetadataValueEditSheet: View {
 
     private let specialSyntaxType: SDRFSpecialSyntaxType?
 
-    init(column: CachedMetadataColumn, sampleIndex: Int? = nil, projectServerID: Int64?, ontologyStore: ModelContainer) {
+    init(column: CachedMetadataColumn, sampleIndex: Int? = nil, jobServerID: Int64?, ontologyStore: ModelContainer) {
         self.column = column
         self.sampleIndex = sampleIndex
-        self.projectServerID = projectServerID
+        self.jobServerID = jobServerID
         self.ontologyStore = ontologyStore
         let initialValue: String
         if let sampleIndex {
@@ -263,7 +264,22 @@ struct MetadataValueEditSheet: View {
                     }
                     .accessibilityIdentifier("manageFavouritesButton")
                 }
-                if !projectHistoryValues.isEmpty {
+                if !column.readonly, !projectSessionAnnotationValues.isEmpty {
+                    Section("Project Session Annotations") {
+                        ForEach(projectSessionAnnotationValues, id: \.self) { annotationValue in
+                            Button {
+                                value = annotationValue
+                            } label: {
+                                Text(annotationValue)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("projectSessionAnnotationValue_\(annotationValue)")
+                        }
+                    }
+                }
+                if !column.readonly, !projectHistoryValues.isEmpty {
                     Section("Project History") {
                         ForEach(projectHistoryValues, id: \.self) { historyValue in
                             Button {
@@ -284,16 +300,23 @@ struct MetadataValueEditSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { closeEditor() }
                 }
+                #if !os(macOS)
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        Task { await save() }
-                    }
-                    .disabled(isSaving || column.readonly)
-                    .accessibilityIdentifier("saveMetadataValueButton")
+                    saveButton
                 }
+                #endif
             }
         }
         #if os(macOS)
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Spacer()
+                saveButton
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding()
+            .background(.bar)
+        }
         .frame(minWidth: 360, minHeight: 480)
         #endif
         .alert("Couldn't save value", isPresented: $isShowingError) {
@@ -433,9 +456,16 @@ struct MetadataValueEditSheet: View {
     }
 
     private func loadProjectHistory() async {
-        guard let projectServerID else { return }
+        guard !column.readonly, let jobServerID else { return }
         let services = appSession.makeSyncServices()
-        projectHistoryValues = (try? await services.instrumentJobSync.fetchProjectColumnValues(projectServerID: projectServerID, columnName: column.name)) ?? []
+        let history = try? await services.instrumentJobSync.fetchProjectColumnHistory(
+            jobServerID: jobServerID,
+            columnName: column.name
+        )
+        let annotationValues = history?.sessionAnnotationValues ?? []
+        let annotatedValues = Set(annotationValues)
+        projectSessionAnnotationValues = annotationValues
+        projectHistoryValues = history?.values.filter { !annotatedValues.contains($0) } ?? []
     }
 
     private func addToFavourites(scope: FavouriteScope) async {
@@ -646,6 +676,14 @@ struct MetadataValueEditSheet: View {
                 )
             }
         }
+    }
+
+    private var saveButton: some View {
+        Button("Save") {
+            Task { await save() }
+        }
+        .disabled(isSaving || column.readonly)
+        .accessibilityIdentifier("saveMetadataValueButton")
     }
 
     private var valueToSave: String {

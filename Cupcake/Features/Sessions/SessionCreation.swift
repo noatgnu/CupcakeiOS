@@ -16,6 +16,7 @@ enum SessionCreation {
         name: String,
         enabled: Bool,
         protocolClientIDs: [UUID],
+        projectServerIDs: [Int64] = [],
         canAuthorOnline: Bool,
         modelContext: ModelContext,
         appSession: AppSession
@@ -26,6 +27,7 @@ enum SessionCreation {
             enabled: enabled,
             isRunning: true,
             status: "running",
+            projectServerIDs: projectServerIDs.isEmpty ? nil : projectServerIDs,
             protocolClientIDs: protocolClientIDs,
             primaryProtocolClientID: protocolClientIDs.first
         )

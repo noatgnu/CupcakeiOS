@@ -46,6 +46,51 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureProjectHistoryManualSteps() async throws {
+        let fixture = ManualProjectHistoryFixture(baseURL: baseURL, jobName: "HEp-3 dormancy metadata review")
+        addTeardownBlock { await fixture.cleanUp() }
+        try await fixture.prepare()
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+        openTab("Jobs", in: app)
+
+        let job = app.descendants(matching: .any).matching(identifier: "jobRow_\(fixture.jobName)").firstMatch
+        XCTAssertTrue(job.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(job)
+        XCTAssertTrue(waitForTextAppearing(fixture.projectName, in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "job-project-assignment", caption: "The job belongs to the same project as the session.", in: app)
+
+        let column = app.buttons["metadataColumnRow_\(fixture.columnName)"]
+        scrollDetailDown(untilVisible: column, in: app)
+        XCTAssertTrue(column.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(column)
+
+        let editor = app.windows.matching(NSPredicate(
+            format: "identifier CONTAINS %@ OR title == %@", "metadata-value-editor", "Edit Value"
+        )).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        let suggestion = editor.buttons["projectSessionAnnotationValue_\(fixture.suggestedValue)"]
+        let anchor = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.62))
+        for _ in 0..<8 where !suggestion.isHittable || !editor.frame.contains(suggestion.frame) {
+            anchor.scroll(byDeltaX: 0, deltaY: -180)
+        }
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 10))
+        XCTAssertTrue(editor.frame.contains(suggestion.frame))
+        captureScreenshot(lineup: "steps-macos", name: "job-project-suggestions", caption: "Project Session Annotations offers the organism value from the session.", window: editor, in: app)
+        waitUntilHittableAndTap(suggestion)
+
+        tapToolbarAction(identifier: "saveMetadataValueButton", label: "Save", window: editor, in: app)
+        XCTAssertTrue(waitForTextAppearing(fixture.suggestedValue, in: app, timeout: 10))
+        let savedValue = try await fixture.savedValue()
+        XCTAssertEqual(savedValue, fixture.suggestedValue)
+        captureScreenshot(lineup: "steps-macos", name: "job-project-suggestion-saved", caption: "The job metadata shows the organism value after saving.", in: app)
+    }
+
+    @MainActor
     func testCaptureFavouritesManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]
@@ -282,7 +327,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
 
         let exportQRItem = firstExisting(app.menuItems["Print / Export QR Label"], app.buttons["exportStoredReagentQRButton"])
         XCTAssertTrue(exportQRItem.waitForExistence(timeout: 5))
-        exportQRItem.tap()
+        exportQRItem.click()
 
         let printButton = app.buttons["printQRLabelPDFButton"]
         XCTAssertTrue(printButton.waitForExistence(timeout: 10))
@@ -349,7 +394,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(verbosityMenu)
         let qrDeckItem = firstExisting(app.menuItems["Print / Export Bench QR Deck"], app.buttons["benchMenuExportQRDeckButton"])
         XCTAssertTrue(qrDeckItem.waitForExistence(timeout: 5))
-        qrDeckItem.tap()
+        qrDeckItem.click()
 
         XCTAssertTrue(benchWindow.buttons["printQRLabelPDFButton"].waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 0.6)
@@ -451,7 +496,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         replaceText(in: titleField, with: "HEp-3 Cell Lysis and Tryptic Digestion", in: app)
         let descriptionField = firstExisting(app.textViews["newProtocolDescriptionField"], app.textFields["newProtocolDescriptionField"])
         if descriptionField.waitForExistence(timeout: 3) {
-            descriptionField.tap()
+            descriptionField.click()
             descriptionField.typeText("Lysis and in-solution trypsin/Lys-C digestion of HEp-3 cell pellets for label-free LC-MS/MS.")
         }
         captureScreenshot(lineup: "steps-macos", name: "protocol-02-filled", caption: "Filling in the title and description for the protocol.", in: app)
@@ -491,7 +536,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(addStepButton)
         let stepDescField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
         XCTAssertTrue(stepDescField.waitForExistence(timeout: 10))
-        stepDescField.tap()
+        stepDescField.click()
         stepDescField.typeText("Resuspend pellet in ice-cold RIPA buffer and incubate on ice.")
         let durationField = app.textFields["stepDurationField"]
         if durationField.exists {
@@ -608,7 +653,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         replaceText(in: nameField, with: "HEp-3 Dormancy Run 1", in: app)
         let protocolPickerRow = app.buttons["newSessionProtocolRow_HEp-3 Cell Lysis and Tryptic Digestion"]
         if protocolPickerRow.waitForExistence(timeout: 5) {
-            protocolPickerRow.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+            protocolPickerRow.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).click()
             Thread.sleep(forTimeInterval: 0.3)
         }
         captureScreenshot(lineup: "steps-macos", name: "session-02-filled", caption: "Naming the session and selecting the HEp-3 protocol.", in: app)
@@ -639,7 +684,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(textOption)
         let noteField = firstExisting(app.textViews["noteTextField"], app.textFields["noteTextField"])
         XCTAssertTrue(noteField.waitForExistence(timeout: 8))
-        noteField.tap()
+        noteField.click()
         noteField.typeText("Pellets lysed cleanly in 200 uL RIPA buffer on ice.")
         captureScreenshot(lineup: "steps-macos", name: "session-06-note-filled", caption: "Entering a text note observation for the current step.", in: app)
 
@@ -698,7 +743,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(assignStaffButton)
         let staffRow = app.buttons["staffMemberRow_testuser"]
         XCTAssertTrue(staffRow.waitForExistence(timeout: 10))
-        staffRow.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        staffRow.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).click()
         Thread.sleep(forTimeInterval: 0.4)
         waitUntilHittableAndTap(app.buttons["saveStaffAssignmentButton"])
         XCTAssertTrue(waitForTextAppearing("testuser", in: app, timeout: 10))
@@ -750,7 +795,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         let submitButton = app.buttons["submitJobButton"]
         scrollDetailUp(untilVisible: submitButton, in: app)
         XCTAssertTrue(submitButton.waitForExistence(timeout: 10))
-        submitButton.tap()
+        submitButton.click()
         let disabledPredicate = NSPredicate(format: "enabled == false")
         let submitExpectation = expectation(for: disabledPredicate, evaluatedWith: submitButton)
         XCTAssertEqual(XCTWaiter.wait(for: [submitExpectation], timeout: 10), .completed)
@@ -813,14 +858,14 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         let actionTypePicker = firstExisting(app.segmentedControls["reagentActionTypePicker"], app.radioGroups["reagentActionTypePicker"])
         if actionTypePicker.waitForExistence(timeout: 3) {
             let reserveButton = firstExisting(actionTypePicker.radioButtons["Reserve"], actionTypePicker.buttons["Reserve"])
-            if reserveButton.exists { reserveButton.tap() }
+            if reserveButton.exists { reserveButton.click() }
         }
         let actionQtyField = app.textFields["reagentActionQuantityField"]
         XCTAssertTrue(actionQtyField.waitForExistence(timeout: 5))
         replaceText(in: actionQtyField, with: "20", in: app)
         let actionNotesField = firstExisting(app.textFields["reagentActionNotesField"], app.textViews["reagentActionNotesField"])
         if actionNotesField.exists {
-            actionNotesField.tap()
+            actionNotesField.click()
             actionNotesField.typeText("HEp-3 digestion run 1")
         }
         waitUntilHittableAndTap(app.buttons["saveReagentActionButton"])
@@ -829,7 +874,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
 
         let backButton = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "Back", "BackButton")).firstMatch
         if backButton.exists && backButton.isHittable {
-            backButton.tap()
+            backButton.click()
             Thread.sleep(forTimeInterval: 0.4)
         }
 
@@ -852,7 +897,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(app.buttons["bookInstrumentButton"])
         let bookingDescField = firstExisting(app.textFields["bookingDescriptionField"], app.textViews["bookingDescriptionField"])
         XCTAssertTrue(bookingDescField.waitForExistence(timeout: 8))
-        bookingDescField.tap()
+        bookingDescField.click()
         bookingDescField.typeText("HEp-3 dormancy LC-MS/MS batch 1")
         captureScreenshot(lineup: "steps-macos", name: "instrument-02-book", caption: "Booking an instrument with its start time and run description.", in: app)
         waitUntilHittableAndTap(app.buttons["saveBookingButton"])
@@ -861,11 +906,11 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(app.buttons["logMaintenanceButton"])
         let maintDescField = firstExisting(app.textFields["maintenanceDescriptionField"], app.textViews["maintenanceDescriptionField"])
         XCTAssertTrue(maintDescField.waitForExistence(timeout: 8))
-        maintDescField.tap()
+        maintDescField.click()
         maintDescField.typeText("Orbitrap mass calibration")
         let maintNotesField = firstExisting(app.textFields["maintenanceNotesField"], app.textViews["maintenanceNotesField"])
         if maintNotesField.exists {
-            maintNotesField.tap()
+            maintNotesField.click()
             maintNotesField.typeText("Pierce ESI positive ion mix, within 1 ppm.")
         }
         captureScreenshot(lineup: "steps-macos", name: "instrument-03-maintenance", caption: "Logging a routine maintenance calibration entry.", in: app)
@@ -931,7 +976,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(optionsMenu)
         let manageAccessItem = firstExisting(app.menuItems["Manage Access"], app.buttons["manageStorageAccessButton"])
         XCTAssertTrue(manageAccessItem.waitForExistence(timeout: 5))
-        manageAccessItem.tap()
+        manageAccessItem.click()
         let labGroupRow = app.buttons["Translational Oncology Lab"]
         XCTAssertTrue(labGroupRow.waitForExistence(timeout: 10))
         waitUntilHittableAndTap(labGroupRow)
@@ -947,7 +992,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(moreMenu)
         let manageReagentAccessItem = firstExisting(app.menuItems["Manage Access"], app.buttons["manageStoredReagentAccessButton"])
         XCTAssertTrue(manageReagentAccessItem.waitForExistence(timeout: 5))
-        manageReagentAccessItem.tap()
+        manageReagentAccessItem.click()
         XCTAssertTrue(waitForTextAppearing("Manage Access", in: app, timeout: 10))
         let reagentLabGroupRow = app.buttons["Translational Oncology Lab"]
         XCTAssertTrue(reagentLabGroupRow.waitForExistence(timeout: 5))
@@ -959,7 +1004,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(moreMenu2)
         let editItem = firstExisting(app.menuItems["Edit Reagent"], app.buttons["editStoredReagentButton"])
         XCTAssertTrue(editItem.waitForExistence(timeout: 5))
-        editItem.tap()
+        editItem.click()
         let barcodeField = app.textFields["editStoredReagentBarcodeField"]
         XCTAssertTrue(barcodeField.waitForExistence(timeout: 10))
         replaceText(in: barcodeField, with: "7901234567890", in: app)
@@ -1248,7 +1293,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(picker)
         let item = firstExisting(app.menuItems[option], app.buttons[option])
         if item.waitForExistence(timeout: 3) {
-            item.tap()
+            item.click()
             Thread.sleep(forTimeInterval: 0.3)
         }
     }
@@ -1260,7 +1305,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
             waitUntilHittableAndTap(menu)
             let item = firstExisting(app.menuItems[label], app.buttons[buttonIdentifier], app.buttons[label])
             XCTAssertTrue(item.waitForExistence(timeout: 5))
-            item.tap()
+            item.click()
             return
         }
         let direct = app.buttons[buttonIdentifier]
@@ -1297,13 +1342,13 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     private func dismissTopSheet(in app: XCUIApplication) {
         let doneButton = app.buttons["Done"]
         if doneButton.waitForExistence(timeout: 3) {
-            doneButton.tap()
+            doneButton.click()
             Thread.sleep(forTimeInterval: 0.4)
             return
         }
         let cancelButton = app.buttons["Cancel"]
         if cancelButton.waitForExistence(timeout: 2) {
-            cancelButton.tap()
+            cancelButton.click()
             Thread.sleep(forTimeInterval: 0.4)
         }
     }
@@ -1312,7 +1357,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     private func captureScreenshot(lineup: String, name: String, caption: String, window: XCUIElement? = nil, in app: XCUIApplication) {
         let okButton = firstExisting(app.alerts.buttons["OK"], app.sheets.buttons["OK"])
         if okButton.exists {
-            okButton.tap()
+            okButton.click()
             Thread.sleep(forTimeInterval: 0.4)
         }
         let targetWindow = window ?? app.windows.firstMatch
@@ -1331,10 +1376,10 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         if !serverURLField.waitForExistence(timeout: 5) {
             let accountMenu = firstExisting(app.menuButtons["accountMenu"], app.buttons["accountMenu"])
             if accountMenu.waitForExistence(timeout: 5) {
-                accountMenu.tap()
+                accountMenu.click()
                 let signOutItem = firstExisting(app.menuItems["signOutButton"], app.buttons["signOutButton"])
                 if signOutItem.waitForExistence(timeout: 5) {
-                    signOutItem.tap()
+                    signOutItem.click()
                 }
             }
         }
@@ -1345,13 +1390,13 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         replaceText(in: usernameField, with: "testuser", in: app)
 
         let passwordField = app.secureTextFields["passwordField"]
-        passwordField.tap()
+        passwordField.click()
         passwordField.typeText("testuser123")
 
-        app.buttons["signInButton"].tap()
+        app.buttons["signInButton"].click()
         let preloadNotNow = firstExisting(app.alerts.buttons["Not Now"], app.sheets.buttons["Not Now"])
         if preloadNotNow.waitForExistence(timeout: 3) {
-            preloadNotNow.tap()
+            preloadNotNow.click()
         }
     }
 
@@ -1376,7 +1421,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(newText, forType: .string)
         for _ in 0..<3 {
-            field.tap()
+            field.click()
             field.typeKey("a", modifierFlags: .command)
             field.typeKey("v", modifierFlags: .command)
             if field.value as? String == newText { return }
@@ -1398,7 +1443,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.1)
         }
         Thread.sleep(forTimeInterval: 0.25)
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
     }
 
     @MainActor

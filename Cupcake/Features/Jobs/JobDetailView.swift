@@ -63,6 +63,7 @@ struct JobDetailView: View {
     @State private var isChangingLabGroup = false
     @State private var costCenterText = ""
     @State private var isSavingJobDetails = false
+    @State private var isSavingProject = false
 
     private enum StaffOnlyFilter: String, CaseIterable {
         case all = "All"
@@ -88,10 +89,7 @@ struct JobDetailView: View {
         return projects.first(where: { $0.clientID == projectClientID })?.projectName
     }
 
-    private var projectServerID: Int64? {
-        guard let projectClientID = job?.projectClientID else { return nil }
-        return projects.first(where: { $0.clientID == projectClientID })?.serverID
-    }
+
 
     private var metadataTable: CachedMetadataTable? {
         guard let metadataTableServerID = job?.metadataTableServerID else { return nil }
@@ -176,8 +174,23 @@ struct JobDetailView: View {
                 Section("Info") {
                     LabeledContent("Type", value: job.jobType.capitalized)
                     LabeledContent("Status", value: job.status.capitalized)
-                    if let projectName {
-                        LabeledContent("Project", value: projectName)
+                    if job.serverID == nil || appSession.isAuthenticated {
+                        Menu {
+                            Button("No Project") {
+                                Task { await assignProject(nil, to: job) }
+                            }
+                            ForEach(projects.filter { job.serverID == nil || $0.serverID != nil }) { project in
+                                Button(project.projectName) {
+                                    Task { await assignProject(project, to: job) }
+                                }
+                            }
+                        } label: {
+                            LabeledContent("Project", value: projectName ?? "No Project")
+                        }
+                        .disabled(isSavingProject)
+                        .accessibilityIdentifier("jobProjectPicker")
+                    } else {
+                        LabeledContent("Project", value: projectName ?? "No Project")
                     }
                     if job.serverID == nil {
                         Text("Pending sync")
@@ -461,7 +474,7 @@ struct JobDetailView: View {
             }
         }
         .sheet(item: $editingCell) { target in
-            MetadataValueEditSheet(column: target.column, sampleIndex: target.sampleIndex, projectServerID: projectServerID, ontologyStore: ontologyStore)
+            MetadataValueEditSheet(column: target.column, sampleIndex: target.sampleIndex, jobServerID: job?.serverID, ontologyStore: ontologyStore)
         }
         .sheet(isPresented: $isShowingAddColumnSheet) {
             if let tableServerID = metadataTable?.serverID {
@@ -482,7 +495,7 @@ struct JobDetailView: View {
                         metadataTableServerID: metadataTable.serverID,
                         sampleCount: metadataTable.sampleCount,
                         canEdit: metadataTable.canEdit,
-                        projectServerID: projectServerID,
+                        jobServerID: job?.serverID,
                         ontologyStore: ontologyStore
                     )
                     .toolbar {
@@ -552,7 +565,7 @@ struct JobDetailView: View {
 
     private func openCellEditor(column: CachedMetadataColumn, sampleIndex: Int?) {
         if PlatformWindowPreference.prefersSeparateWindow {
-            openWindow(id: "metadata-value-editor", value: MetadataValueEditWindowID(namespaceID: namespaceID, columnServerID: column.serverID, sampleIndex: sampleIndex, projectServerID: projectServerID))
+            openWindow(id: "metadata-value-editor", value: MetadataValueEditWindowID(namespaceID: namespaceID, columnServerID: column.serverID, sampleIndex: sampleIndex, jobServerID: job?.serverID))
         } else {
             editingCell = MetadataCellEditTarget(column: column, sampleIndex: sampleIndex)
         }
@@ -560,7 +573,7 @@ struct JobDetailView: View {
 
     private func openFullTableView(metadataTable: CachedMetadataTable) {
         if PlatformWindowPreference.prefersSeparateWindow {
-            openWindow(id: "metadata-table-detail", value: MetadataTableDetailWindowID(namespaceID: namespaceID, metadataTableServerID: metadataTable.serverID, jobClientID: jobClientID, projectServerID: projectServerID))
+            openWindow(id: "metadata-table-detail", value: MetadataTableDetailWindowID(namespaceID: namespaceID, metadataTableServerID: metadataTable.serverID, jobClientID: jobClientID, jobServerID: job?.serverID))
         } else {
             isShowingFullTableView = true
         }
@@ -638,6 +651,33 @@ struct JobDetailView: View {
                 try await services.instrumentJobSync.submit(jobServerID: serverID)
             case .cancel:
                 try await services.instrumentJobSync.cancel(jobServerID: serverID)
+            }
+        } catch {
+            errorMessage = error.userFacingMessage
+            isShowingError = true
+        }
+    }
+
+    private func assignProject(_ project: CachedProject?, to job: CachedInstrumentJob) async {
+        guard !isSavingProject else { return }
+        isSavingProject = true
+        defer { isSavingProject = false }
+        do {
+            if let jobServerID = job.serverID {
+                try await appSession.makeSyncServices().instrumentJobSync.updateProject(
+                    jobServerID: jobServerID,
+                    projectServerID: project?.serverID
+                )
+                job.projectClientID = project?.clientID
+            } else {
+                let previousProjectID = job.projectClientID
+                job.projectClientID = project?.clientID
+                do {
+                    try modelContext.save()
+                } catch {
+                    job.projectClientID = previousProjectID
+                    throw error
+                }
             }
         } catch {
             errorMessage = error.userFacingMessage

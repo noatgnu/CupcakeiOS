@@ -51,7 +51,7 @@ public actor SessionSyncService {
         let dto: SessionDTO = try await apiClient.send(
             "sessions/",
             method: .post,
-            body: CreateSessionRequest(name: fields.name ?? "", enabled: fields.enabled, protocols: fields.resolvedProtocolServerIDs),
+            body: CreateSessionRequest(name: fields.name ?? "", enabled: fields.enabled, protocols: fields.resolvedProtocolServerIDs, projects: fields.projects),
             authorizationHeader: "DeviceToken \(token)"
         )
         try await store.attachServerID(clientID: clientID, dto: dto)
@@ -59,14 +59,14 @@ public actor SessionSyncService {
     }
 
     @discardableResult
-    public func update(serverID: Int64, name: String, enabled: Bool) async throws -> SessionDTO {
+    public func update(serverID: Int64, name: String, enabled: Bool, projects: [Int64]? = nil) async throws -> SessionDTO {
         guard let token = deviceToken() else {
             throw SessionSyncError.noDeviceToken
         }
         let dto: SessionDTO = try await apiClient.send(
             "sessions/\(serverID)/",
             method: .patch,
-            body: UpdateSessionRequest(name: name, enabled: enabled),
+            body: UpdateSessionRequest(name: name, enabled: enabled, projects: projects),
             authorizationHeader: "DeviceToken \(token)"
         )
         try await store.upsert([dto])
@@ -171,6 +171,7 @@ actor SessionStore {
             if let status = dto.status {
                 cachedSession.status = status
             }
+            cachedSession.projectServerIDs = dto.projects ?? cachedSession.projectServerIDs
             cachedSession.protocolServerIDs = dto.protocols
             cachedSession.ownerServerID = dto.owner
             cachedSession.editorServerIDs = dto.editors
@@ -191,7 +192,7 @@ actor SessionStore {
         return clientID
     }
 
-    func sessionFields(clientID: UUID) throws -> (name: String?, enabled: Bool, resolvedProtocolServerIDs: [Int64], allProtocolsResolved: Bool) {
+    func sessionFields(clientID: UUID) throws -> (name: String?, enabled: Bool, resolvedProtocolServerIDs: [Int64], allProtocolsResolved: Bool, projects: [Int64]?) {
         guard let session = try modelContext.fetch(
             FetchDescriptor<CachedSession>(predicate: #Predicate { $0.clientID == clientID })
         ).first else {
@@ -207,7 +208,7 @@ actor SessionStore {
             }
         }
         let allResolved = resolvedServerIDs.count == session.protocolClientIDs.count
-        return (session.name, session.enabled, resolvedServerIDs, allResolved)
+        return (session.name, session.enabled, resolvedServerIDs, allResolved, session.projectServerIDs)
     }
 
     func attachServerID(clientID: UUID, dto: SessionDTO) throws {
@@ -224,6 +225,7 @@ actor SessionStore {
         if let status = dto.status {
             session.status = status
         }
+        session.projectServerIDs = dto.projects ?? session.projectServerIDs
         session.protocolServerIDs = dto.protocols
         session.ownerServerID = dto.owner
         session.editorServerIDs = dto.editors
@@ -266,6 +268,7 @@ actor SessionStore {
         if let status = dto.status {
             cachedSession.status = status
         }
+        cachedSession.projectServerIDs = dto.projects ?? cachedSession.projectServerIDs
         cachedSession.protocolServerIDs = dto.protocols
         cachedSession.ownerServerID = dto.owner
         cachedSession.editorServerIDs = dto.editors

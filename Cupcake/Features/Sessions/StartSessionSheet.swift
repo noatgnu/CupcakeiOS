@@ -4,12 +4,13 @@ struct StartSessionSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let defaultName: String
-    let onSave: (_ name: String, _ enabled: Bool) -> Void
+    let onSave: (_ name: String, _ enabled: Bool, _ projectServerIDs: [Int64]) -> Void
 
     @State private var name: String
     @State private var enabled = true
+    @State private var selectedProjectIDs: Set<Int64> = []
 
-    init(defaultName: String, onSave: @escaping (_ name: String, _ enabled: Bool) -> Void) {
+    init(defaultName: String, onSave: @escaping (_ name: String, _ enabled: Bool, _ projectServerIDs: [Int64]) -> Void) {
         self.defaultName = defaultName
         self.onSave = onSave
         _name = State(initialValue: defaultName)
@@ -24,6 +25,7 @@ struct StartSessionSheet: View {
                     Toggle("Public", isOn: $enabled)
                         .accessibilityIdentifier("sessionEnabledToggle")
                 }
+                SessionProjectsSection(selectedProjectIDs: $selectedProjectIDs)
             }
             .formStyle(.grouped)
             .navigationTitle("New Session")
@@ -33,7 +35,7 @@ struct StartSessionSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Start") {
-                        onSave(name, enabled)
+                        onSave(name, enabled, selectedProjectIDs.sorted())
                         dismiss()
                     }
                     .disabled(name.isEmpty)

@@ -131,8 +131,8 @@ struct SessionListView: View {
             }
         }
         .sheet(isPresented: $isShowingNewSessionSheet) {
-            NewSessionSheet { name, enabled, protocolClientIDs in
-                Task { await createSession(name: name, enabled: enabled, protocolClientIDs: protocolClientIDs) }
+            NewSessionSheet { name, enabled, protocolClientIDs, projectServerIDs in
+                Task { await createSession(name: name, enabled: enabled, protocolClientIDs: protocolClientIDs, projectServerIDs: projectServerIDs) }
             }
         }
         .alert("Couldn't create session", isPresented: $isShowingError) {
@@ -174,11 +174,12 @@ struct SessionListView: View {
         highlightedAnnotationServerID = target.annotationServerID
     }
 
-    private func createSession(name: String, enabled: Bool, protocolClientIDs: [UUID]) async {
+    private func createSession(name: String, enabled: Bool, protocolClientIDs: [UUID], projectServerIDs: [Int64]) async {
         let (clientID, outcome) = await SessionCreation.createSession(
             name: name,
             enabled: enabled,
             protocolClientIDs: protocolClientIDs,
+            projectServerIDs: projectServerIDs,
             canAuthorOnline: appSession.isAuthenticated,
             modelContext: modelContext,
             appSession: appSession

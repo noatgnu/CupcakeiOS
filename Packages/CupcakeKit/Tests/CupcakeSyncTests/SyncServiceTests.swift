@@ -1530,9 +1530,10 @@ struct SyncServiceTests {
             let body = try #require(request.httpBodyStream).readAllData()
             let sentJSON = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
             #expect((sentJSON["protocols"] as? [Int64])?.isEmpty == true)
+            #expect(sentJSON["projects"] as? [Int64] == [41, 42])
             let json = Data("""
             {"id": 20, "unique_id": "abc", "name": "Notes Only", "enabled": true, "processing": false,
-             "started_at": null, "ended_at": null, "is_running": null, "status": "running", "protocols": []}
+             "started_at": null, "ended_at": null, "is_running": null, "status": "running", "protocols": [], "projects": [41, 42]}
             """.utf8)
             return (HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!, json)
         }
@@ -1542,7 +1543,7 @@ struct SyncServiceTests {
         let service = SessionSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
 
         let context = ModelContext(container)
-        let localSession = CachedSession(name: "Notes Only", enabled: true, isRunning: true, status: "running", protocolClientIDs: [])
+        let localSession = CachedSession(name: "Notes Only", enabled: true, isRunning: true, status: "running", projectServerIDs: [41, 42])
         context.insert(localSession)
         try context.save()
 
@@ -2837,7 +2838,10 @@ struct SyncServiceTests {
         StubURLProtocol.handler = { request in
             #expect(request.httpMethod == "PATCH")
             #expect(request.url!.path.hasSuffix("/sessions/6"))
-            let json = Data(#"{"id": 6, "unique_id": "abc", "name": "Renamed", "enabled": true, "protocols": []}"#.utf8)
+            let body = try #require(request.httpBodyStream).readAllData()
+            let sentJSON = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            #expect((sentJSON["projects"] as? [Int64])?.isEmpty == true)
+            let json = Data(#"{"id": 6, "unique_id": "abc", "name": "Renamed", "enabled": true, "protocols": [], "projects": []}"#.utf8)
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
         }
 
@@ -2845,12 +2849,13 @@ struct SyncServiceTests {
         let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
         let sessionSync = SessionSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
 
-        let dto = try await sessionSync.update(serverID: 6, name: "Renamed", enabled: true)
+        let dto = try await sessionSync.update(serverID: 6, name: "Renamed", enabled: true, projects: [])
         #expect(dto.name == "Renamed")
 
         let cached = try ModelContext(container).fetch(FetchDescriptor<CachedSession>(predicate: #Predicate { $0.serverID == 6 })).first
         #expect(cached?.name == "Renamed")
         #expect(cached?.enabled == true)
+        #expect(cached?.projectServerIDs == [])
     }
 
     @Test("SessionSyncService.delete DELETEs the session and removes it from the cache")
@@ -3381,11 +3386,45 @@ struct SyncServiceTests {
         #expect(dto.value == "SN-GLOBAL")
     }
 
-    @Test("InstrumentJobSyncService.fetchProjectColumnValues requests the project/column-scoped history endpoint")
-    func fetchProjectColumnValuesRequestsCorrectQuery() async throws {
+    @Test("Refreshing a synced job takes server project changes and leaves unsynced jobs intact")
+    func instrumentJobRefreshUpdatesProjectAssignment() async throws {
+        let container = try makeInMemoryContainer(for: [CachedInstrumentJob.self, CachedProject.self])
+        let context = ModelContext(container)
+        let original = CachedProject(serverID: 1, projectName: "Original")
+        let replacement = CachedProject(serverID: 2, projectName: "Replacement")
+        let pending = CachedInstrumentJob(jobName: "Pending", jobType: "analysis", projectClientID: original.clientID)
+        let synced = CachedInstrumentJob(serverID: 20, jobName: "Synced", jobType: "analysis", projectClientID: original.clientID)
+        context.insert(original)
+        context.insert(replacement)
+        context.insert(pending)
+        context.insert(synced)
+        try context.save()
+
+        let store = InstrumentJobStore(modelContainer: container)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let changed = try decoder.decode(InstrumentJobDTO.self, from: Data(
+            #"{"id":20,"job_type":"analysis","status":"draft","project":2}"#.utf8
+        ))
+        try await store.upsertSingle(changed)
+        let jobsAfterChange = try ModelContext(container).fetch(FetchDescriptor<CachedInstrumentJob>())
+        #expect(jobsAfterChange.first { $0.serverID == 20 }?.projectClientID == replacement.clientID)
+
+        let cleared = try decoder.decode(InstrumentJobDTO.self, from: Data(
+            #"{"id":20,"job_type":"analysis","status":"draft","project":null}"#.utf8
+        ))
+        try await store.upsertSingle(cleared)
+        let jobsAfterClear = try ModelContext(container).fetch(FetchDescriptor<CachedInstrumentJob>())
+        let refreshed = try #require(jobsAfterClear.first { $0.serverID == 20 })
+        #expect(refreshed.projectClientID == nil)
+        #expect(jobsAfterClear.first { $0.serverID == nil }?.projectClientID == original.clientID)
+    }
+
+    @Test("InstrumentJobSyncService.fetchProjectColumnHistory requests the job-scoped history endpoint")
+    func fetchProjectColumnHistoryRequestsCorrectQuery() async throws {
         StubURLProtocol.handler = { request in
             #expect(request.url!.path.hasSuffix("/instrument-jobs/project_column_values"))
-            #expect(request.url!.query?.contains("project_id=1") == true)
+            #expect(request.url!.query?.contains("job_id=1") == true)
             #expect(request.url!.query?.contains("column_name=Serial") == true)
             let json = Data("""
             {"values": ["SN-99999", "SN-12345"]}
@@ -3397,8 +3436,25 @@ struct SyncServiceTests {
         let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
         let instrumentJobSync = InstrumentJobSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
 
-        let values = try await instrumentJobSync.fetchProjectColumnValues(projectServerID: 1, columnName: "Serial Number")
-        #expect(values == ["SN-99999", "SN-12345"])
+        let history = try await instrumentJobSync.fetchProjectColumnHistory(jobServerID: 1, columnName: "Serial Number")
+        #expect(history.values == ["SN-99999", "SN-12345"])
+    }
+
+    @Test("Project column history decodes annotation suggestions and accepts older responses")
+    func projectColumnHistoryDecodesAnnotationSuggestions() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let response = try decoder.decode(ProjectColumnValuesResponse.self, from: Data("""
+        {"values":["Homo sapiens","Mus musculus"],"session_annotation_values":["Homo sapiens"]}
+        """.utf8))
+        #expect(response.values == ["Homo sapiens", "Mus musculus"])
+        #expect(response.sessionAnnotationValues == ["Homo sapiens"])
+
+        let legacy = try decoder.decode(ProjectColumnValuesResponse.self, from: Data("""
+        {"values":["Mus musculus"]}
+        """.utf8))
+        #expect(legacy.values == ["Mus musculus"])
+        #expect(legacy.sessionAnnotationValues == nil)
     }
 
     @Test("MetadataColumnSyncService.fetchOntologySuggestions(ontologyType:customFilters:) hits the raw suggest endpoint with a JSON-encoded filter")

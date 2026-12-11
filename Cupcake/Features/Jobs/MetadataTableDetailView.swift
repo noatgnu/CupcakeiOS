@@ -9,7 +9,7 @@ struct MetadataTableDetailWindowID: Codable, Hashable {
     let namespaceID: UUID
     let metadataTableServerID: Int64
     let jobClientID: UUID?
-    let projectServerID: Int64?
+    let jobServerID: Int64?
 }
 
 struct MetadataTableDetailWindowContent: View {
@@ -30,7 +30,7 @@ struct MetadataTableDetailWindowContent: View {
                     metadataTableServerID: windowID.metadataTableServerID,
                     sampleCount: table.sampleCount,
                     canEdit: table.canEdit,
-                    projectServerID: windowID.projectServerID,
+                    jobServerID: windowID.jobServerID,
                     ontologyStore: ontologyStore
                 )
             }
@@ -44,7 +44,7 @@ struct MetadataTableDetailView: View {
     let metadataTableServerID: Int64
     let sampleCount: Int
     let canEdit: Bool
-    let projectServerID: Int64?
+    let jobServerID: Int64?
     let ontologyStore: ModelContainer
 
     @Environment(AppSession.self) private var appSession
@@ -270,7 +270,7 @@ struct MetadataTableDetailView: View {
             }
         }
         .sheet(item: $editingCell) { target in
-            MetadataValueEditSheet(column: target.column, sampleIndex: target.sampleIndex, projectServerID: projectServerID, ontologyStore: ontologyStore)
+            MetadataValueEditSheet(column: target.column, sampleIndex: target.sampleIndex, jobServerID: jobServerID, ontologyStore: ontologyStore)
         }
         .sheet(item: $columnSettingsTarget) { column in
             MetadataColumnSettingsSheet(column: column.asDTO) { _ in }
@@ -524,7 +524,7 @@ struct MetadataTableDetailView: View {
 
     private func openCellEditor(column: CachedMetadataColumn, sampleIndex: Int?) {
         if PlatformWindowPreference.prefersSeparateWindow {
-            openWindow(id: "metadata-value-editor", value: MetadataValueEditWindowID(namespaceID: namespaceID, columnServerID: column.serverID, sampleIndex: sampleIndex, projectServerID: projectServerID))
+            openWindow(id: "metadata-value-editor", value: MetadataValueEditWindowID(namespaceID: namespaceID, columnServerID: column.serverID, sampleIndex: sampleIndex, jobServerID: jobServerID))
         } else {
             editingCell = MetadataCellEditTarget(column: column, sampleIndex: sampleIndex)
         }

@@ -124,6 +124,19 @@ public actor InstrumentJobSyncService {
         return response.metadataTable
     }
 
+    public func updateProject(jobServerID: Int64, projectServerID: Int64?) async throws {
+        guard let token = deviceToken() else {
+            throw InstrumentJobSyncError.noDeviceToken
+        }
+        let dto: InstrumentJobDTO = try await apiClient.send(
+            "instrument-jobs/\(jobServerID)/",
+            method: .patch,
+            body: UpdateInstrumentJobProjectRequest(project: projectServerID),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.upsertSingle(dto)
+    }
+
     @discardableResult
     public func updateLabGroup(jobServerID: Int64, labGroupServerID: Int64) async throws -> InstrumentJobDTO {
         guard let token = deviceToken() else {
@@ -199,17 +212,16 @@ public actor InstrumentJobSyncService {
         return dto
     }
 
-    public func fetchProjectColumnValues(projectServerID: Int64, columnName: String) async throws -> [String] {
-        guard let token = deviceToken() else { return [] }
-        let response: ProjectColumnValuesResponse = try await apiClient.get(
+    public func fetchProjectColumnHistory(jobServerID: Int64, columnName: String) async throws -> ProjectColumnValuesResponse {
+        guard let token = deviceToken() else { return ProjectColumnValuesResponse(values: []) }
+        return try await apiClient.get(
             "instrument-jobs/project_column_values/",
             query: [
-                URLQueryItem(name: "project_id", value: String(projectServerID)),
+                URLQueryItem(name: "job_id", value: String(jobServerID)),
                 URLQueryItem(name: "column_name", value: columnName),
             ],
             authorizationHeader: "DeviceToken \(token)"
         )
-        return response.values
     }
 }
 
@@ -267,7 +279,7 @@ actor InstrumentJobStore {
         job.jobName = dto.jobName
         job.jobType = dto.jobType
         job.status = dto.status
-        if job.projectClientID == nil { job.projectClientID = projectClientID }
+        job.projectClientID = projectClientID
         job.instrumentServerID = dto.instrument
         job.submittedAt = dto.submittedAt
         job.completedAt = dto.completedAt
@@ -363,6 +375,7 @@ actor InstrumentJobStore {
             throw InstrumentJobSyncError.instrumentJobNotCached
         }
         job.serverID = dto.id
+        job.projectClientID = resolveProjectClientID(forServerID: dto.project)
         job.jobName = dto.jobName
         job.jobType = dto.jobType
         job.status = dto.status

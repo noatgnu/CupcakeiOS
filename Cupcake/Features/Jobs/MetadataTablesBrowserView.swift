@@ -60,7 +60,7 @@ struct MetadataTablesBrowserView: View {
                     metadataTableServerID: selected.id,
                     sampleCount: selected.sampleCount,
                     canEdit: selected.canEdit,
-                    projectServerID: nil,
+                    jobServerID: nil,
                     ontologyStore: ontologyStore
                 )
                 .toolbar {

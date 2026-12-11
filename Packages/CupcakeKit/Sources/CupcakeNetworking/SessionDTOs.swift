@@ -8,6 +8,7 @@ public struct SessionDTO: Decodable, Sendable {
     public let isRunning: Bool?
     public let status: String?
     public let protocols: [Int64]
+    public let projects: [Int64]?
     public let createdAt: String?
     public let owner: Int64?
     public let ownerUsername: String?
@@ -26,6 +27,7 @@ public struct SessionDTO: Decodable, Sendable {
         endedAt = try container.decodeIfPresent(String.self, forKey: .endedAt)
         isRunning = try container.decodeIfPresent(Bool.self, forKey: .isRunning)
         status = try container.decodeIfPresent(String.self, forKey: .status)
+        projects = try container.decodeIfPresent([Int64].self, forKey: .projects)
         protocols = try container.decodeIfPresent([Int64].self, forKey: .protocols) ?? []
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         owner = try container.decodeIfPresent(Int64.self, forKey: .owner)
@@ -38,7 +40,7 @@ public struct SessionDTO: Decodable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, uniqueId, name, enabled, startedAt, endedAt, isRunning, status, protocols, createdAt
-        case owner, ownerUsername, editors, editorsUsernames, viewers, viewersUsernames
+        case owner, ownerUsername, editors, editorsUsernames, viewers, viewersUsernames, projects
     }
 }
 
@@ -56,20 +58,24 @@ public struct CreateSessionRequest: Encodable, Sendable {
     public var name: String
     public var enabled: Bool
     public var protocols: [Int64]
+    public var projects: [Int64]?
 
-    public init(name: String, enabled: Bool = true, protocols: [Int64] = []) {
+    public init(name: String, enabled: Bool = true, protocols: [Int64] = [], projects: [Int64]? = nil) {
         self.name = name
         self.enabled = enabled
         self.protocols = protocols
+        self.projects = projects
     }
 }
 
 public struct UpdateSessionRequest: Encodable, Sendable {
     public var name: String
     public var enabled: Bool
+    public var projects: [Int64]?
 
-    public init(name: String, enabled: Bool) {
+    public init(name: String, enabled: Bool, projects: [Int64]? = nil) {
         self.name = name
         self.enabled = enabled
+        self.projects = projects
     }
 }
