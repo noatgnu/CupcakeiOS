@@ -6,6 +6,14 @@ import Testing
 
 @Suite("CupcakeOntology live release")
 struct CupcakeOntologyTests {
+    private actor ProgressLog {
+        private(set) var updates: [OntologyImportProgress] = []
+
+        func append(_ update: OntologyImportProgress) {
+            updates.append(update)
+        }
+    }
+
     @Test("fetchManifest decodes a real manifest from the live release")
     func fetchManifestReal() async throws {
         let client = OntologyReleaseClient()
@@ -53,7 +61,22 @@ struct CupcakeOntologyTests {
             return
         }
 
-        try await service.importTable(CachedTissue.self, table: tissueTable)
+        let progress = ProgressLog()
+        try await service.importTable(CachedTissue.self, table: tissueTable) { update in
+            await progress.append(update)
+        }
+
+        let updates = await progress.updates
+        #expect(updates.first == .downloading(received: 0, total: tissueTable.compressedBytes))
+        #expect(updates.contains {
+            if case .downloading(let received, _) = $0 {
+                return received > 0
+            }
+            return false
+        })
+        #expect(updates.contains(.preparing))
+        #expect(updates.contains(.importing(processed: 0, total: tissueTable.rowCount)))
+        #expect(updates.last == .importing(processed: tissueTable.rowCount, total: tissueTable.rowCount))
 
         let context = ModelContext(container)
         let tissues = try context.fetch(FetchDescriptor<CachedTissue>())

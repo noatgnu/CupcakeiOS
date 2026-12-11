@@ -27,21 +27,34 @@ extension OntologyRowDecodable {
     public static var sqlTableName: String { typeKey }
 }
 
+public enum OntologyImportProgress: Equatable, Sendable {
+    case downloading(received: Int64, total: Int64)
+    case preparing
+    case importing(processed: Int, total: Int)
+}
+
+public typealias OntologyImportProgressHandler = @Sendable (OntologyImportProgress) async -> Void
+
 public actor OntologyImportService {
     private let releaseClient: OntologyReleaseClient
-    private let store: OntologyStore
+    private let modelContainer: ModelContainer
+    private lazy var store = OntologyStore(modelContainer: modelContainer)
 
     public init(modelContainer: ModelContainer, releaseClient: OntologyReleaseClient = OntologyReleaseClient()) {
         self.releaseClient = releaseClient
-        self.store = OntologyStore(modelContainer: modelContainer)
+        self.modelContainer = modelContainer
     }
 
     public func fetchManifest() async throws -> OntologyManifest {
         try await releaseClient.fetchManifest()
     }
 
-    public func importTable<T: OntologyRowDecodable>(_ type: T.Type, table: OntologyManifestTable) async throws {
-        let decompressed = try await releaseClient.downloadTable(table)
+    public func importTable<T: OntologyRowDecodable>(
+        _ type: T.Type,
+        table: OntologyManifestTable,
+        progress: OntologyImportProgressHandler? = nil
+    ) async throws {
+        let decompressed = try await releaseClient.downloadTable(table, progress: progress)
         let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
         try decompressed.write(to: tempFile)
         defer { try? FileManager.default.removeItem(at: tempFile) }
@@ -50,8 +63,10 @@ public actor OntologyImportService {
         try SQLiteTableReader.readRows(from: tempFile, table: T.sqlTableName) { row in
             rows.append(row)
         }
-        let importedCount = try await store.replace(type, rows: rows)
+        await progress?(.importing(processed: 0, total: rows.count))
+        let importedCount = try await store.replace(type, rows: rows, progress: progress)
         try await store.markImported(typeKey: T.typeKey, rowCount: importedCount)
+        await progress?(.importing(processed: rows.count, total: rows.count))
     }
 
     public func importState(typeKey: String) async throws -> OntologyImportStateSnapshot? {
@@ -74,7 +89,11 @@ actor OntologyStore {
     private static let saveBatchSize = 2000
 
     @discardableResult
-    func replace<T: OntologyRowDecodable>(_ type: T.Type, rows: [[String: String?]]) throws -> Int {
+    func replace<T: OntologyRowDecodable>(
+        _ type: T.Type,
+        rows: [[String: String?]],
+        progress: OntologyImportProgressHandler?
+    ) async throws -> Int {
         try modelContext.delete(model: T.self)
         try modelContext.save()
 
@@ -86,13 +105,18 @@ actor OntologyStore {
 
         var count = 0
         var batchContext = freshBatchContext()
-        for row in rows {
-            guard let model = T(row: row) else { continue }
-            batchContext.insert(model)
-            count += 1
-            if count % Self.saveBatchSize == 0 {
+        for (index, row) in rows.enumerated() {
+            if let model = T(row: row) {
+                batchContext.insert(model)
+                count += 1
+            }
+            let processed = index + 1
+            if processed % Self.saveBatchSize == 0 {
                 try batchContext.save()
                 batchContext = freshBatchContext()
+                if processed < rows.count {
+                    await progress?(.importing(processed: processed, total: rows.count))
+                }
             }
         }
         try batchContext.save()

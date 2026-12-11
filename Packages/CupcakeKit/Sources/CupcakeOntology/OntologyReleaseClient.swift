@@ -18,17 +18,56 @@ public actor OntologyReleaseClient {
         return try JSONDecoder().decode(OntologyManifest.self, from: data)
     }
 
-    public func downloadTable(_ table: OntologyManifestTable) async throws -> Data {
+    public func downloadTable(
+        _ table: OntologyManifestTable,
+        progress: OntologyImportProgressHandler? = nil
+    ) async throws -> Data {
+        await progress?(.downloading(received: 0, total: table.compressedBytes))
         let assets = try await fetchLatestReleaseAssets()
         guard let asset = assets.first(where: { $0.name == table.file }) else {
             throw OntologyReleaseError.tableAssetNotFound(table.file)
         }
-        let (data, response) = try await session.data(from: asset.browserDownloadURL)
-        try Self.validate(response)
+
+        let data: Data
+        if let progress {
+            data = try await downloadWithProgress(from: asset.browserDownloadURL, expectedBytes: table.compressedBytes, progress: progress)
+        } else {
+            let (body, response) = try await session.data(from: asset.browserDownloadURL)
+            try Self.validate(response)
+            data = body
+        }
+
+        await progress?(.preparing)
         guard let decompressed = GzipDecoder.decode(data) else {
             throw OntologyReleaseError.decompressionFailed(table.file)
         }
         return decompressed
+    }
+
+    private func downloadWithProgress(
+        from url: URL,
+        expectedBytes: Int64,
+        progress: OntologyImportProgressHandler
+    ) async throws -> Data {
+        let (events, continuation) = AsyncThrowingStream<OntologyDownloadEvent, Error>.makeStream(
+            bufferingPolicy: .bufferingNewest(1)
+        )
+        let delegate = OntologyDownloadDelegate(expectedBytes: expectedBytes, continuation: continuation)
+        let downloadSession = URLSession(configuration: session.configuration, delegate: delegate, delegateQueue: nil)
+        defer { downloadSession.invalidateAndCancel() }
+        downloadSession.downloadTask(with: url).resume()
+
+        for try await event in events {
+            switch event {
+            case .progress(let received, let total):
+                await progress(.downloading(received: received, total: total))
+            case .finished(let data):
+                let bytes = Int64(data.count)
+                await progress(.downloading(received: bytes, total: bytes))
+                return data
+            }
+        }
+        throw CancellationError()
     }
 
     private func fetchLatestReleaseAssets() async throws -> [GitHubReleaseAsset] {
@@ -37,7 +76,7 @@ public actor OntologyReleaseClient {
         return try JSONDecoder().decode(GitHubRelease.self, from: data).assets
     }
 
-    private static func validate(_ response: URLResponse) throws {
+    fileprivate static func validate(_ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw OntologyReleaseError.badResponse(response)
         }
@@ -63,4 +102,48 @@ public enum OntologyReleaseError: Error {
     case tableAssetNotFound(String)
     case decompressionFailed(String)
     case badResponse(URLResponse)
+}
+
+private enum OntologyDownloadEvent: Sendable {
+    case progress(received: Int64, total: Int64)
+    case finished(Data)
+}
+
+private final class OntologyDownloadDelegate: NSObject, URLSessionDownloadDelegate {
+    let expectedBytes: Int64
+    let continuation: AsyncThrowingStream<OntologyDownloadEvent, Error>.Continuation
+
+    init(expectedBytes: Int64, continuation: AsyncThrowingStream<OntologyDownloadEvent, Error>.Continuation) {
+        self.expectedBytes = expectedBytes
+        self.continuation = continuation
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        let total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : expectedBytes
+        continuation.yield(.progress(received: totalBytesWritten, total: total))
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let response = downloadTask.response else {
+            continuation.finish(throwing: URLError(.badServerResponse))
+            return
+        }
+        do {
+            try OntologyReleaseClient.validate(response)
+            continuation.yield(.finished(try Data(contentsOf: location)))
+            continuation.finish()
+        } catch {
+            continuation.finish(throwing: error)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        continuation.finish(throwing: error)
+    }
 }

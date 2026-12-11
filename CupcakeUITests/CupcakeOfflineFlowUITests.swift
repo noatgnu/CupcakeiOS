@@ -181,7 +181,15 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         ontologyLink.tap()
 
         let tissueImportButton = app.buttons["importOntologyButton_tissue"]
-        XCTAssertTrue(tissueImportButton.waitForExistence(timeout: 15), "The live manifest should load and show a Tissue row")
+        #if os(iOS)
+        let ontologyList = app.collectionViews["offlineOntologyDataList"]
+        XCTAssertTrue(ontologyList.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["importOntologyButton_bto"].waitForExistence(timeout: 15))
+        for _ in 0..<6 where !tissueImportButton.isHittable {
+            ontologyList.swipeUp()
+        }
+        #endif
+        XCTAssertTrue(tissueImportButton.waitForExistence(timeout: 5), "The live manifest should load and show a Tissue row")
         tissueImportButton.tap()
 
         XCTAssertTrue(elementContaining("Imported", in: app).waitForExistence(timeout: 20), "Tissue import should complete and show an 'Imported' timestamp")
@@ -773,9 +781,19 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let preloadAlert = app.alerts["Preload Reference Data?"]
         XCTAssertTrue(preloadAlert.waitForExistence(timeout: 5))
-        preloadAlert.buttons["Preload Now"].tap()
+        preloadAlert.buttons.matching(identifier: "preloadOntologyDataButton").firstMatch.tap()
 
-        XCTAssertTrue(elementContaining("Preloading reference data", in: app).waitForExistence(timeout: 10), "Tapping Preload Now should start the background import and show progress")
+        let overall = app.descendants(matching: .any).matching(identifier: "referenceDataOverallProgress").firstMatch
+        XCTAssertTrue(overall.waitForExistence(timeout: 10), "The banner should show progress across the available data sets")
+        let currentTable = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "referenceDataTableProgress_"))
+            .firstMatch
+        XCTAssertTrue(currentTable.waitForExistence(timeout: 10), "The active data set should show download or import progress")
+
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "reference-data-preload-progress"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     @MainActor

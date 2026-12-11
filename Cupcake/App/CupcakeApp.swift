@@ -16,6 +16,7 @@ struct CupcakeApp: App {
     #endif
 
     let cupcakeOntologyStore: ModelContainer
+    private let referenceDataPreload: ReferenceDataPreload
     @AppStorage("appAppearance") private var appearanceRawValue: String = AppAppearance.system.rawValue
 
     private func resolvedColorScheme(for session: AppSession) -> ColorScheme? {
@@ -30,7 +31,9 @@ struct CupcakeApp: App {
         if isUITesting {
             UserDefaults.standard.removeObject(forKey: BenchSLMEngine.enabledDefaultsKey)
         }
-        cupcakeOntologyStore = Self.makeOntologyStore(inMemoryOnly: isUITesting)
+        let store = Self.makeOntologyStore(inMemoryOnly: isUITesting)
+        cupcakeOntologyStore = store
+        referenceDataPreload = ReferenceDataPreload(modelContainer: store)
     }
 
     @ViewBuilder
@@ -52,6 +55,7 @@ struct CupcakeApp: App {
     var body: some Scene {
         WindowGroup(id: "main") {
             MainWindowRootView(ontologyStore: cupcakeOntologyStore)
+                .environment(referenceDataPreload)
         }
         #if os(macOS)
         .defaultSize(width: 1200, height: 700)
@@ -319,6 +323,7 @@ struct CupcakeApp: App {
         WindowGroup("Settings", id: "settings", for: AuxiliaryWindowID.self) { $windowID in
             auxiliaryContent(for: windowID, windowKey: "settings") { _ in
                 SettingsView()
+                    .environment(referenceDataPreload)
                     .modelContainer(cupcakeOntologyStore)
                     #if os(macOS)
                     .frame(minWidth: 560, minHeight: 620)

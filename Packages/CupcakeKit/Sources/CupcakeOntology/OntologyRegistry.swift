@@ -63,24 +63,28 @@ public enum OntologyRegistry {
         "protocols_io_unit",
     ]
 
-    public static func importTable(_ table: OntologyManifestTable, using service: OntologyImportService) async throws {
+    public static func importTable(
+        _ table: OntologyManifestTable,
+        using service: OntologyImportService,
+        progress: OntologyImportProgressHandler? = nil
+    ) async throws {
         switch table.name {
-        case CachedTissue.typeKey: try await service.importTable(CachedTissue.self, table: table)
-        case CachedSpecies.typeKey: try await service.importTable(CachedSpecies.self, table: table)
-        case CachedHumanDisease.typeKey: try await service.importTable(CachedHumanDisease.self, table: table)
-        case CachedSubcellularLocation.typeKey: try await service.importTable(CachedSubcellularLocation.self, table: table)
-        case CachedUnimod.typeKey: try await service.importTable(CachedUnimod.self, table: table)
-        case CachedMSUniqueVocabularies.typeKey: try await service.importTable(CachedMSUniqueVocabularies.self, table: table)
-        case CachedNCBITaxonomy.typeKey: try await service.importTable(CachedNCBITaxonomy.self, table: table)
-        case CachedChEBICompound.typeKey: try await service.importTable(CachedChEBICompound.self, table: table)
-        case CachedMondoDisease.typeKey: try await service.importTable(CachedMondoDisease.self, table: table)
-        case CachedUberonAnatomy.typeKey: try await service.importTable(CachedUberonAnatomy.self, table: table)
-        case CachedCellOntology.typeKey: try await service.importTable(CachedCellOntology.self, table: table)
-        case CachedPSIMSOntology.typeKey: try await service.importTable(CachedPSIMSOntology.self, table: table)
-        case CachedBTOTerm.typeKey: try await service.importTable(CachedBTOTerm.self, table: table)
-        case CachedDiseaseOntologyTerm.typeKey: try await service.importTable(CachedDiseaseOntologyTerm.self, table: table)
-        case CachedColumnTemplate.typeKey: try await service.importTable(CachedColumnTemplate.self, table: table)
-        case CachedSDRFSchema.typeKey: try await service.importTable(CachedSDRFSchema.self, table: table)
+        case CachedTissue.typeKey: try await service.importTable(CachedTissue.self, table: table, progress: progress)
+        case CachedSpecies.typeKey: try await service.importTable(CachedSpecies.self, table: table, progress: progress)
+        case CachedHumanDisease.typeKey: try await service.importTable(CachedHumanDisease.self, table: table, progress: progress)
+        case CachedSubcellularLocation.typeKey: try await service.importTable(CachedSubcellularLocation.self, table: table, progress: progress)
+        case CachedUnimod.typeKey: try await service.importTable(CachedUnimod.self, table: table, progress: progress)
+        case CachedMSUniqueVocabularies.typeKey: try await service.importTable(CachedMSUniqueVocabularies.self, table: table, progress: progress)
+        case CachedNCBITaxonomy.typeKey: try await service.importTable(CachedNCBITaxonomy.self, table: table, progress: progress)
+        case CachedChEBICompound.typeKey: try await service.importTable(CachedChEBICompound.self, table: table, progress: progress)
+        case CachedMondoDisease.typeKey: try await service.importTable(CachedMondoDisease.self, table: table, progress: progress)
+        case CachedUberonAnatomy.typeKey: try await service.importTable(CachedUberonAnatomy.self, table: table, progress: progress)
+        case CachedCellOntology.typeKey: try await service.importTable(CachedCellOntology.self, table: table, progress: progress)
+        case CachedPSIMSOntology.typeKey: try await service.importTable(CachedPSIMSOntology.self, table: table, progress: progress)
+        case CachedBTOTerm.typeKey: try await service.importTable(CachedBTOTerm.self, table: table, progress: progress)
+        case CachedDiseaseOntologyTerm.typeKey: try await service.importTable(CachedDiseaseOntologyTerm.self, table: table, progress: progress)
+        case CachedColumnTemplate.typeKey: try await service.importTable(CachedColumnTemplate.self, table: table, progress: progress)
+        case CachedSDRFSchema.typeKey: try await service.importTable(CachedSDRFSchema.self, table: table, progress: progress)
         default: throw OntologyReleaseError.tableAssetNotFound(table.name)
         }
     }

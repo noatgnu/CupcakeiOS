@@ -11,7 +11,7 @@ struct RootNavigationView: View {
     @Environment(\.namespaceID) private var namespaceID
     let ontologyStore: ModelContainer
 
-    @State private var isPreloadingOntologyData = false
+    @Environment(ReferenceDataPreload.self) private var referenceDataPreload
     @State private var ontologyPreloadErrorMessage: String?
     @State private var isShowingOntologyPreloadError = false
 
@@ -55,27 +55,31 @@ struct RootNavigationView: View {
                         InventoryView(ontologyStore: ontologyStore)
                     }
                 }
-                .safeAreaInset(edge: .bottom) {
-                    if !appSession.isShowingPushedDetail {
-                        floatingTabSelector
-                            .padding(.bottom, 16)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(spacing: 8) {
+                        if referenceDataPreload.isRunning {
+                            ReferenceDataPreloadProgressView(preload: referenceDataPreload)
+                                .frame(maxWidth: 320)
+                                .padding(12)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                                .padding(.horizontal, 12)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                        if !appSession.isShowingPushedDetail {
+                            floatingTabSelector
+                                .padding(.bottom, 16)
+                        }
                     }
                 }
                 .overlay(alignment: .top) {
-                    VStack(spacing: 4) {
-                        if let progress = appSession.syncProgress {
-                            SyncProgressBanner(progress: progress)
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                        if isPreloadingOntologyData {
-                            SyncProgressBanner(progress: SyncProgress(direction: .pull, label: "Preloading reference data…"))
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        }
+                    if let progress = appSession.syncProgress {
+                        SyncProgressBanner(progress: progress)
+                            .padding(.top, 8)
+                            .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    .padding(.top, 8)
                 }
                 .animation(.default, value: appSession.syncProgress)
-                .animation(.default, value: isPreloadingOntologyData)
+                .animation(.default, value: referenceDataPreload.isRunning)
                 .task {
                     try? await appSession.syncAll()
                 }
@@ -141,20 +145,8 @@ struct RootNavigationView: View {
     }
 
     private func preloadOntologyData() async {
-        isPreloadingOntologyData = true
-        defer { isPreloadingOntologyData = false }
-
-        let service = OntologyImportService(modelContainer: ontologyStore)
         do {
-            let manifest = try await service.fetchManifest()
-            var failedTableNames: [String] = []
-            for table in manifest.tables {
-                do {
-                    try await OntologyRegistry.importTable(table, using: service)
-                } catch {
-                    failedTableNames.append(OntologyRegistry.displayNames[table.name] ?? table.name)
-                }
-            }
+            let failedTableNames = try await referenceDataPreload.run()
             if !failedTableNames.isEmpty {
                 ontologyPreloadErrorMessage = "Couldn't preload: \(failedTableNames.joined(separator: ", "))"
                 isShowingOntologyPreloadError = true
