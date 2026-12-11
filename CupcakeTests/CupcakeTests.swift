@@ -2315,6 +2315,52 @@ struct CupcakeTests {
         return ModelContext(container)
     }
 
+    @MainActor
+    @Test("The protocols.io fixture links reagents and renders step templates")
+    func realProtocolFixtureReagents() throws {
+        let container = try ModelContainer(
+            for: CachedProtocol.self, CachedSession.self, CachedStepAnnotation.self,
+            CachedReagent.self, CachedStepReagent.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = ModelContext(container)
+        RealProtocolFixture.seed(into: context, includeNotebookSession: true)
+
+        let steps = try context.fetch(FetchDescriptor<CachedProtocolStep>())
+        let reagents = try context.fetch(FetchDescriptor<CachedReagent>())
+        let links = try context.fetch(FetchDescriptor<CachedStepReagent>())
+        let firstStep = try #require(steps.first { $0.serverID == 1 })
+        let broth = try #require(reagents.first { $0.name == "LB broth medium" && $0.unit == "mL" })
+        let brothLink = try #require(links.first { $0.stepClientID == firstStep.clientID && $0.reagentClientID == broth.clientID })
+        #expect(brothLink.quantity == 300)
+        #expect(brothLink.scalable)
+        #expect(firstStep.stepDescription.contains(".scaled_quantity%"))
+
+        let byID = Dictionary(uniqueKeysWithValues: reagents.map { ($0.clientID, $0) })
+        let linksByStep = Dictionary(grouping: links, by: \.stepClientID)
+        #expect(links.count == 23)
+        #expect(steps.allSatisfy { !$0.stepDescription.contains("<cupcake-reagent") })
+        for step in steps {
+            let entries = try linksByStep[step.clientID, default: []].map { link in
+                (stepReagent: link, reagent: try #require(byID[link.reagentClientID]))
+            }
+            let rendered = StepTemplateRenderer.render(stepDescription: step.stepDescription, reagents: entries)
+            #expect(rendered.range(of: #"%[0-9]+\.(?:name|unit|quantity|scaled_quantity)%"#, options: .regularExpression) == nil)
+        }
+
+        let scaled = StepTemplateRenderer.renderPlainText(
+            stepDescription: firstStep.stepDescription, reagents: [(brothLink, broth)], scalingFactor: 2
+        )
+        #expect(scaled.contains("200 µL pipette tip"))
+        #expect(scaled.contains("600 mL LB broth medium"))
+        #expect(scaled.contains("50 mg/L kanamycin"))
+
+        let washBuffer = try #require(reagents.first { $0.name == "Ni-wash buffer" && $0.unit == "mL" })
+        let washes = links.filter { $0.reagentClientID == washBuffer.clientID }
+        #expect(washes.map(\.quantity).sorted() == [1, 1, 2, 2, 6])
+        #expect(washes.allSatisfy { !$0.scalable })
+    }
+
     @Test("RichTextHTMLCodec.html returns an empty string for empty content rather than an HTML wrapper")
     func richTextHTMLCodecEmptyContentReturnsEmptyString() {
         #expect(RichTextHTMLCodec.html(from: NSAttributedString(string: "")).isEmpty)

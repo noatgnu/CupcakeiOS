@@ -149,6 +149,7 @@ struct SessionDetailView: View {
     @Environment(\.namespaceID) private var namespaceID
     @Environment(\.modelContext) private var modelContext
     @AppStorage("keepScreenOnDuringSession") private var keepScreenOnDuringSession = false
+    @AppStorage("prefersSessionNotebook") private var prefersSessionNotebook = false
     let sessionClientID: UUID
     let protocols: [CachedProtocol]
     var highlightAnnotationServerID: Int64? = nil
@@ -156,6 +157,7 @@ struct SessionDetailView: View {
     @State private var highlightedAnnotationServerID: Int64?
     @State private var isProtocolMode: Bool
     @State private var selectedProtocolIndex = 0
+    @State private var expandedNotebookTimers: Set<UUID> = []
 
     @Query private var allStepAnnotations: [CachedStepAnnotation]
     @Query private var allSessionAnnotations: [CachedSessionAnnotation]
@@ -274,7 +276,9 @@ struct SessionDetailView: View {
     }
 
     private func transcriptionVocabulary(for step: CachedProtocolStep?) -> [String] {
-        let additionalContextText = step.map { HTMLText.lightweightPlainText(from: $0.stepDescription) }
+        let additionalContextText = step.map {
+            StepTemplateRenderer.renderPlainText(stepDescription: $0.stepDescription, reagents: stepReagents(for: $0))
+        }
         return ProtocolTranscriptionContext.vocabulary(
             protocols: protocols,
             stepReagents: allStepReagents,
@@ -306,122 +310,149 @@ struct SessionDetailView: View {
         }
     }
 
-    var body: some View {
-        ScrollViewReader { scrollProxy in
-        List {
-            if !isProtocolMode, focusedStepClientID == nil {
-            Section("Session Notes") {
-                ForEach(sessionAnnotations) { annotation in
-                    Group {
-                        if annotation.annotationType == "image" {
-                            PhotoAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) })
-                        } else if annotation.annotationType == "video" {
-                            VideoAnnotationPreview(
-                                annotationClientID: annotation.clientID.uuidString,
-                                annotationServerID: annotation.serverID,
-                                transcription: annotation.transcription,
-                                translation: annotation.translation,
-                                language: annotation.language,
-                                refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
-                                onUpdateTranscription: annotation.serverID.map { id in
-                                    { transcription, language, translation in
-                                        try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
-                                    }
-                                },
-                                contextualVocabulary: transcriptionVocabulary(for: nil),
-                                loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) }
-                            )
-                        } else if annotation.annotationType == "sketch" {
-                            SketchAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) })
-                        } else {
-                            AudioAnnotationPreview(
-                                annotationClientID: annotation.clientID.uuidString,
-                                annotationServerID: annotation.serverID,
-                                transcription: annotation.transcription,
-                                translation: annotation.translation,
-                                language: annotation.language,
-                                refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
-                                onUpdateTranscription: annotation.serverID.map { id in
-                                    { transcription, language, translation in
-                                        try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
-                                    }
-                                },
-                                contextualVocabulary: transcriptionVocabulary(for: nil),
-                                loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) }
-                            )
-                        }
-                    }
-                    .opacity(annotation.scratched ? 0.5 : 1)
-                    .listRowBackground(rowHighlightColor(for: annotation.serverID))
-                    .id(annotation.serverID ?? -1)
-                    .swipeActions(edge: .leading) {
-                        if let shareURL = deepLinkURL(annotationServerID: annotation.serverID) {
-                            ShareLink(item: shareURL) {
-                                Label("Share Link", systemImage: "link")
-                            }
-                            .tint(.blue)
-                            .accessibilityIdentifier("shareSessionAnnotationLinkButton")
-                        }
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            Task { await deleteSessionAnnotation(annotation) }
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                        .accessibilityIdentifier("deleteSessionAnnotationButton")
-                        Button {
-                            Task { await toggleSessionAnnotationScratched(annotation) }
-                        } label: {
-                            Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
-                        }
-                        .tint(.orange)
-                        .accessibilityIdentifier("scratchSessionAnnotationButton")
-                    }
-                    .contextMenu {
-                        if let shareURL = deepLinkURL(annotationServerID: annotation.serverID) {
-                            ShareLink(item: shareURL) {
-                                Label("Share Link", systemImage: "link")
-                            }
-                        }
-                        Button {
-                            Task { await toggleSessionAnnotationScratched(annotation) }
-                        } label: {
-                            Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
-                        }
-                        .accessibilityIdentifier("scratchSessionAnnotationMenuButton")
-                        Button(role: .destructive) {
-                            Task { await deleteSessionAnnotation(annotation) }
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                        .accessibilityIdentifier("deleteSessionAnnotationMenuButton")
+    private var showsNotebook: Bool {
+        prefersSessionNotebook && focusedStepClientID == nil
+    }
+
+    private var sessionNotes: some View {
+        Section("Session Notes") {
+            ForEach(sessionAnnotations) { annotation in
+                Group {
+                    if showsNotebook, annotation.annotationType == "text" {
+                        HTMLText(html: annotation.annotationText)
+                    } else if annotation.annotationType == "image" {
+                        PhotoAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) })
+                    } else if annotation.annotationType == "video" {
+                        VideoAnnotationPreview(
+                            annotationClientID: annotation.clientID.uuidString,
+                            annotationServerID: annotation.serverID,
+                            transcription: annotation.transcription,
+                            translation: annotation.translation,
+                            language: annotation.language,
+                            refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
+                            onUpdateTranscription: annotation.serverID.map { id in
+                                { transcription, language, translation in
+                                    try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
+                                }
+                            },
+                            contextualVocabulary: transcriptionVocabulary(for: nil),
+                            loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) }
+                        )
+                    } else if annotation.annotationType == "sketch" {
+                        SketchAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) })
+                    } else {
+                        AudioAnnotationPreview(
+                            annotationClientID: annotation.clientID.uuidString,
+                            annotationServerID: annotation.serverID,
+                            transcription: annotation.transcription,
+                            translation: annotation.translation,
+                            language: annotation.language,
+                            refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
+                            onUpdateTranscription: annotation.serverID.map { id in
+                                { transcription, language, translation in
+                                    try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
+                                }
+                            },
+                            contextualVocabulary: transcriptionVocabulary(for: nil),
+                            loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) }
+                        )
                     }
                 }
-                Button("Add Annotation…") {
-                    isShowingSessionAnnotationSheet = true
+                .opacity(annotation.scratched ? 0.5 : 1)
+                .listRowBackground(rowHighlightColor(for: annotation.serverID))
+                .id(annotation.serverID ?? -1)
+                .swipeActions(edge: .leading) {
+                    if let shareURL = deepLinkURL(annotationServerID: annotation.serverID) {
+                        ShareLink(item: shareURL) {
+                            Label("Share Link", systemImage: "link")
+                        }
+                        .tint(.blue)
+                        .accessibilityIdentifier("shareSessionAnnotationLinkButton")
+                    }
                 }
-                .accessibilityIdentifier("addSessionAnnotationButton")
-                if let sessionServerID {
-                    NavigationLink {
-                        SessionAnnotationFoldersView(sessionServerID: sessionServerID)
+                .swipeActions(edge: .trailing) {
+                    Button(role: .destructive) {
+                        Task { await deleteSessionAnnotation(annotation) }
                     } label: {
-                        Label("Browse Folders", systemImage: "folder")
+                        Label("Delete", systemImage: "trash")
                     }
-                    .accessibilityIdentifier("browseSessionAnnotationFoldersLink")
+                    .accessibilityIdentifier("deleteSessionAnnotationButton")
+                    Button {
+                        Task { await toggleSessionAnnotationScratched(annotation) }
+                    } label: {
+                        Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
+                    }
+                    .tint(.orange)
+                    .accessibilityIdentifier("scratchSessionAnnotationButton")
+                }
+                .contextMenu {
+                    if let shareURL = deepLinkURL(annotationServerID: annotation.serverID) {
+                        ShareLink(item: shareURL) {
+                            Label("Share Link", systemImage: "link")
+                        }
+                    }
+                    Button {
+                        Task { await toggleSessionAnnotationScratched(annotation) }
+                    } label: {
+                        Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
+                    }
+                    .accessibilityIdentifier("scratchSessionAnnotationMenuButton")
+                    Button(role: .destructive) {
+                        Task { await deleteSessionAnnotation(annotation) }
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                    .accessibilityIdentifier("deleteSessionAnnotationMenuButton")
                 }
             }
+            Button("Add Annotation…") {
+                isShowingSessionAnnotationSheet = true
             }
-            if isProtocolMode {
-            ForEach(steps) { step in
+            .accessibilityIdentifier("addSessionAnnotationButton")
+            if let sessionServerID {
+                NavigationLink {
+                    SessionAnnotationFoldersView(sessionServerID: sessionServerID)
+                } label: {
+                    Label("Browse Folders", systemImage: "folder")
+                }
+                .accessibilityIdentifier("browseSessionAnnotationFoldersLink")
+            }
+        }
+    }
+
+    private var sessionPage: some View {
+        List {
+            if !showsNotebook, !isProtocolMode, focusedStepClientID == nil {
+                sessionNotes
+            }
+            if showsNotebook || isProtocolMode {
+            let visibleSteps = steps
+            ForEach(Array(visibleSteps.enumerated()), id: \.element.clientID) { index, step in
+                let stepAnnotations = annotations(for: step)
+                let variations = stepVariations(for: step)
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
+                    if showsNotebook, index == 0 || visibleSteps[index - 1].section?.clientID != step.section?.clientID {
+                        Text(step.section?.sectionDescription ?? "Untitled Section")
+                            .font(.title2.weight(.semibold))
+                            .padding(.top, 12)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("notebookSectionHeading")
+                            .listRowSeparator(.hidden)
+                    }
+                    VStack(alignment: .leading, spacing: showsNotebook ? 10 : 4) {
+                        if showsNotebook {
+                            Text("Step \(index + 1)")
+                                .font(.headline)
+                                .foregroundStyle(.secondary)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("notebookStepHeading")
+                        }
                         HStack(alignment: .top) {
                             HTMLText(html: StepTemplateRenderer.render(stepDescription: step.stepDescription, reagents: stepReagents(for: step)))
                             if hasRunningTimer(for: step) {
                                 PulsingTimerIndicator()
                             }
-                            if focusedStepClientID == nil, PlatformWindowPreference.prefersSeparateWindow {
+                            if !showsNotebook, focusedStepClientID == nil, PlatformWindowPreference.prefersSeparateWindow {
                                 Spacer()
                                 Button {
                                     openWindow(id: "step-session-window", value: StepSessionWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID, stepClientID: step.clientID))
@@ -435,13 +466,46 @@ struct SessionDetailView: View {
                                 .help("Open Step in New Window")
                             }
                         }
-                        StepTimerView(sessionServerID: sessionServerID, sessionClientID: sessionClientID, step: step) {
-                            if let sessionServerID {
-                                await refreshTimeKeepers(sessionServerID: sessionServerID)
+                        if showsNotebook, step.stepDuration != nil {
+                            DisclosureGroup("Timer", isExpanded: Binding(
+                                get: { expandedNotebookTimers.contains(step.clientID) || hasRunningTimer(for: step) },
+                                set: { expanded in
+                                    if expanded {
+                                        expandedNotebookTimers.insert(step.clientID)
+                                    } else {
+                                        expandedNotebookTimers.remove(step.clientID)
+                                    }
+                                }
+                            )) {
+                                stepTimer(for: step)
                             }
+                        } else {
+                            stepTimer(for: step)
+                        }
+                        if showsNotebook {
+                            Button {
+                                annotationTargetStep = step
+                            } label: {
+                                Label("Add to Step…", systemImage: "plus")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("addStepAnnotationButton")
                         }
                     }
-                    ForEach(annotations(for: step)) { annotation in
+                    .padding(showsNotebook ? 14 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background {
+                        if showsNotebook {
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.accentColor.opacity(0.08))
+                        }
+                    }
+                    .listRowSeparator(showsNotebook ? .hidden : .automatic)
+
+                    if showsNotebook, !stepAnnotations.isEmpty {
+                        notebookEntryHeading("Annotations", identifier: "notebookAnnotationsHeading")
+                    }
+                    ForEach(stepAnnotations) { annotation in
                         Group {
                             if annotation.annotationType == "audio" {
                                 AudioAnnotationPreview(
@@ -490,6 +554,8 @@ struct SessionDetailView: View {
                             }
                         }
                         .opacity(annotation.scratched ? 0.5 : 1)
+                        .padding(.leading, showsNotebook ? 14 : 0)
+                        .listRowSeparator(showsNotebook ? .hidden : .automatic)
                         .listRowBackground(rowHighlightColor(for: annotation.serverID))
                         .id(annotation.serverID ?? -1)
                         .swipeActions(edge: .leading) {
@@ -536,16 +602,24 @@ struct SessionDetailView: View {
                             .accessibilityIdentifier("deleteStepAnnotationMenuButton")
                         }
                     }
-                    ForEach(stepVariations(for: step)) { variation in
-                        Text("Variation: \(variation.variationDescription) (\(HumanReadableDuration.format(seconds: variation.variationDuration)))")
+                    if showsNotebook, !variations.isEmpty {
+                        notebookEntryHeading("Variations", identifier: "notebookVariationsHeading")
+                    }
+                    ForEach(variations) { variation in
+                        let value = "\(variation.variationDescription) (\(HumanReadableDuration.format(seconds: variation.variationDuration)))"
+                        Text(showsNotebook ? value : "Variation: \(value)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .padding(.leading, showsNotebook ? 14 : 0)
+                            .listRowSeparator(showsNotebook ? .hidden : .automatic)
                     }
-                    Button("Add Annotation…") {
-                        annotationTargetStep = step
+                    if !showsNotebook {
+                        Button("Add Annotation…") {
+                            annotationTargetStep = step
+                        }
+                        .accessibilityIdentifier("addStepAnnotationButton")
                     }
-                    .accessibilityIdentifier("addStepAnnotationButton")
-                    if sessionServerID != nil, step.serverID != nil {
+                    if !showsNotebook, sessionServerID != nil, step.serverID != nil {
                         Button {
                             variationTargetStep = step
                         } label: {
@@ -554,17 +628,19 @@ struct SessionDetailView: View {
                         .accessibilityIdentifier("addVariationButton")
                     }
                 } header: {
-                    HStack(spacing: 6) {
-                        Text(step.section?.sectionDescription ?? "Untitled Section")
-                        if hasRunningTimer(for: step) {
-                            PulsingTimerIndicator()
-                        }
-                        if currentSession?.lastViewedStepClientID == step.clientID {
-                            Image(systemName: "bookmark.fill")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel("Last viewed step")
-                                .accessibilityIdentifier("lastViewedStepBookmark")
+                    if !showsNotebook {
+                        HStack(spacing: 6) {
+                            Text(step.section?.sectionDescription ?? "Untitled Section")
+                            if hasRunningTimer(for: step) {
+                                PulsingTimerIndicator()
+                            }
+                            if currentSession?.lastViewedStepClientID == step.clientID {
+                                Image(systemName: "bookmark.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel("Last viewed step")
+                                    .accessibilityIdentifier("lastViewedStepBookmark")
+                            }
                         }
                     }
                 }
@@ -572,10 +648,70 @@ struct SessionDetailView: View {
                 .onAppear { markStepViewed(step) }
             }
             }
+            if showsNotebook {
+                sessionNotes
+            }
         }
-        .navigationTitle(focusedStepClientID == nil ? "Session" : "Step")
+    }
+
+    private func notebookEntryHeading(_ title: String, identifier: String) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 14)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(identifier)
+            .listRowSeparator(.hidden)
+    }
+
+    private func stepTimer(for step: CachedProtocolStep) -> some View {
+        StepTimerView(sessionServerID: sessionServerID, sessionClientID: sessionClientID, step: step) {
+            if let sessionServerID {
+                await refreshTimeKeepers(sessionServerID: sessionServerID)
+            }
+        }
+    }
+
+    var body: some View {
+        ScrollViewReader { scrollProxy in
+        Group {
+            if showsNotebook {
+                sessionPage.listStyle(.plain)
+            } else {
+                sessionPage
+            }
+        }
+        .navigationTitle(showsNotebook ? (currentSession?.name ?? "Session") : (focusedStepClientID == nil ? "Session" : "Step"))
         .toolbar {
-            if focusedStepClientID == nil, !protocols.isEmpty {
+            if focusedStepClientID == nil {
+                ToolbarItem {
+                    Button {
+                        prefersSessionNotebook.toggle()
+                    } label: {
+                        Label(showsNotebook ? "Standard View" : "Notebook View", systemImage: showsNotebook ? "list.bullet" : "book")
+                    }
+                    .accessibilityIdentifier("toggleSessionNotebookButton")
+                }
+            }
+            if showsNotebook {
+                ToolbarItem {
+                    Menu {
+                        if currentSession?.serverID != nil {
+                            Button("Edit Session", systemImage: "pencil") {
+                                isShowingEditSheet = true
+                            }
+                            Button("Refresh", systemImage: "arrow.clockwise") {
+                                Task { await refreshFromServer() }
+                            }
+                            .disabled(isRefreshing)
+                        }
+                        Toggle("Hide Scratched", isOn: $hideScratched)
+                    } label: {
+                        Label("Session Details", systemImage: "ellipsis.circle")
+                    }
+                }
+            }
+            if !showsNotebook, focusedStepClientID == nil, !protocols.isEmpty {
                 ToolbarItem {
                     Picker("Mode", selection: $isProtocolMode) {
                         Text("Protocol").tag(true)
@@ -585,7 +721,7 @@ struct SessionDetailView: View {
                     .accessibilityIdentifier("sessionModePicker")
                 }
             }
-            if focusedStepClientID == nil, isProtocolMode, protocols.count > 1 {
+            if focusedStepClientID == nil, (showsNotebook || isProtocolMode), protocols.count > 1 {
                 ToolbarItem {
                     Picker("Protocol", selection: $selectedProtocolIndex) {
                         ForEach(protocols.indices, id: \.self) { index in
@@ -609,91 +745,93 @@ struct SessionDetailView: View {
                     .accessibilityIdentifier("openBenchModeButton")
                 }
             }
-            ToolbarItem {
-                Toggle(isOn: $hideScratched) {
-                    Label("Hide Scratched", systemImage: hideScratched ? "eye.slash.fill" : "eye.slash")
-                }
-                .toggleStyle(.button)
-                .accessibilityIdentifier("hideScratchedToggle")
-            }
-            if focusedStepClientID == nil, PlatformWindowPreference.prefersSeparateWindow {
+            if !showsNotebook {
                 ToolbarItem {
-                    Button {
-                        openWindow(id: "session-detail-window", value: SessionDetailWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID))
-                    } label: {
-                        Label("Open in New Window", systemImage: "macwindow.badge.plus")
+                    Toggle(isOn: $hideScratched) {
+                        Label("Hide Scratched", systemImage: hideScratched ? "eye.slash.fill" : "eye.slash")
                     }
-                    .accessibilityIdentifier("openSessionInWindowButton")
+                    .toggleStyle(.button)
+                    .accessibilityIdentifier("hideScratchedToggle")
                 }
-            }
-            #if os(iOS)
-            if currentSession != nil {
-                ToolbarItem(placement: .secondaryAction) {
-                    let isPinnedToWatch = appSession.watchBenchSync.isPinned(sessionClientID)
-                    Button {
-                        appSession.watchBenchSync.togglePinned(sessionClientID, appSession: appSession)
-                    } label: {
-                        Label(
-                            isPinnedToWatch ? "Pinned to Apple Watch" : "Pin to Apple Watch",
-                            systemImage: isPinnedToWatch ? "applewatch.radiowaves.left.and.right" : "applewatch"
-                        )
-                    }
-                    .accessibilityIdentifier("pinSessionToWatchButton")
-                }
-            }
-            #endif
-            if currentSession?.serverID != nil {
-                ToolbarItem {
-                    Button {
-                        Task { await refreshFromServer() }
-                    } label: {
-                        if isRefreshing {
-                            ProgressView()
-                        } else {
-                            Label("Refresh", systemImage: "arrow.clockwise")
-                        }
-                    }
-                    .disabled(isRefreshing)
-                    .accessibilityIdentifier("refreshSessionButton")
-                }
-                ToolbarItem {
-                    Button {
-                        isShowingEditSheet = true
-                    } label: {
-                        Label("Edit Session", systemImage: "pencil")
-                    }
-                    .accessibilityIdentifier("editSessionButton")
-                }
-                ToolbarItem {
-                    Button {
-                        isShowingProtocolsIOExportSheet = true
-                    } label: {
-                        Label("Export to protocols.io…", systemImage: "link")
-                    }
-                    .accessibilityIdentifier("exportSessionToProtocolsIOButton")
-                }
-                if isOwner {
+                if focusedStepClientID == nil, PlatformWindowPreference.prefersSeparateWindow {
                     ToolbarItem {
                         Button {
-                            isShowingAccessSheet = true
+                            openWindow(id: "session-detail-window", value: SessionDetailWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID))
                         } label: {
-                            Label("Manage Access", systemImage: "person.2.badge.gearshape")
+                            Label("Open in New Window", systemImage: "macwindow.badge.plus")
                         }
-                        .accessibilityIdentifier("manageSessionAccessButton")
+                        .accessibilityIdentifier("openSessionInWindowButton")
                     }
                 }
-                ToolbarItem {
-                    Button(role: .destructive) {
-                        Task { await deleteSession() }
-                    } label: {
-                        if isDeleting {
-                            ProgressView()
-                        } else {
-                            Label("Delete Session", systemImage: "trash")
+            #if os(iOS)
+                if currentSession != nil {
+                    ToolbarItem(placement: .secondaryAction) {
+                        let isPinnedToWatch = appSession.watchBenchSync.isPinned(sessionClientID)
+                        Button {
+                            appSession.watchBenchSync.togglePinned(sessionClientID, appSession: appSession)
+                        } label: {
+                            Label(
+                                isPinnedToWatch ? "Pinned to Apple Watch" : "Pin to Apple Watch",
+                                systemImage: isPinnedToWatch ? "applewatch.radiowaves.left.and.right" : "applewatch"
+                            )
+                        }
+                        .accessibilityIdentifier("pinSessionToWatchButton")
+                    }
+                }
+            #endif
+                if currentSession?.serverID != nil {
+                    ToolbarItem {
+                        Button {
+                            Task { await refreshFromServer() }
+                        } label: {
+                            if isRefreshing {
+                                ProgressView()
+                            } else {
+                                Label("Refresh", systemImage: "arrow.clockwise")
+                            }
+                        }
+                        .disabled(isRefreshing)
+                        .accessibilityIdentifier("refreshSessionButton")
+                    }
+                    ToolbarItem {
+                        Button {
+                            isShowingEditSheet = true
+                        } label: {
+                            Label("Edit Session", systemImage: "pencil")
+                        }
+                        .accessibilityIdentifier("editSessionButton")
+                    }
+                    ToolbarItem {
+                        Button {
+                            isShowingProtocolsIOExportSheet = true
+                        } label: {
+                            Label("Export to protocols.io…", systemImage: "link")
+                        }
+                        .accessibilityIdentifier("exportSessionToProtocolsIOButton")
+                    }
+                    if isOwner {
+                        ToolbarItem {
+                            Button {
+                                isShowingAccessSheet = true
+                            } label: {
+                                Label("Manage Access", systemImage: "person.2.badge.gearshape")
+                            }
+                            .accessibilityIdentifier("manageSessionAccessButton")
                         }
                     }
-                    .disabled(isDeleting)
-                    .accessibilityIdentifier("deleteSessionButton")
+                    ToolbarItem {
+                        Button(role: .destructive) {
+                            Task { await deleteSession() }
+                        } label: {
+                            if isDeleting {
+                                ProgressView()
+                            } else {
+                                Label("Delete Session", systemImage: "trash")
+                            }
+                        }
+                        .disabled(isDeleting)
+                        .accessibilityIdentifier("deleteSessionButton")
+                    }
                 }
             }
         }
@@ -769,6 +907,10 @@ struct SessionDetailView: View {
             }
             AddAnnotationSheet(
                 scope: .step(step),
+                sessionName: currentSession?.name ?? "Session",
+                stepInstruction: StepTemplateRenderer.renderPlainText(
+                    stepDescription: step.stepDescription, reagents: stepReagents(for: step)
+                ),
                 sessionServerID: sessionServerID,
                 sessionClientID: sessionClientID,
                 onSaveText: { text in Task { await saveAnnotation(step: step, text: text) } },
@@ -809,6 +951,7 @@ struct SessionDetailView: View {
             }
             AddAnnotationSheet(
                 scope: .session,
+                sessionName: currentSession?.name ?? "Session",
                 sessionServerID: sessionServerID,
                 sessionClientID: sessionClientID,
                 onSaveText: { _ in },
@@ -851,7 +994,7 @@ struct SessionDetailView: View {
             try? await appSession.makeSyncServices().instrumentSync.refetchInstrumentUsage()
         }
         .task {
-            guard highlightAnnotationServerID == nil, focusedStepClientID == nil, isProtocolMode,
+            guard highlightAnnotationServerID == nil, focusedStepClientID == nil, (showsNotebook || isProtocolMode),
                   let lastViewedStepClientID = currentSession?.lastViewedStepClientID,
                   steps.contains(where: { $0.clientID == lastViewedStepClientID }) else { return }
             try? await Task.sleep(for: .milliseconds(300))

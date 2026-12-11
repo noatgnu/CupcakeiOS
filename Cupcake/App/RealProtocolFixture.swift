@@ -13,7 +13,7 @@ enum RealProtocolFixture {
         Section(
             name: "Overnight culture",
             stepDescriptions: [
-                "<p>Using a <span class=\"component-amount\">200 µL</span>  pipette tip, remove one of the colonies from the plate and drop the tip into <span class=\"component-amount\">300 mL</span>  LB broth medium, supplemented with <span class=\"component-amount\">50 mg/L</span>  kanamycin.</p><p></p>",
+                "<p>Using a <span class=\"component-amount\">200 µL</span>  pipette tip, remove one of the colonies from the plate and drop the tip into <cupcake-reagent name=\"LB broth medium\" scalable=\"true\"><span class=\"component-amount\">300 mL</span>  LB broth medium</cupcake-reagent>, supplemented with <span class=\"component-amount\">50 mg/L</span>  kanamycin.</p><p></p>",
                 "<p>Incubate at  <span class=\"component-temperature\">37 °C</span>  with  <span class=\"component-centrifuge\">180 rpm,  °C, </span>  -  <span class=\"component-centrifuge\">200 rpm,  °C, </span>  rotational shaking <span class=\"component-duration\">Overnight</span> .</p><figure><div class=\"component-note\"><p>The culture medium should become totally opaque in the morning.</p></div> </figure><figure></figure><figure></figure><figure></figure><figure></figure><p></p>",
             ],
             stepDurations: [
@@ -24,8 +24,8 @@ enum RealProtocolFixture {
         Section(
             name: "Phosphorylation",
             stepDescriptions: [
-                "<p></p><figure><div class=\"component-note\"><p>In order to produce <span class=\"component-amount\">1 mg</span>  of phosphorylated Rab10, it is necessary to phosphorylate <span class=\"component-amount\">9.0 mg</span>  -<span class=\"component-amount\">10.0 mg</span>  of purified Rab10 protein and then repurify the phosphorylated species. Hence the Rab10 protein from <span class=\"component-amount\">36 L</span>  of bacterial culture is required and must be prepared first. We combine the Rab10 protein from three <span class=\"component-amount\">12 L</span>  preparations for this purpose.</p><p></p></div> </figure><p>Mix <span class=\"component-amount\">10 mg</span>  (<span class=\"component-amount\">4 mL</span>  of Rab10 protein at <span class=\"component-amount\">2.5 mg</span> ) in SEC buffer I with <span class=\"component-amount\">4.0 mg</span>  of His-MST3 protein (  <span class=\"component-concentration\">3.5 mg/mL</span> ), <span class=\"component-amount\">0.25 mL</span>   <span class=\"component-concentration\">1 Molarity (M)</span>  Tris <span class=\"component-ph\">pH 8.0</span>  ( <span class=\"component-concentration\">50 millimolar (mM)</span>  f.c.), <span class=\"component-amount\">55 µL</span>   <span class=\"component-concentration\">1 Molarity (M)</span>  MgCl<sub>2</sub> (  <span class=\"component-concentration\">10 millimolar (mM)</span>  f.c.), and <span class=\"component-amount\">55 µL</span>   <span class=\"component-concentration\">0.2 Molarity (M)</span>  ATP ( <span class=\"component-concentration\">2 millimolar (mM)</span>  f.c.) and incubate at  <span class=\"component-temperature\">28 °C</span>  for <span class=\"component-duration\">16:00:00</span>  – <span class=\"component-duration\">20:00:00</span> .</p><p></p>",
-                "<p></p><figure><div class=\"component-note\"><p>Although MST3 is not a very potent Rab10 kinase, 90% of the Rab protein does become phosphorylated in these conditions.</p></div> </figure><p>After the phosphorylation reaction is completed, remove the kinase by depletion over a <span class=\"component-amount\">1 mL</span>  Ni-agarose bed.</p><figure><div class=\"component-note\"><p>Some losses occur, but <span class=\"component-amount\">8 mg</span>  of phosphorylated Rab10 can be recovered.</p><p></p></div> </figure><p></p><p></p>",
+                "<p></p><figure><div class=\"component-note\"><p>In order to produce <span class=\"component-amount\">1 mg</span>  of phosphorylated Rab10, it is necessary to phosphorylate <span class=\"component-amount\">9.0 mg</span>  -<span class=\"component-amount\">10.0 mg</span>  of purified Rab10 protein and then repurify the phosphorylated species. Hence the Rab10 protein from <span class=\"component-amount\">36 L</span>  of bacterial culture is required and must be prepared first. We combine the Rab10 protein from three <span class=\"component-amount\">12 L</span>  preparations for this purpose.</p><p></p></div> </figure><p>Mix <cupcake-reagent name=\"Rab10 protein\" scalable=\"true\"><span class=\"component-amount\">10 mg</span></cupcake-reagent>  (<cupcake-reagent name=\"Rab10 protein\" scalable=\"true\"><span class=\"component-amount\">4 mL</span>  of Rab10 protein</cupcake-reagent> at <span class=\"component-amount\">2.5 mg</span> ) in SEC buffer I with <cupcake-reagent name=\"His-MST3 protein\" scalable=\"true\"><span class=\"component-amount\">4.0 mg</span>  of His-MST3 protein</cupcake-reagent> (  <span class=\"component-concentration\">3.5 mg/mL</span> ), <cupcake-reagent name=\"Tris\" scalable=\"true\"><span class=\"component-amount\">0.25 mL</span>   <span class=\"component-concentration\">1 Molarity (M)</span>  Tris</cupcake-reagent> <span class=\"component-ph\">pH 8.0</span>  ( <span class=\"component-concentration\">50 millimolar (mM)</span>  f.c.), <cupcake-reagent name=\"MgCl₂\" scalable=\"true\"><span class=\"component-amount\">55 µL</span>   <span class=\"component-concentration\">1 Molarity (M)</span>  MgCl<sub>2</sub></cupcake-reagent> (  <span class=\"component-concentration\">10 millimolar (mM)</span>  f.c.), and <cupcake-reagent name=\"ATP\" scalable=\"true\"><span class=\"component-amount\">55 µL</span>   <span class=\"component-concentration\">0.2 Molarity (M)</span>  ATP</cupcake-reagent> ( <span class=\"component-concentration\">2 millimolar (mM)</span>  f.c.) and incubate at  <span class=\"component-temperature\">28 °C</span>  for <span class=\"component-duration\">16:00:00</span>  – <span class=\"component-duration\">20:00:00</span> .</p><p></p>",
+                "<p></p><figure><div class=\"component-note\"><p>Although MST3 is not a very potent Rab10 kinase, 90% of the Rab protein does become phosphorylated in these conditions.</p></div> </figure><p>After the phosphorylation reaction is completed, remove the kinase by depletion over a <cupcake-reagent name=\"Ni-agarose\"><span class=\"component-amount\">1 mL</span>  Ni-agarose bed</cupcake-reagent>.</p><figure><div class=\"component-note\"><p>Some losses occur, but <span class=\"component-amount\">8 mg</span>  of phosphorylated Rab10 can be recovered.</p><p></p></div> </figure><p></p><p></p>",
             ],
             stepDurations: [
                 129600,
@@ -35,9 +35,9 @@ enum RealProtocolFixture {
         Section(
             name: "Transformation of plasmid into competent bacteria",
             stepDescriptions: [
-                "<p>Mix <span class=\"component-amount\">10 µL</span>  of pET28a 6HIS Thrombin Rab10 1-181 plasmid (around  <span class=\"component-concentration\">50 ng/µl</span> ) with <span class=\"component-amount\">50 µL</span> -<span class=\"component-amount\">100 µL</span>  of the competent BL21(DE3) cells and incubate  <span class=\"component-temperature\">On ice</span>  for <span class=\"component-duration\">00:30:00</span> .</p><p></p>",
+                "<p>Mix <cupcake-reagent name=\"pET28a 6HIS Thrombin Rab10 1-181 plasmid\"><span class=\"component-amount\">10 µL</span>  of pET28a 6HIS Thrombin Rab10 1-181 plasmid</cupcake-reagent> (around  <span class=\"component-concentration\">50 ng/µl</span> ) with <span class=\"component-amount\">50 µL</span> -<span class=\"component-amount\">100 µL</span>  of the competent BL21(DE3) cells and incubate  <span class=\"component-temperature\">On ice</span>  for <span class=\"component-duration\">00:30:00</span> .</p><p></p>",
                 "<p>Transfer the vial to a heat block equilibrated at  <span class=\"component-temperature\">42 °C</span>  and leave for <span class=\"component-duration\">00:00:50</span> .</p><p></p>",
-                "<p>Transfer the vial back into ice and add <span class=\"component-amount\">1 mL</span>  SOC medium and mix gently.</p><p></p>",
+                "<p>Transfer the vial back into ice and add <cupcake-reagent name=\"SOC medium\"><span class=\"component-amount\">1 mL</span>  SOC medium</cupcake-reagent> and mix gently.</p><p></p>",
                 "<p>Incubate for <span class=\"component-duration\">04:00:00</span>  at  <span class=\"component-temperature\">37 °C</span>   for recovery.</p><p></p>",
                 "<p>Plate <span class=\"component-amount\">0.1 mL</span>  of the transformation onto a LB broth/agar plate supplemented with  <span class=\"component-concentration\">50 µg/ml</span>  kanamycin.</p><p></p>",
                 "<p>Leave the plate <span class=\"component-duration\">Overnight</span>  in a  <span class=\"component-temperature\">37 °C</span>  incubator.</p><p></p>",
@@ -70,25 +70,25 @@ enum RealProtocolFixture {
                 "<p>Settings: 6 – 8 pulses of <span class=\"component-duration\">00:00:15</span>  with <span class=\"component-duration\">00:00:15</span>  pauses. Set the amplitude to 50%.</p><p></p>",
                 "<p>Transfer the sonicated suspension into <span class=\"component-amount\">50 mL</span>  Beckman polypropylene centrifuge vials and sediment the insoluble material by centrifugation for <span class=\"component-duration\">00:25:00</span>  at  <span class=\"component-centrifuge\">40000 x g,  °C, </span>  an  <span class=\"component-temperature\">4 °C</span>  using a 25.50 or a 30.50 rotor in a Beckman Avanti centrifuge.</p><p></p>",
                 "<p>Recover the supernatants by carefully decanting them into a <span class=\"component-amount\">500 mL</span>  Corning PP conical centrifuge tube.</p><p></p>",
-                "<p>During the centrifugation step equilibrate <span class=\"component-amount\">3.0 mL</span>  Ni-agarose <span class=\"component-amount\">6 mL</span>  of a 50% slurry, sufficient for a <span class=\"component-amount\">12 L</span>  expression) by washing it three times with Milli Q water and once with cell collection buffer.</p><p></p>",
+                "<p>During the centrifugation step equilibrate <cupcake-reagent name=\"Ni-agarose\"><span class=\"component-amount\">3.0 mL</span>  Ni-agarose</cupcake-reagent> <span class=\"component-amount\">6 mL</span>  of a 50% slurry, sufficient for a <span class=\"component-amount\">12 L</span>  expression) by washing it three times with Milli Q water and once with cell collection buffer.</p><p></p>",
                 "<p>Add a 50% slurry of the washed Ni-agarose in collection buffer to the lysate and incubate the mix on a Roller Mixer for <span class=\"component-duration\">01:30:00</span>  in a cold room set at  <span class=\"component-temperature\">4 °C</span> .</p><p></p>",
                 "<p>Avoid excessive agitation and especially formation of foam.</p>",
                 "<p>In the meanwhile, prepare and chill the Ni-wash buffer.</p>",
                 "<p>Carefully sediment the Ni-agarose by centrifugation using a Beckman J6 with a 4.2 rotor and suitable adaptors.</p>",
                 "<p>Centrifuge at  <span class=\"component-centrifuge\">1000 rpm,  °C, </span>  for <span class=\"component-duration\">00:05:00</span>  at  <span class=\"component-temperature\">4 °C</span> .</p><p></p>",
                 "<p>Remove the lid and carefully remove the supernatant containing the depleted lysate using a <span class=\"component-amount\">25 mL</span>  pipette, being careful not to disturb the Ni-agarose.</p><p></p>",
-                "<p>Add <span class=\"component-amount\">6 mL</span>  of Ni-wash buffer.</p><p></p>",
+                "<p><cupcake-reagent name=\"Ni-wash buffer\">Add <span class=\"component-amount\">6 mL</span>  of Ni-wash buffer</cupcake-reagent>.</p><p></p>",
                 "<p>Prepare a <span class=\"component-amount\">1000 µL</span>  pipette tip by removing <span class=\"component-amount\">5 mm</span>  – <span class=\"component-amount\">7 mm</span>  from the pointed end using scissors.</p><figure><div class=\"component-note\"><p> This allows it to be used to facilely resuspend the agarose.</p></div> </figure><p></p><p></p>",
                 "<p>Resuspend the Ni-agarose using a P1000 with such a modified blue tip and aliquot the Ni-agarose into a <span class=\"component-amount\">15 mL</span>  centrifuge vial.</p><p></p>",
-                "<p>Wash out any remaining agarose from the large vial with <span class=\"component-amount\">1 mL</span>  of Ni-wash buffer and pool with the first batch to maximise recovery.</p><p></p>",
+                "<p>Wash out any remaining agarose from the large vial <cupcake-reagent name=\"Ni-wash buffer\">with <span class=\"component-amount\">1 mL</span>  of Ni-wash buffer</cupcake-reagent> and pool with the first batch to maximise recovery.</p><p></p>",
                 "<p>Fill the <span class=\"component-amount\">15 mL</span>  vial to the top with Ni-wash buffer, mix well and sediment resin by centrifugation at  <span class=\"component-centrifuge\">1000 x g,  °C, </span>  for <span class=\"component-duration\">00:01:00</span>  using an Eppendorf 5810 R centrifuge.</p><p></p>",
                 "<p>Remove the Ni-wash buffer with a thin vacuum line and replace with fresh Ni-wash buffer. Repeat this step 5 times in total to thoroughly wash the resin.</p>",
-                "<p>Remove all Ni-wash buffer without disturbing the agarose bed and add <span class=\"component-amount\">1 mL</span>  of Ni-wash buffer.</p><p></p>",
-                "<p>Add 100U = <span class=\"component-amount\">100 µL</span>  Thrombin solution (1000 Units per ml) to the Ni-agarose and mix carefully but well.</p><p></p>",
+                "<p>Remove all Ni-wash buffer without disturbing the agarose bed <cupcake-reagent name=\"Ni-wash buffer\">and add <span class=\"component-amount\">1 mL</span>  of Ni-wash buffer</cupcake-reagent>.</p><p></p>",
+                "<p>Add 100U = <cupcake-reagent name=\"Thrombin solution\"><span class=\"component-amount\">100 µL</span>  Thrombin solution</cupcake-reagent> (1000 Units per ml) to the Ni-agarose and mix carefully but well.</p><p></p>",
                 "<p>Incubate the Ni-agarose with Thrombin for <span class=\"component-duration\">02:00:00</span>  at ambient temperature (  <span class=\"component-temperature\">20 °C</span>  –  <span class=\"component-temperature\">24 °C</span>  ) and mix occasionally.</p><p></p>",
                 "<p>Transfer the Ni-agarose into a Biorad <span class=\"component-amount\">5 mL</span>  Polyprep column and let the digested protein drip into a fresh <span class=\"component-amount\">15 mL</span>  vial.</p><p></p>",
-                "<p>Wash out the original <span class=\"component-amount\">15 mL</span>  vial with <span class=\"component-amount\">2 mL</span>  Ni-wash buffer and pool with the Ni-agarose in the Polyprep column. This improves recovery.</p><p></p>",
-                "<p>Finally, after the Ni-agarose has settled down add another <span class=\"component-amount\">2 mL</span>  of Ni-wash buffer to recover any remaining digested protein.</p><figure><div class=\"component-note\"><p> At this stage there should be <span class=\"component-amount\">5 mL</span>  – <span class=\"component-amount\">6 mL</span>  of a protein solution at  <span class=\"component-concentration\">1 mg/mL</span>  -  <span class=\"component-concentration\">2 mg/mL</span> .</p><p></p></div> </figure><p></p><p></p>",
+                "<p>Wash out the original <span class=\"component-amount\">15 mL</span>  vial <cupcake-reagent name=\"Ni-wash buffer\">with <span class=\"component-amount\">2 mL</span>  Ni-wash buffer</cupcake-reagent> and pool with the Ni-agarose in the Polyprep column. This improves recovery.</p><p></p>",
+                "<p>Finally, after the Ni-agarose has settled down <cupcake-reagent name=\"Ni-wash buffer\">add another <span class=\"component-amount\">2 mL</span>  of Ni-wash buffer</cupcake-reagent> to recover any remaining digested protein.</p><figure><div class=\"component-note\"><p> At this stage there should be <span class=\"component-amount\">5 mL</span>  – <span class=\"component-amount\">6 mL</span>  of a protein solution at  <span class=\"component-concentration\">1 mg/mL</span>  -  <span class=\"component-concentration\">2 mg/mL</span> .</p><p></p></div> </figure><p></p><p></p>",
             ],
             stepDurations: [
                 0,
@@ -121,7 +121,7 @@ enum RealProtocolFixture {
             name: "Chromatography on a Source 15 S HR10/10 column to separate phospho species",
             stepDescriptions: [
                 "<p>In order to separate the phospho species from each other and from the remaining unphosphorylated protein, employ cation exchange chromatography using a Source 15 S column.</p>",
-                "<p>To this end, pack an empty HR10/10 or GL 10/100 column with <span class=\"component-amount\">10 mL</span>  Source 15 S resin and use vacuum suction to obtain a homogenous well packed resin bed.</p><figure><div class=\"component-note\"><p>Ion exchange chromatography is a concentrating method, hence the load volume is not critical.</p></div> </figure><p></p><p></p>",
+                "<p>To this end, pack an empty HR10/10 or GL 10/100 column with <cupcake-reagent name=\"Source 15 S resin\"><span class=\"component-amount\">10 mL</span>  Source 15 S resin</cupcake-reagent> and use vacuum suction to obtain a homogenous well packed resin bed.</p><figure><div class=\"component-note\"><p>Ion exchange chromatography is a concentrating method, hence the load volume is not critical.</p></div> </figure><p></p><p></p>",
                 "<p>Therefore, dilute the monomeric Rab10 sample into the Low Salt buffer to reduce the ionic strength sufficiently for the protein to bind.</p>",
                 "<p>Equilibrate the Source 15 S HR10/10 with the IEX- buffers using an Äkta Pure or Purifier.</p>",
                 "<p>Dilute the pRab10 protein isolated from the gel filtration step tenfold into the IEX-Low Salt buffer.</p>",
@@ -162,10 +162,10 @@ enum RealProtocolFixture {
         Section(
             name: "Collection of cells and preparation of lysate",
             stepDescriptions: [
-                "<p>The following morning prepare <span class=\"component-amount\">0.5 L</span>  of cell collection buffer and chill  <span class=\"component-temperature\">On ice</span> .</p><p></p>",
+                "<p>The following morning prepare <cupcake-reagent name=\"cell collection buffer\"><span class=\"component-amount\">0.5 L</span>  of cell collection buffer</cupcake-reagent> and chill  <span class=\"component-temperature\">On ice</span> .</p><p></p>",
                 "<p>Decant the content of the <span class=\"component-amount\">2 L</span>  conical flasks into <span class=\"component-amount\">1 L</span>  Beckman centrifuge pots, close the pots with their screwcap lids and sediment the cells by centrifugation for <span class=\"component-duration\">00:25:00</span>  at  <span class=\"component-temperature\">4 °C</span>  at  <span class=\"component-centrifuge\">4200 rpm,  °C, </span>  using a Beckman J6 centrifuge with the 6 x <span class=\"component-amount\">1 L</span>  rotor (4.2).</p><p></p>",
                 "<p>Collect and open the pots and carefully decant the spent supernatant medium back into the flasks.</p><figure><div class=\"component-note\"><p>The flasks can now be sent for cleaning and autoclaving. The cell sediment in the pots is expected to have a volume of <span class=\"component-amount\">3 mL</span>  – <span class=\"component-amount\">6 mL</span> .</p><p></p></div> </figure><p></p>",
-                "<p>Add <span class=\"component-amount\">18 mL</span>  of cold cell collection buffer to the sediment.</p><p></p>",
+                "<p>Add <cupcake-reagent name=\"cell collection buffer\"><span class=\"component-amount\">18 mL</span>  of cold cell collection buffer</cupcake-reagent> to the sediment.</p><p></p>",
                 "<p>Transfer the <span class=\"component-amount\">1 L</span>  pots to the Infors incubator and set the temperature to  <span class=\"component-temperature\">14 °C</span>  and the rotation to  <span class=\"component-centrifuge\">110 rpm,  °C, </span> .</p><p></p>",
                 "<p>Leave the pots for <span class=\"component-duration\">00:30:00</span> , after which time the cell sediment should have completely resuspended.</p><p></p>",
                 "<p>Pool all suspensions into one of the 12 pots using a <span class=\"component-amount\">25 mL</span>  pipette and a good pipettor.</p><p></p>",
@@ -200,13 +200,13 @@ enum RealProtocolFixture {
         Section(
             name: "Set up cells and induce expression",
             stepDescriptions: [
-                "<p>Decant 12 x <span class=\"component-amount\">1 L</span>  LB broth medium into 12 x <span class=\"component-amount\">2 L</span>  conical flasks.</p><p></p>",
-                "<p>Supplement each flask/litre with <span class=\"component-amount\">1 mL</span>  of  <span class=\"component-concentration\">50 mg/mL</span>  Kanamycin Monosulphate.</p><p></p>",
+                "<p>Decant 12 x <cupcake-reagent name=\"LB broth medium\" scalable=\"true\"><span class=\"component-amount\">1 L</span>  LB broth medium</cupcake-reagent> into 12 x <span class=\"component-amount\">2 L</span>  conical flasks.</p><p></p>",
+                "<p>Supplement each flask/litre with <cupcake-reagent name=\"Kanamycin Monosulphate\" scalable=\"true\"><span class=\"component-amount\">1 mL</span>  of  <span class=\"component-concentration\">50 mg/mL</span>  Kanamycin Monosulphate</cupcake-reagent>.</p><p></p>",
                 "<p>Mix and add <span class=\"component-amount\">10 mL</span>  – <span class=\"component-amount\">25 mL</span>  of the overnight culture into each flask.</p><p></p>",
                 "<p>Incubate for <span class=\"component-duration\">04:00:00</span>  at  <span class=\"component-temperature\">37 °C</span> , using an Infors Shaker-Incubator set at  <span class=\"component-centrifuge\">200 rpm,  °C, </span> .</p><p></p>",
                 "<p>Sample two or three of the expressions by removing <span class=\"component-amount\">1 mL</span>  medium and comparing the optical density at <span class=\"component-amount\">600 nm</span>  with fresh LB medium, using a WPA cell densitometer or a spectrometer.</p><p></p>",
                 "<p>When the OD<sub>600</sub> has reached 0.7-0.9, change the temperature setting of the Infors incubator to  <span class=\"component-temperature\">16 °C</span>  and incubate the cells for at least another hour, all the while shaking at  <span class=\"component-centrifuge\">200 rpm,  °C, </span> .</p><p></p>",
-                "<p>When the flasks have cooled down to  <span class=\"component-temperature\">20 °C</span>  or lower, induce Rab10 expression by supplementing the medium with  <span class=\"component-concentration\">0.1 millimolar (mM)</span>  IPTG, e.g. with <span class=\"component-amount\">100 µL</span>  of a  <span class=\"component-concentration\">1 Molarity (M)</span>  IPTG stock solution to each litre.</p><p></p>",
+                "<p>When the flasks have cooled down to  <span class=\"component-temperature\">20 °C</span>  or lower, induce Rab10 expression by supplementing the medium with  <span class=\"component-concentration\">0.1 millimolar (mM)</span>  IPTG, e.g. with <cupcake-reagent name=\"IPTG\" scalable=\"true\"><span class=\"component-amount\">100 µL</span>  of a  <span class=\"component-concentration\">1 Molarity (M)</span>  IPTG stock solution</cupcake-reagent> to each litre.</p><p></p>",
                 "<p>Leave the cells to express the protein for <span class=\"component-duration\">Overnight</span>  at  <span class=\"component-temperature\">16 °C</span> .</p><p></p>",
             ],
             stepDurations: [
@@ -222,9 +222,87 @@ enum RealProtocolFixture {
         ),
     ]
 
-    static func seed(into context: ModelContext) {
-        let protocolModel = CachedProtocol(serverID: 1, protocolTitle: "Expression and purification of Rab10 (1-181)", enabled: true)
+    private struct ReagentKey: Hashable {
+        let name: String
+        let unit: String
+    }
+
+    private static let reagentMarkup = try! NSRegularExpression(
+        pattern: #"<cupcake-reagent name="([^"]+)"( scalable="true")?>(.*?)<span class="component-amount">([0-9]+(?:\.[0-9]+)?) ([^<]+)</span>(.*?)</cupcake-reagent>"#
+    )
+
+    private struct ReagentSeeder {
+        let context: ModelContext
+        private var catalog: [ReagentKey: CachedReagent] = [:]
+        private var nextStepReagentID: Int64 = 1
+
+        init(context: ModelContext) {
+            self.context = context
+        }
+
+        mutating func attach(to step: CachedProtocolStep) {
+            let source = step.stepDescription as NSString
+            let description = NSMutableString(string: step.stepDescription)
+            let matches = reagentMarkup.matches(in: step.stepDescription, range: NSRange(location: 0, length: source.length))
+            for match in matches.reversed() {
+                let name = source.substring(with: match.range(at: 1))
+                let scalable = match.range(at: 2).location != NSNotFound
+                let prefix = source.substring(with: match.range(at: 3))
+                let amount = source.substring(with: match.range(at: 4))
+                let unit = source.substring(with: match.range(at: 5))
+                var suffix = source.substring(with: match.range(at: 6))
+                guard let quantity = Double(amount) else { continue }
+
+                let key = ReagentKey(name: name, unit: unit)
+                let reagent: CachedReagent
+                if let existing = catalog[key] {
+                    reagent = existing
+                } else {
+                    reagent = CachedReagent(serverID: Int64(catalog.count + 1), name: name, unit: unit)
+                    context.insert(reagent)
+                    catalog[key] = reagent
+                }
+
+                let id = nextStepReagentID
+                nextStepReagentID += 1
+                context.insert(CachedStepReagent(
+                    serverID: id,
+                    stepClientID: step.clientID,
+                    reagentClientID: reagent.clientID,
+                    quantity: quantity,
+                    scalable: scalable
+                ))
+
+                if let nameRange = suffix.range(of: name) {
+                    suffix.replaceSubrange(nameRange, with: "%\(id).name%")
+                }
+                let quantityField = scalable ? "scaled_quantity" : "quantity"
+                let template = "\(prefix)%\(id).\(quantityField)% %\(id).unit%\(suffix)"
+                description.replaceCharacters(in: match.range, with: template)
+            }
+            step.stepDescription = description as String
+        }
+    }
+
+    static func seed(into context: ModelContext, includeNotebookSession: Bool = false) {
+        let protocolModel = CachedProtocol(
+            serverID: 1,
+            protocolTitle: "Expression and purification of Rab10 (1-181)",
+            protocolDescription: "<p>Expression, phosphorylation, purification and quality control of Rab10 (1-181).</p>",
+            enabled: true
+        )
         context.insert(protocolModel)
+        let session = includeNotebookSession ? CachedSession(
+            name: "Rab10 Expression and Purification",
+            enabled: true,
+            isRunning: false,
+            status: "ready",
+            protocolClientIDs: [protocolModel.clientID]
+        ) : nil
+        if let session {
+            context.insert(session)
+        }
+        var reagentSeeder = ReagentSeeder(context: context)
         var stepServerID: Int64 = 1
         for (sectionIndex, section) in sections.enumerated() {
             let sectionModel = CachedProtocolSection(serverID: Int64(sectionIndex + 1), sectionDescription: section.name, order: sectionIndex, protocolModel: protocolModel)
@@ -232,6 +310,14 @@ enum RealProtocolFixture {
             for (stepIndex, description) in section.stepDescriptions.enumerated() {
                 let step = CachedProtocolStep(serverID: stepServerID, stepDescription: description, order: stepIndex, stepDuration: section.stepDurations[stepIndex], section: sectionModel)
                 context.insert(step)
+                reagentSeeder.attach(to: step)
+                if let session, stepServerID == 1 {
+                    context.insert(CachedStepAnnotation(
+                        sessionClientID: session.clientID,
+                        stepClientID: step.clientID,
+                        annotationText: "Selected an isolated colony. Labelled the flask Rab10-01."
+                    ))
+                }
                 stepServerID += 1
             }
         }

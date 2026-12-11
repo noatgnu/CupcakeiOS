@@ -46,6 +46,17 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureProtocolAndSessionManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+        captureProtocols(in: app)
+        captureSessions(in: app)
+    }
+
+    @MainActor
     func testCaptureProjectHistoryManualSteps() async throws {
         let fixture = ManualProjectHistoryFixture(baseURL: baseURL, jobName: "HEp-3 dormancy metadata review")
         addTeardownBlock { await fixture.cleanUp() }
@@ -88,6 +99,59 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         let savedValue = try await fixture.savedValue()
         XCTAssertEqual(savedValue, fixture.suggestedValue)
         captureScreenshot(lineup: "steps-macos", name: "job-project-suggestion-saved", caption: "The job metadata shows the organism value after saving.", in: app)
+    }
+
+    @MainActor
+    func testCaptureNotebookView() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-seed-notebook-session"]
+        app.launch()
+        let offline = app.buttons["continueOfflineButton"]
+        XCTAssertTrue(offline.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(offline)
+        openTab("Protocols", in: app)
+        let protocolRow = findStaticText(containing: "Expression and purification of Rab10", in: app)
+        XCTAssertTrue(protocolRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(protocolRow)
+        let section = findStaticText(containing: "Overnight culture", in: app)
+        XCTAssertTrue(section.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(section)
+        let firstStep = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "stepRow_")).firstMatch
+        XCTAssertTrue(firstStep.waitForExistence(timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "rab10-protocol-section", caption: "The Overnight culture section of the Rab10 protocol.", in: app)
+        waitUntilHittableAndTap(firstStep)
+        XCTAssertTrue(waitForTextAppearing("LB broth medium", in: app, timeout: 10))
+        captureScreenshot(lineup: "steps-macos", name: "rab10-protocol-step", caption: "The step details show the resolved templates and the linked reagent.", in: app)
+        openTab("Sessions", in: app)
+
+        let session = findStaticText(containing: "Rab10 Expression and Purification", in: app)
+        XCTAssertTrue(session.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(session)
+
+        let mode = app.radioGroups["sessionModePicker"]
+        if mode.exists {
+            tapToolbarAction(identifier: "toggleSessionNotebookButton", label: "Notebook View", in: app)
+        }
+        XCTAssertTrue(mode.waitForNonExistence(timeout: 5))
+        let add = app.buttons.matching(identifier: "addStepAnnotationButton").firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        for identifier in ["notebookSectionHeading", "notebookStepHeading", "notebookAnnotationsHeading"] {
+            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: identifier).firstMatch.waitForExistence(timeout: 5))
+        }
+        captureScreenshot(lineup: "steps-macos", name: "rab10-notebook", caption: "Notebook View shows the protocol and step annotations together.", in: app)
+
+        scrollDetailDown(untilVisible: add, in: app)
+        waitUntilHittableAndTap(add)
+        XCTAssertTrue(app.buttons["annotationKind_text"].waitForExistence(timeout: 8))
+        let destination = app.descendants(matching: .any).matching(identifier: "annotationDestination").firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        XCTAssertTrue([destination.label, destination.value as? String ?? ""].joined(separator: " ").contains("Overnight culture"))
+        let annotationWindow = app.windows.containing(.button, identifier: "annotationKind_text").firstMatch
+        captureScreenshot(lineup: "steps-macos", name: "rab10-notebook-add", caption: "Add to Step opens the available annotation tools.", window: annotationWindow, in: app)
+        app.typeKey(.escape, modifierFlags: [])
+
+        tapToolbarAction(identifier: "toggleSessionNotebookButton", label: "Standard View", in: app)
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -493,19 +557,19 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         XCTAssertTrue(titleField.waitForExistence(timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "protocol-01-create", caption: "New Protocol prompts for a title, optional description, and visibility.", in: app)
 
-        replaceText(in: titleField, with: "HEp-3 Cell Lysis and Tryptic Digestion", in: app)
+        replaceText(in: titleField, with: "Expression and purification of Rab10 (1-181)", in: app)
         let descriptionField = firstExisting(app.textViews["newProtocolDescriptionField"], app.textFields["newProtocolDescriptionField"])
         if descriptionField.waitForExistence(timeout: 3) {
             descriptionField.click()
-            descriptionField.typeText("Lysis and in-solution trypsin/Lys-C digestion of HEp-3 cell pellets for label-free LC-MS/MS.")
+            descriptionField.typeText("Expression, phosphorylation, purification and quality control of Rab10 (1-181).")
         }
         captureScreenshot(lineup: "steps-macos", name: "protocol-02-filled", caption: "Filling in the title and description for the protocol.", in: app)
 
         waitUntilHittableAndTap(app.buttons["createProtocolButton"])
-        XCTAssertTrue(waitForTextAppearing("HEp-3 Cell Lysis and Tryptic Digestion", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Expression and purification of Rab10 (1-181)", in: app, timeout: 10))
         captureScreenshot(lineup: "gui-macos", name: "protocols-list", caption: "Protocols: your lab's reusable, versioned procedures.", in: app)
 
-        let protocolRow = findStaticText(containing: "HEp-3 Cell Lysis and Tryptic Digestion", in: app)
+        let protocolRow = findStaticText(containing: "Expression and purification of Rab10 (1-181)", in: app)
         waitUntilHittableAndTap(protocolRow)
         XCTAssertTrue(app.buttons["addSectionButton"].waitForExistence(timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "protocol-03-detail", caption: "The new protocol opens on its detail pane, ready for sections.", in: app)
@@ -520,11 +584,11 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(renameSectionButton)
         let sectionField = firstExisting(app.textFields["addTextSheetField"], app.textViews["addTextSheetField"])
         XCTAssertTrue(sectionField.waitForExistence(timeout: 10))
-        replaceText(in: sectionField, with: "Cell lysis in RIPA buffer", in: app)
+        replaceText(in: sectionField, with: "Overnight culture", in: app)
         captureScreenshot(lineup: "steps-macos", name: "protocol-04-add-section", caption: "Renaming the newly added section in Edit Section.", in: app)
 
         waitUntilHittableAndTap(app.buttons["addTextSheetSaveButton"])
-        XCTAssertTrue(waitForTextAppearing("Cell lysis in RIPA buffer", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Overnight culture", in: app, timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "protocol-05-section-added", caption: "The section view before steps are added.", in: app)
         captureProtocolStepAndManage(in: app)
     }
@@ -537,7 +601,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         let stepDescField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
         XCTAssertTrue(stepDescField.waitForExistence(timeout: 10))
         stepDescField.click()
-        stepDescField.typeText("Resuspend pellet in ice-cold RIPA buffer and incubate on ice.")
+        stepDescField.typeText("Transfer the selected colony into 300 mL LB broth medium.")
         let durationField = app.textFields["stepDurationField"]
         if durationField.exists {
             replaceText(in: durationField, with: "20", in: app)
@@ -545,7 +609,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         captureScreenshot(lineup: "steps-macos", name: "protocol-06-add-step", caption: "Adding a protocol step with its text and 20-minute duration.", in: app)
 
         waitUntilHittableAndTap(app.buttons["addStepSaveButton"])
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Transfer the selected colony", in: app, timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "protocol-07-step-added", caption: "The saved step with its duration shown underneath.", in: app)
 
         captureReagentTemplateTokens(in: app)
@@ -583,25 +647,25 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
 
         let reagentNameField = app.textFields["reagentNameField"]
         XCTAssertTrue(reagentNameField.waitForExistence(timeout: 10))
-        replaceText(in: reagentNameField, with: "Trypsin", in: app)
+        replaceText(in: reagentNameField, with: "LB broth medium", in: app)
         let suggestionButton = app.buttons["reagentSuggestionButton"]
         if suggestionButton.waitForExistence(timeout: 3) {
             waitUntilHittableAndTap(suggestionButton)
         } else {
-            replaceText(in: reagentNameField, with: "Trypsin Gold (MS Grade)", in: app)
+            replaceText(in: reagentNameField, with: "LB broth medium", in: app)
             let unitPicker = firstExisting(app.buttons["reagentUnitPicker"], app.popUpButtons["reagentUnitPicker"], app.otherElements["reagentUnitPicker"])
             if unitPicker.waitForExistence(timeout: 3) {
                 waitUntilHittableAndTap(unitPicker)
-                let ugOption = app.menuItems["ug"]
-                if ugOption.waitForExistence(timeout: 3) {
-                    waitUntilHittableAndTap(ugOption)
+                let millilitreOption = app.menuItems["mL"]
+                if millilitreOption.waitForExistence(timeout: 3) {
+                    waitUntilHittableAndTap(millilitreOption)
                 }
             }
         }
 
         let quantityField = app.textFields["reagentQuantityField"]
         XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
-        replaceText(in: quantityField, with: "20", in: app)
+        replaceText(in: quantityField, with: "300", in: app)
 
         waitUntilHittableAndTap(app.buttons["saveReagentButton"])
         Thread.sleep(forTimeInterval: 0.8)
@@ -612,7 +676,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
 
         let stepDescField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
         XCTAssertTrue(stepDescField.waitForExistence(timeout: 10))
-        replaceText(in: stepDescField, with: "Resuspend pellet in ice-cold RIPA buffer and incubate on ice. Add ", in: app)
+        replaceText(in: stepDescField, with: "Transfer the selected colony into ", in: app)
         captureScreenshot(lineup: "steps-macos", name: "protocol-13-insert-reagent-button", caption: "The Insert Reagent button opens a picker of attached reagents and their properties.", in: app)
 
         waitUntilHittableAndTap(app.buttons["insertReagentTokenButton"])
@@ -623,14 +687,14 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         stepDescField.typeText(" ")
         waitUntilHittableAndTap(app.buttons["insertReagentTokenButton"])
         waitUntilHittableAndTap(app.buttons["reagentTokenOption_Unit"])
-        stepDescField.typeText(" of ")
+        stepDescField.typeText(" ")
         waitUntilHittableAndTap(app.buttons["insertReagentTokenButton"])
         waitUntilHittableAndTap(app.buttons["reagentTokenOption_Name"])
         stepDescField.typeText(".")
         captureScreenshot(lineup: "steps-macos", name: "protocol-15-tokens-filled", caption: "A description built from literal text and inserted reagent tokens.", in: app)
 
         waitUntilHittableAndTap(app.buttons["addStepSaveButton"])
-        XCTAssertTrue(waitForTextAppearing("Trypsin Gold", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("LB broth medium", in: app, timeout: 10))
         Thread.sleep(forTimeInterval: 0.5)
         captureScreenshot(lineup: "steps-macos", name: "protocol-16-tokens-rendered", caption: "The saved step shows the resolved reagent values highlighted in place of the raw tokens.", in: app)
 
@@ -650,21 +714,21 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         XCTAssertTrue(nameField.waitForExistence(timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "session-01-create", caption: "New Session prompts for a run name, visibility, and attached protocols.", in: app)
 
-        replaceText(in: nameField, with: "HEp-3 Dormancy Run 1", in: app)
-        let protocolPickerRow = app.buttons["newSessionProtocolRow_HEp-3 Cell Lysis and Tryptic Digestion"]
+        replaceText(in: nameField, with: "Rab10 Overnight Culture", in: app)
+        let protocolPickerRow = app.buttons["newSessionProtocolRow_Expression and purification of Rab10 (1-181)"]
         if protocolPickerRow.waitForExistence(timeout: 5) {
             protocolPickerRow.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).click()
             Thread.sleep(forTimeInterval: 0.3)
         }
-        captureScreenshot(lineup: "steps-macos", name: "session-02-filled", caption: "Naming the session and selecting the HEp-3 protocol.", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "session-02-filled", caption: "Naming the session and selecting the Rab10 protocol.", in: app)
 
         waitUntilHittableAndTap(app.buttons["createSessionButton"])
-        XCTAssertTrue(waitForTextAppearing("HEp-3 Dormancy Run 1", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Rab10 Overnight Culture", in: app, timeout: 10))
         captureScreenshot(lineup: "gui-macos", name: "sessions-list", caption: "Sessions: your lab notebook for running a protocol step by step.", in: app)
 
-        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        let sessionRow = findStaticText(containing: "Rab10 Overnight Culture", in: app)
         waitUntilHittableAndTap(sessionRow)
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 15))
+        XCTAssertTrue(waitForTextAppearing("Transfer the selected colony", in: app, timeout: 15))
         captureScreenshot(lineup: "steps-macos", name: "session-03-detail", caption: "Selecting the session opens its attached protocol sections and steps.", in: app)
 
         let startTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "startStepTimerButton_")).firstMatch
@@ -685,11 +749,11 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         let noteField = firstExisting(app.textViews["noteTextField"], app.textFields["noteTextField"])
         XCTAssertTrue(noteField.waitForExistence(timeout: 8))
         noteField.click()
-        noteField.typeText("Pellets lysed cleanly in 200 uL RIPA buffer on ice.")
-        captureScreenshot(lineup: "steps-macos", name: "session-06-note-filled", caption: "Entering a text note observation for the current step.", in: app)
+        noteField.typeText("Selected an isolated colony. Labelled the flask Rab10-01.")
+        captureScreenshot(lineup: "steps-macos", name: "session-06-note-filled", caption: "Entering a text annotation for the current step.", in: app)
 
         waitUntilHittableAndTap(app.buttons["saveNoteButton"])
-        XCTAssertTrue(waitForTextAppearing("Pellets lysed cleanly", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Selected an isolated colony", in: app, timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "session-07-annotation-added", caption: "The saved note attached directly beneath the running step.", in: app)
     }
 

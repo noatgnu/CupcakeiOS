@@ -49,8 +49,9 @@ struct MainWindowRootView: View {
                 try? context.save()
             }
 
-            if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-real-protocol") {
-                RealProtocolFixture.seed(into: ModelContext(store))
+            let seedNotebookSession = ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-notebook-session")
+            if seedNotebookSession || ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-real-protocol") {
+                RealProtocolFixture.seed(into: ModelContext(store), includeNotebookSession: seedNotebookSession)
             }
         }
     }

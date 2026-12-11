@@ -40,6 +40,8 @@ enum AnnotationScope {
 
 struct AddAnnotationSheet: View {
     let scope: AnnotationScope
+    let sessionName: String
+    var stepInstruction: String? = nil
     let sessionServerID: Int64?
     let sessionClientID: UUID
 
@@ -72,8 +74,44 @@ struct AddAnnotationSheet: View {
         }
     }
 
+    private var destinationTitle: String {
+        switch scope {
+        case .session:
+            return "Session Notes · \(sessionName)"
+        case .step(let step):
+            if let section = step.section?.sectionDescription, !section.isEmpty {
+                return "Step in \(section) · \(sessionName)"
+            }
+            return "Protocol Step · \(sessionName)"
+        }
+    }
+
+    private var destinationHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Adding to")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(destinationTitle)
+                .font(.subheadline.weight(.semibold))
+            if let stepInstruction, !stepInstruction.isEmpty {
+                Text(stepInstruction)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("annotationDestination")
+    }
+
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            if selectedKind != nil {
+                destinationHeader
+                    .background(.bar)
+            }
             if isShowingVideoRecorder {
                 RecordMediaAnnotationSheet(initialMode: .video, onSaveLocally: saveRecordedMedia, onSaved: { dismiss() }, contextualVocabulary: contextualVocabulary)
             } else {
@@ -162,13 +200,26 @@ struct AddAnnotationSheet: View {
 
     private var kindPicker: some View {
         NavigationStack {
-            List(availableKinds) { kind in
-                Button {
-                    selectedKind = kind
-                } label: {
-                    Label(kind.label, systemImage: kind.systemImage)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    destinationHeader
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .leading)], spacing: 8) {
+                        ForEach(availableKinds) { kind in
+                            Button {
+                                selectedKind = kind
+                            } label: {
+                                Label(kind.label, systemImage: kind.systemImage)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 8)
+                            .accessibilityIdentifier("annotationKind_\(kind.rawValue)")
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom)
                 }
-                .accessibilityIdentifier("annotationKind_\(kind.rawValue)")
             }
             .navigationTitle("Add Annotation")
             .toolbar {
@@ -178,7 +229,7 @@ struct AddAnnotationSheet: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 320, minHeight: 360)
+        .frame(minWidth: 360, minHeight: 300)
         #endif
     }
 
