@@ -31,14 +31,14 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         XCTAssertEqual(serverURLField.value as? String, "http://127.0.0.1:8002/api/v1/", "The server URL field should contain exactly the pasted text, not a mix of old and new")
 
         let usernameField = app.textFields["usernameField"]
-        usernameField.tap()
+        usernameField.press()
         usernameField.typeText("testuser")
 
         let passwordField = app.secureTextFields["passwordField"]
-        passwordField.tap()
+        passwordField.press()
         passwordField.typeText("testuser123")
 
-        app.buttons["signInButton"].tap()
+        app.buttons["signInButton"].press()
         dismissSavePasswordPromptIfPresent()
 
         tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
@@ -47,19 +47,19 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-        titleField.tap()
+        titleField.press()
         titleField.typeText(protocolTitle)
-        app.buttons["createProtocolButton"].tap()
+        app.buttons["createProtocolButton"].press()
 
         let errorAlert = app.alerts["Couldn't create protocol"]
         if errorAlert.waitForExistence(timeout: 3) {
             XCTFail("Protocol creation showed an error alert: \(errorAlert.staticTexts.allElementsBoundByIndex.map(\.label))")
-            errorAlert.buttons["OK"].tap()
+            errorAlert.buttons["OK"].press()
         }
 
         let matchingRows = app.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", protocolTitle, protocolTitle))
         XCTAssertTrue(matchingRows.firstMatch.waitForExistence(timeout: 10), "The newly-created protocol should appear in the list")
-        matchingRows.firstMatch.tap()
+        matchingRows.firstMatch.press()
 
         XCTAssertFalse(elementContaining("Pending sync", in: app).exists, "A protocol created while signed in against a reachable backend should sync immediately, not queue")
         XCTAssertFalse(elementContaining("Local only", in: app).exists, "\"Local only\" is standalone-mode-only phrasing, shouldn't appear when signed in")
@@ -95,7 +95,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let existingRow = app.staticTexts[candidateTitle]
         XCTAssertTrue(existingRow.exists, "The chosen existing row should be tappable")
-        existingRow.tap()
+        existingRow.press()
 
         let detailTitleShown = waitForTextAppearing(candidateTitle, in: app, timeout: 10)
         XCTAssertTrue(detailTitleShown, "Tapping an existing (not-just-created) protocol row \"\(candidateTitle)\" should show its own detail, not stay blank or show a different protocol")
@@ -147,16 +147,16 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
 
         let protocolTitle = "Standalone Import Test \(Date().timeIntervalSince1970)"
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-        titleField.tap()
+        titleField.press()
         titleField.typeText(protocolTitle)
-        app.buttons["createProtocolButton"].tap()
+        app.buttons["createProtocolButton"].press()
 
         let localRow = app.staticTexts[protocolTitle]
         XCTAssertTrue(localRow.waitForExistence(timeout: 5), "The locally-created protocol should appear while still in standalone mode")
@@ -168,24 +168,24 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         replaceText(in: serverURLField, with: "http://127.0.0.1:8002/api/v1/", in: app)
 
         let usernameField = app.textFields["usernameField"]
-        usernameField.tap()
+        usernameField.press()
         usernameField.typeText("testuser")
 
         let passwordField = app.secureTextFields["passwordField"]
-        passwordField.tap()
+        passwordField.press()
         passwordField.typeText("testuser123")
 
-        app.buttons["signInButton"].tap()
+        app.buttons["signInButton"].press()
         dismissSavePasswordPromptIfPresent()
 
         let importButton = app.buttons.matching(identifier: "importLocalNotebookButton").firstMatch
         XCTAssertTrue(importButton.waitForExistence(timeout: 10), "Signing in with local-only content should offer to import it")
-        importButton.tap()
+        importButton.press()
         waitForSignInSyncToFinish(in: app)
 
         let importedRow = waitForMatch(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", protocolTitle, protocolTitle), in: app.staticTexts, timeout: 10)
         XCTAssertTrue(importedRow.exists, "The imported protocol should appear in the list once synced")
-        importedRow.tap()
+        importedRow.press()
 
         XCTAssertFalse(elementContaining("Pending sync", in: app).exists, "An imported protocol should be fully synced, not left pending")
         XCTAssertFalse(elementContaining("Local only", in: app).exists, "An imported protocol should no longer show standalone-mode phrasing")
@@ -208,28 +208,28 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let createFromTemplateButtonForEdit = app.buttons["createMetadataFromTemplateButton"]
         scrollDownUntilVisible(createFromTemplateButtonForEdit, in: app)
         XCTAssertTrue(createFromTemplateButtonForEdit.waitForExistence(timeout: 10), "Creating a metadata table should become available once a lab group is assigned")
-        createFromTemplateButtonForEdit.tap()
+        createFromTemplateButtonForEdit.press()
 
         selectPickerOption("templateCategoryFilterPicker", option: "All", in: app, menuItemCount: 4, optionIndex: 0)
         let templateSearchFieldForEdit = app.textFields["templateSearchField"]
         XCTAssertTrue(templateSearchFieldForEdit.waitForExistence(timeout: 10))
-        templateSearchFieldForEdit.tap()
+        templateSearchFieldForEdit.press()
         templateSearchFieldForEdit.typeText(seed.templateName)
 
         let templateRowForEdit = app.buttons["metadataTemplateRow_\(seed.templateName)"]
         XCTAssertTrue(templateRowForEdit.waitForExistence(timeout: 10), "The template created via the API should appear once synced and filtered by search")
-        templateRowForEdit.tap()
+        templateRowForEdit.press()
 
         let sampleCountFieldForEdit = app.textFields["metadataSampleCountField"]
         XCTAssertTrue(sampleCountFieldForEdit.waitForExistence(timeout: 5))
-        sampleCountFieldForEdit.tap()
+        sampleCountFieldForEdit.press()
         sampleCountFieldForEdit.typeText("1")
-        app.buttons["createMetadataTableButton"].tap()
+        app.buttons["createMetadataTableButton"].press()
 
         let columnRow = app.buttons["metadataColumnRow_\(seed.columnName)"]
         scrollDownUntilVisible(columnRow, in: app)
         XCTAssertTrue(columnRow.waitForExistence(timeout: 10), "The job's editable metadata column should be listed")
-        columnRow.tap()
+        columnRow.press()
 
         let valueField = app.textFields["metadataValueField"]
         XCTAssertTrue(valueField.waitForExistence(timeout: 5))
@@ -270,33 +270,33 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let createFromTemplateButton = app.buttons["createMetadataFromTemplateButton"]
         scrollDownUntilVisible(createFromTemplateButton, in: app)
         XCTAssertTrue(createFromTemplateButton.waitForExistence(timeout: 10), "Creating a metadata table should become available once a lab group is assigned")
-        createFromTemplateButton.tap()
+        createFromTemplateButton.press()
         waitForSignInSyncToFinish(in: app)
 
         selectPickerOption("templateCategoryFilterPicker", option: "All", in: app, menuItemCount: 4, optionIndex: 0)
         let templateSearchField = app.textFields["templateSearchField"]
         XCTAssertTrue(templateSearchField.waitForExistence(timeout: 10))
-        templateSearchField.tap()
+        templateSearchField.press()
         templateSearchField.typeText(seed.templateName)
 
         let templateRow = app.buttons["metadataTemplateRow_\(seed.templateName)"]
         XCTAssertTrue(templateRow.waitForExistence(timeout: 10), "The template created via the API should appear once synced and filtered by search")
-        templateRow.tap()
+        templateRow.press()
 
         let sampleCountField = app.textFields["metadataSampleCountField"]
         XCTAssertTrue(sampleCountField.waitForExistence(timeout: 5))
-        sampleCountField.tap()
+        sampleCountField.press()
         sampleCountField.typeText("1")
-        app.buttons["createMetadataTableButton"].tap()
+        app.buttons["createMetadataTableButton"].press()
 
         let columnRow = app.buttons["metadataColumnRow_\(seed.columnName)"]
         scrollDownUntilVisible(columnRow, in: app)
         XCTAssertTrue(columnRow.waitForExistence(timeout: 10), "The seeded modification-parameters column should be listed")
-        columnRow.tap()
+        columnRow.press()
 
         let ntField = app.textFields["sdrfField_NT"]
         XCTAssertTrue(ntField.waitForExistence(timeout: 5), "A comment[modification parameters] column should render the SDRF key-value editor, not a plain text field")
-        ntField.tap()
+        ntField.press()
         ntField.typeText("Phospho")
 
         let suggestionRow = app.buttons["ontologySuggestionRow_Phospho"]
@@ -310,7 +310,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         for _ in 0..<3 {
             scrollDownUntilVisible(suggestionRow, in: app)
             Thread.sleep(forTimeInterval: 0.5)
-            suggestionRow.tap()
+            suggestionRow.press()
             scrollUpUntilVisible(acField, in: app)
             Thread.sleep(forTimeInterval: 0.5)
             if acField.exists, let acValue = acField.value as? String, acValue == "UNIMOD:21" {
@@ -328,7 +328,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         XCTAssertTrue(tyrosineSpecRow.exists, "The real, non-hidden Tyrosine specification should be listed")
 
         Thread.sleep(forTimeInterval: 0.5)
-        combinedSpecRow.tap()
+        combinedSpecRow.press()
 
         let taField = app.textFields["sdrfField_TA"]
         scrollUpUntilVisible(taField, in: app)
@@ -368,14 +368,14 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         replaceText(in: serverURLField, with: "http://127.0.0.1:8002/api/v1/", in: app)
 
         let usernameField = app.textFields["usernameField"]
-        usernameField.tap()
+        usernameField.press()
         usernameField.typeText("testuser")
 
         let passwordField = app.secureTextFields["passwordField"]
-        passwordField.tap()
+        passwordField.press()
         passwordField.typeText("testuser123")
 
-        app.buttons["signInButton"].tap()
+        app.buttons["signInButton"].press()
         dismissSavePasswordPromptIfPresent()
         waitForSignInSyncToFinish(in: app)
 
@@ -385,30 +385,30 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let searchField = app.textFields.matching(identifier: "myTableTemplateSearchField").firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
-        searchField.tap()
+        searchField.press()
         searchField.typeText(templateName)
 
         let templateRow = app.buttons.matching(identifier: "myTableTemplateRow_\(templateName)").firstMatch
         XCTAssertTrue(templateRow.waitForExistence(timeout: 10), "The blank template created via the API should appear in the management list")
         Thread.sleep(forTimeInterval: 1)
-        templateRow.tap()
+        templateRow.press()
 
         let editTemplateButtonForRename = app.buttons["editTableTemplateButton"]
         XCTAssertTrue(editTemplateButtonForRename.waitForExistence(timeout: 10), "The template preview should offer an Edit button")
-        editTemplateButtonForRename.tap()
+        editTemplateButtonForRename.press()
 
         let nameField = app.textFields["tableTemplateNameField"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
         let renamedName = templateName + " Renamed"
         replaceText(in: nameField, with: renamedName, in: app)
-        app.buttons["saveTableTemplateButton"].tap()
+        app.buttons["saveTableTemplateButton"].press()
         XCTAssertTrue(waitForElementDestroyed(identifier: "tableTemplateNameField", in: app, timeout: 10), "Tapping Save should trigger the async save and dismiss the edit sheet")
 
         #if os(iOS)
         let templatesBackButton = app.navigationBars.buttons["Templates"]
         XCTAssertTrue(templatesBackButton.waitForExistence(timeout: 5), "Should be back on the template detail page with a Templates back button after saving")
         for _ in 0..<4 {
-            if templatesBackButton.isHittable { templatesBackButton.tap() }
+            if templatesBackButton.isHittable { templatesBackButton.press() }
             if searchField.waitForExistence(timeout: 3) { break }
             Thread.sleep(forTimeInterval: 0.5)
         }
@@ -433,12 +433,12 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         tapToolbarButton("settingsButton", label: "Settings", in: app, verify: { self.waitForTextAppearing("Offline Ontology Data", in: app, timeout: 3) })
         #endif
         XCTAssertTrue(waitForTextAppearing("Offline Ontology Data", in: app, timeout: 10))
-        firstExisting(app.buttons["settingsSidebarItem_offlineOntologyData"], app.staticTexts["settingsSidebarItem_offlineOntologyData"], app.cells["settingsSidebarItem_offlineOntologyData"]).tap()
+        firstExisting(app.buttons["settingsSidebarItem_offlineOntologyData"], app.staticTexts["settingsSidebarItem_offlineOntologyData"], app.cells["settingsSidebarItem_offlineOntologyData"]).press()
         let schemaImportButton = app.buttons["importOntologyButton_sdrf"]
         scrollDownUntilVisible(schemaImportButton, in: app)
         XCTAssertTrue(schemaImportButton.waitForExistence(timeout: 10))
         if schemaImportButton.label != "Re-import" {
-            schemaImportButton.tap()
+            schemaImportButton.press()
             let deadline = Date().addingTimeInterval(120)
             while schemaImportButton.label != "Re-import", Date() < deadline {
                 Thread.sleep(forTimeInterval: 0.2)
@@ -457,7 +457,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let jobName = "Template Flow Job \(timestamp)"
         let jobNameField = app.textFields["newJobNameField"]
         XCTAssertTrue(jobNameField.waitForExistence(timeout: 5))
-        jobNameField.tap()
+        jobNameField.press()
         jobNameField.typeText(jobName)
         tapCreateJobButtonReliably(in: app)
         XCTAssertTrue(waitForElementDestroyed(identifier: "newJobNameField", in: app, timeout: 10), "Tapping Create should trigger the async create and dismiss the New Job sheet")
@@ -466,16 +466,16 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let labGroupSearchField = app.textFields["jobLabGroupSearchField"]
         XCTAssertTrue(labGroupSearchField.waitForExistence(timeout: 10))
-        labGroupSearchField.tap()
+        labGroupSearchField.press()
         labGroupSearchField.typeText("Test Lab Group")
-        app.buttons["jobLabGroupRow_Test Lab Group"].tap()
+        app.buttons["jobLabGroupRow_Test Lab Group"].press()
 
         let assignStaffButton = app.buttons["assignStaffButton"]
         XCTAssertTrue(assignStaffButton.waitForExistence(timeout: 10), "Assigning staff should become available once a lab group is set")
-        assignStaffButton.tap()
+        assignStaffButton.press()
         let staffRow = app.buttons["staffMemberRow_testuser"]
         XCTAssertTrue(staffRow.waitForExistence(timeout: 10))
-        staffRow.tap()
+        staffRow.press()
         tapToolbarButton("saveStaffAssignmentButton", label: "Save", in: app)
 
         #if os(iOS)
@@ -483,39 +483,39 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             let jobsBackButtonBeforeTemplates = app.navigationBars.buttons["Jobs"]
             XCTAssertTrue(jobsBackButtonBeforeTemplates.waitForExistence(timeout: 5), "Should be back on the job detail page with a Jobs back button before reaching list-level Table Templates management")
             for _ in 0..<4 {
-                if jobsBackButtonBeforeTemplates.isHittable { jobsBackButtonBeforeTemplates.tap() }
+                if jobsBackButtonBeforeTemplates.isHittable { jobsBackButtonBeforeTemplates.press() }
                 if app.navigationBars["Jobs"].waitForExistence(timeout: 3) { break }
                 Thread.sleep(forTimeInterval: 0.5)
             }
         }
         #endif
         tapToolbarButton("manageMetadataTableTemplatesButton", label: "Table Templates", in: app, timeout: 10)
-        app.buttons["newMetadataTableTemplateButton"].tap()
+        app.buttons["newMetadataTableTemplateButton"].press()
         tapSegment("From Schema", in: app)
 
         let tableTemplateName = "Template Flow Table Template \(timestamp)"
         let newTemplateNameField = app.textFields["newTemplateNameField"]
         XCTAssertTrue(newTemplateNameField.waitForExistence(timeout: 5))
-        newTemplateNameField.tap()
+        newTemplateNameField.press()
         newTemplateNameField.typeText(tableTemplateName)
 
         let schemaSearchField = app.textFields["schemaSearchField"]
         XCTAssertTrue(schemaSearchField.waitForExistence(timeout: 10))
 
-        schemaSearchField.tap()
+        schemaSearchField.press()
         schemaSearchField.typeText("ms-proteomics")
         let msProteomicsRow = app.buttons["schemaRow_ms-proteomics"]
         XCTAssertTrue(msProteomicsRow.waitForExistence(timeout: 10), "ms-proteomics should be selectable since the sdrf dataset was just imported")
-        msProteomicsRow.tap()
+        msProteomicsRow.press()
 
         replaceText(in: schemaSearchField, with: "human", in: app)
         let humanRow = app.buttons["schemaRow_human"]
         XCTAssertTrue(humanRow.waitForExistence(timeout: 10), "human should be selectable since the sdrf dataset was just imported")
-        humanRow.tap()
+        humanRow.press()
 
         let createTemplateButton = app.buttons["createTemplateButton"]
         XCTAssertTrue(createTemplateButton.waitForExistence(timeout: 5), "The Create button should be reachable once a schema is selected")
-        createTemplateButton.tap()
+        createTemplateButton.press()
 
         let createTemplateErrorAlert = app.alerts.firstMatch
         if createTemplateErrorAlert.waitForExistence(timeout: 3) {
@@ -539,24 +539,24 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let createFromTemplateButton = app.buttons["createMetadataFromTemplateButton"]
         scrollDownUntilVisible(createFromTemplateButton, in: app)
         XCTAssertTrue(createFromTemplateButton.waitForExistence(timeout: 10))
-        createFromTemplateButton.tap()
+        createFromTemplateButton.press()
         waitForSignInSyncToFinish(in: app)
 
         selectPickerOption("templateCategoryFilterPicker", option: "All", in: app, menuItemCount: 4, optionIndex: 0)
         let templateSearchField = app.textFields["templateSearchField"]
         XCTAssertTrue(templateSearchField.waitForExistence(timeout: 10), "The template picker should offer a search field given how many templates have accumulated on this long-lived test backend")
-        templateSearchField.tap()
+        templateSearchField.press()
         templateSearchField.typeText(tableTemplateName)
 
         let newTemplateRow = app.buttons["metadataTemplateRow_\(tableTemplateName)"]
         XCTAssertTrue(newTemplateRow.waitForExistence(timeout: 10), "The just-created template should appear in the picker once filtered by its unique name")
-        newTemplateRow.tap()
+        newTemplateRow.press()
 
         let sampleCountField = app.textFields["metadataSampleCountField"]
         XCTAssertTrue(sampleCountField.waitForExistence(timeout: 10))
-        sampleCountField.tap()
+        sampleCountField.press()
         sampleCountField.typeText("3")
-        app.buttons["createMetadataTableButton"].tap()
+        app.buttons["createMetadataTableButton"].press()
 
         let addMetadataColumnButton = app.buttons["addMetadataColumnButton"]
         scrollDownUntilVisible(addMetadataColumnButton, in: app)
@@ -567,7 +567,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             let jobsBackButtonBeforeSecondTemplatesVisit = app.navigationBars.buttons["Jobs"]
             XCTAssertTrue(jobsBackButtonBeforeSecondTemplatesVisit.waitForExistence(timeout: 5), "Should be back on the job detail page with a Jobs back button before reaching list-level Table Templates management a second time")
             for _ in 0..<4 {
-                if jobsBackButtonBeforeSecondTemplatesVisit.isHittable { jobsBackButtonBeforeSecondTemplatesVisit.tap() }
+                if jobsBackButtonBeforeSecondTemplatesVisit.isHittable { jobsBackButtonBeforeSecondTemplatesVisit.press() }
                 if app.navigationBars["Jobs"].waitForExistence(timeout: 3) { break }
                 Thread.sleep(forTimeInterval: 0.5)
             }
@@ -577,13 +577,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         waitForSignInSyncToFinish(in: app)
         let managementSearchField = app.textFields.matching(identifier: "myTableTemplateSearchField").firstMatch
         XCTAssertTrue(managementSearchField.waitForExistence(timeout: 10))
-        managementSearchField.tap()
+        managementSearchField.press()
         managementSearchField.typeText(tableTemplateName)
 
         let tableTemplateRow = app.buttons.matching(identifier: "myTableTemplateRow_\(tableTemplateName)").firstMatch
         XCTAssertTrue(tableTemplateRow.waitForExistence(timeout: 10), "The newly-created table template should appear in the management list")
         XCTAssertFalse(tableTemplateRow.label.contains("0 columns"), "Combining ms-proteomics + human should produce real columns, not an empty (Blank-equivalent) template: \(tableTemplateRow.label)")
-        tableTemplateRow.tap()
+        tableTemplateRow.press()
 
         tapToolbarButton("editTableTemplateButton", label: "Edit…", in: app, window: "table-template-manager", timeout: 10)
         let tableTemplateNameField = app.textFields["tableTemplateNameField"]
@@ -599,74 +599,74 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let addTemplateColumnButton = app.buttons["addTemplateColumnButton"]
         filterTemplateColumns(to: "zzznomatchingcolumn")
         XCTAssertTrue(addTemplateColumnButton.waitForExistence(timeout: 10))
-        addTemplateColumnButton.tap()
+        addTemplateColumnButton.press()
         let addColumnNameField = app.textFields["addTemplateColumnNameField"]
         XCTAssertTrue(addColumnNameField.waitForExistence(timeout: 5))
-        addColumnNameField.tap()
+        addColumnNameField.press()
         addColumnNameField.typeText(column1Name)
-        app.buttons["confirmAddTemplateColumnButton"].tap()
+        app.buttons["confirmAddTemplateColumnButton"].press()
         filterTemplateColumns(to: column1Name)
         XCTAssertTrue(app.buttons["templateColumnRow_\(column1Name)"].waitForExistence(timeout: 10), "The first added column should appear")
 
         let column2Name = "characteristics[flow test b]"
         filterTemplateColumns(to: "zzznomatchingcolumn")
         XCTAssertTrue(addTemplateColumnButton.waitForExistence(timeout: 10))
-        addTemplateColumnButton.tap()
+        addTemplateColumnButton.press()
         let addColumnNameField2 = app.textFields["addTemplateColumnNameField"]
         XCTAssertTrue(addColumnNameField2.waitForExistence(timeout: 5))
-        addColumnNameField2.tap()
+        addColumnNameField2.press()
         addColumnNameField2.typeText(column2Name)
-        app.buttons["confirmAddTemplateColumnButton"].tap()
+        app.buttons["confirmAddTemplateColumnButton"].press()
         filterTemplateColumns(to: column2Name)
         XCTAssertTrue(app.buttons["templateColumnRow_\(column2Name)"].waitForExistence(timeout: 10), "The second added column should appear")
 
         let selectModeButton = app.buttons["templateColumnSelectModeButton"]
         XCTAssertTrue(selectModeButton.waitForExistence(timeout: 10))
-        selectModeButton.tap()
+        selectModeButton.press()
         let column1Row = app.buttons["templateColumnRow_\(column1Name)"]
         filterTemplateColumns(to: column1Name)
         XCTAssertTrue(column1Row.waitForExistence(timeout: 10))
-        column1Row.tap()
+        column1Row.press()
         let column2Row = app.buttons["templateColumnRow_\(column2Name)"]
         filterTemplateColumns(to: column2Name)
         XCTAssertTrue(column2Row.waitForExistence(timeout: 10))
-        column2Row.tap()
+        column2Row.press()
         filterTemplateColumns(to: "")
         let bulkStaffOnlyButton = app.buttons["templateColumnBulkStaffOnlyButton"]
         XCTAssertTrue(bulkStaffOnlyButton.waitForExistence(timeout: 10))
-        bulkStaffOnlyButton.tap()
+        bulkStaffOnlyButton.press()
         XCTAssertFalse(app.alerts["Couldn't save template"].waitForExistence(timeout: 3), "Bulk staff-only update against a reachable backend shouldn't show an error")
         Thread.sleep(forTimeInterval: 3.0)
 
         if selectModeButton.label == "Select" {
-            selectModeButton.tap()
+            selectModeButton.press()
         }
         filterTemplateColumns(to: column1Name)
         XCTAssertTrue(column1Row.waitForExistence(timeout: 10))
-        column1Row.tap()
+        column1Row.press()
         filterTemplateColumns(to: column2Name)
         XCTAssertTrue(column2Row.waitForExistence(timeout: 10))
-        column2Row.tap()
+        column2Row.press()
         filterTemplateColumns(to: "")
         let bulkDeleteButton = app.buttons["templateColumnBulkDeleteButton"]
         XCTAssertTrue(bulkDeleteButton.waitForExistence(timeout: 10))
-        bulkDeleteButton.tap()
+        bulkDeleteButton.press()
         XCTAssertFalse(app.buttons["templateColumnRow_\(column1Name)"].waitForExistence(timeout: 5), "Bulk-deleted columns should no longer appear")
-        selectModeButton.tap()
+        selectModeButton.press()
 
         filterTemplateColumns(to: "zzznomatchingcolumn")
         XCTAssertTrue(addTemplateColumnButton.waitForExistence(timeout: 10))
-        addTemplateColumnButton.tap()
+        addTemplateColumnButton.press()
         let seedColumnNameField = app.textFields["addTemplateColumnNameField"]
         XCTAssertTrue(seedColumnNameField.waitForExistence(timeout: 5))
-        seedColumnNameField.tap()
+        seedColumnNameField.press()
         seedColumnNameField.typeText("characteristics[flow seed col]")
-        app.buttons["confirmAddTemplateColumnButton"].tap()
+        app.buttons["confirmAddTemplateColumnButton"].press()
         filterTemplateColumns(to: "characteristics[flow seed col]")
         XCTAssertTrue(app.buttons["templateColumnRow_characteristics[flow seed col]"].waitForExistence(timeout: 10))
 
         let saveTableTemplateButton = app.buttons["saveTableTemplateButton"]
-        saveTableTemplateButton.tap()
+        saveTableTemplateButton.press()
         XCTAssertTrue(
             waitForElementDestroyed(identifier: "tableTemplateNameField", in: app, timeout: 10),
             "The edit-template sheet should dismiss itself once its async save call finishes, before we try to close the parent window. Waiting on the stable name field rather than the Save button itself, since Save's label swaps to a ProgressView mid-save and can falsely register as destroyed before the sheet actually closes."
@@ -685,13 +685,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let manageMyColumnTemplatesButton = mainWindow.buttons["manageMyColumnTemplatesButton"]
         let jobMetadataColumnSearchField = mainWindow.textFields["jobMetadataColumnSearchField"]
         if jobMetadataColumnSearchField.waitForExistence(timeout: 3) {
-            jobMetadataColumnSearchField.tap()
+            jobMetadataColumnSearchField.press()
             jobMetadataColumnSearchField.typeText("zzznomatchingcolumn")
         }
         XCTAssertTrue(addMetadataColumnButtonAgain.waitForExistence(timeout: 10))
-        addMetadataColumnButtonAgain.tap()
+        addMetadataColumnButtonAgain.press()
         XCTAssertTrue(manageMyColumnTemplatesButton.waitForExistence(timeout: 10), "The Add Metadata Field sheet should open")
-        manageMyColumnTemplatesButton.tap()
+        manageMyColumnTemplatesButton.press()
 
         tapSegment("Grouped", in: app)
         XCTAssertTrue(
@@ -700,7 +700,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         )
         tapSegment("My Templates", in: app)
 
-        app.buttons["newColumnTemplateButton"].tap()
+        app.buttons["newColumnTemplateButton"].press()
         let columnTemplateName = "Flow Column Template \(timestamp)"
         let columnTemplateNameField = app.textFields["columnTemplateNameField"]
         XCTAssertTrue(columnTemplateNameField.waitForExistence(timeout: 5))
@@ -715,17 +715,17 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let defaultPositionField = app.textFields["columnTemplateDefaultPositionField"]
         replaceText(in: defaultPositionField, with: "2", in: app)
 
-        app.buttons["saveColumnTemplateButton"].tap()
+        app.buttons["saveColumnTemplateButton"].press()
 
         let columnTemplateSearchField = app.textFields["columnTemplateSearchField"]
         XCTAssertTrue(columnTemplateSearchField.waitForExistence(timeout: 10))
-        columnTemplateSearchField.tap()
+        columnTemplateSearchField.press()
         columnTemplateSearchField.typeText(columnTemplateName)
 
         let columnTemplateRow = app.buttons["myColumnTemplateRow_\(columnTemplateName)"]
         XCTAssertTrue(columnTemplateRow.waitForExistence(timeout: 10), "The newly-created column template should appear in the flat list once filtered by its unique name")
 
-        columnTemplateRow.tap()
+        columnTemplateRow.press()
         let reopenedDefaultPositionField = app.textFields["columnTemplateDefaultPositionField"]
         XCTAssertTrue(reopenedDefaultPositionField.waitForExistence(timeout: 5))
         XCTAssertEqual(reopenedDefaultPositionField.value as? String, "2", "The default position should round-trip through save/reload")
@@ -755,29 +755,29 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let createFromTemplateButtonForGrid = app.buttons["createMetadataFromTemplateButton"]
         scrollDownUntilVisible(createFromTemplateButtonForGrid, in: app)
         XCTAssertTrue(createFromTemplateButtonForGrid.waitForExistence(timeout: 10), "Creating a metadata table should become available once a lab group is assigned")
-        createFromTemplateButtonForGrid.tap()
+        createFromTemplateButtonForGrid.press()
         waitForSignInSyncToFinish(in: app)
 
         selectPickerOption("templateCategoryFilterPicker", option: "All", in: app, menuItemCount: 4, optionIndex: 0)
         let templateSearchFieldForGrid = app.textFields["templateSearchField"]
         XCTAssertTrue(templateSearchFieldForGrid.waitForExistence(timeout: 10))
-        templateSearchFieldForGrid.tap()
+        templateSearchFieldForGrid.press()
         templateSearchFieldForGrid.typeText(seed.templateName)
 
         let templateRowForGrid = app.buttons["metadataTemplateRow_\(seed.templateName)"]
         XCTAssertTrue(templateRowForGrid.waitForExistence(timeout: 10), "The template created via the API should appear once synced and filtered by search")
-        templateRowForGrid.tap()
+        templateRowForGrid.press()
 
         let sampleCountFieldForGrid = app.textFields["metadataSampleCountField"]
         XCTAssertTrue(sampleCountFieldForGrid.waitForExistence(timeout: 5))
-        sampleCountFieldForGrid.tap()
+        sampleCountFieldForGrid.press()
         sampleCountFieldForGrid.typeText("\(seed.sampleCount)")
-        app.buttons["createMetadataTableButton"].tap()
+        app.buttons["createMetadataTableButton"].press()
 
         let openFullTableViewButton = app.buttons["openFullMetadataTableViewButton"]
         XCTAssertTrue(openFullTableViewButton.waitForExistence(timeout: 10))
         scrollDownUntilVisible(openFullTableViewButton, in: app)
-        openFullTableViewButton.tap()
+        openFullTableViewButton.press()
 
         tapSegment("List", within: "metadataTableViewModePicker", in: app)
         let seededColumnRow = waitForMatchAcrossTypes(
@@ -789,11 +789,11 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         tapSegment("Table", within: "metadataTableViewModePicker", in: app)
         let firstCell = app.buttons["metadataTableCell_\(seed.column1Name)_1"]
         XCTAssertTrue(firstCell.waitForExistence(timeout: 10), "Table mode should show a grid cell for sample 1")
-        firstCell.tap()
+        firstCell.press()
 
         let valueField = firstExisting(app.textFields["metadataValueField"], app.textViews["metadataValueField"])
         XCTAssertTrue(valueField.waitForExistence(timeout: 5))
-        valueField.tap()
+        valueField.press()
         valueField.typeText("42.0")
         tapToolbarButton("saveMetadataValueButton", label: "Save", in: app, window: "metadata-value-editor", overflowIndex: 1)
         XCTAssertTrue(waitForElementDisappearing(valueField, timeout: 10), "The edit-value window should close itself once its save call finishes")
@@ -813,16 +813,16 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         tapSegment("List", within: "metadataTableViewModePicker", in: app)
         let columnFilterField = app.textFields["metadataTableColumnFilterField"]
         XCTAssertTrue(columnFilterField.waitForExistence(timeout: 10))
-        columnFilterField.tap()
+        columnFilterField.press()
         columnFilterField.typeText(seed.column2Name)
         tapMenuItem("metadataTableColumnMenu_\(seed.column2Name)", item: "metadataTableColumnAutofillMenuItem_\(seed.column2Name)", in: app)
 
         let templateField = app.textFields["basicAutofillTemplateField"]
         XCTAssertTrue(templateField.waitForExistence(timeout: 5), "Basic mode should be selected by default")
-        app.buttons["applyAutofillButton"].tap()
+        app.buttons["applyAutofillButton"].press()
         let autofillCompleteAlert = waitForAlertOrSheet(in: app, timeout: 10)
         XCTAssertTrue(autofillCompleteAlert.exists, "Basic autofill against a reachable backend should report success")
-        autofillCompleteAlert.buttons["OK"].tap()
+        autofillCompleteAlert.buttons["OK"].press()
 
         tapMenuItem("metadataTableColumnMenu_\(seed.column2Name)", item: "metadataTableColumnAutofillMenuItem_\(seed.column2Name)", in: app)
         tapSegment("Advanced", in: app)
@@ -832,7 +832,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         replaceText(in: templateSamplesField, with: "1", in: app)
 
         let targetCountField = app.textFields["advancedAutofillTargetSampleCountField"]
-        targetCountField.tap()
+        targetCountField.press()
         targetCountField.typeText("\(seed.sampleCount)")
         targetCountField.typeText("\n")
         Thread.sleep(forTimeInterval: 0.5)
@@ -840,24 +840,24 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let addVariationButton = app.buttons["addAutofillVariationButton"]
         scrollDownUntilVisible(addVariationButton, in: app)
         Thread.sleep(forTimeInterval: 0.5)
-        addVariationButton.tap()
+        addVariationButton.press()
         selectPickerOption("autofillVariationColumnPicker_0", option: seed.column2Name, in: app, menuItemCount: 2, optionIndex: 1)
         tapSegment("List", within: "autofillVariationTypePicker_0", in: app)
 
         let valuesField = app.textFields["autofillVariationValuesField_0"]
         scrollDownUntilVisible(valuesField, in: app)
         XCTAssertTrue(valuesField.waitForExistence(timeout: 5))
-        valuesField.tap()
+        valuesField.press()
         valuesField.typeText("A,B,C,D,E")
         valuesField.typeText("\n")
         Thread.sleep(forTimeInterval: 0.5)
 
         let applyAutofillButton = app.buttons["applyAutofillButton"]
         scrollDownUntilVisible(applyAutofillButton, in: app)
-        applyAutofillButton.tap()
+        applyAutofillButton.press()
         let advancedAutofillCompleteAlert = waitForAlertOrSheet(in: app, timeout: 10)
         XCTAssertTrue(advancedAutofillCompleteAlert.exists, "Advanced autofill against a reachable backend should report success")
-        advancedAutofillCompleteAlert.buttons["OK"].tap()
+        advancedAutofillCompleteAlert.buttons["OK"].press()
         Thread.sleep(forTimeInterval: 0.5)
 
         #if os(iOS)
@@ -865,7 +865,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             let jobsBackButton = app.navigationBars.buttons["Jobs"]
             var reachedJobDetail = false
             for _ in 0..<3 {
-                app.buttons["Done"].tap()
+                app.buttons["Done"].press()
                 if jobsBackButton.waitForExistence(timeout: 3) {
                     reachedJobDetail = true
                     break
@@ -873,7 +873,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             }
             XCTAssertTrue(reachedJobDetail, "Should be back on the job detail page with a Jobs back button after dismissing the full table view")
             for _ in 0..<4 {
-                if jobsBackButton.isHittable { jobsBackButton.tap() }
+                if jobsBackButton.isHittable { jobsBackButton.press() }
                 if app.navigationBars["Jobs"].waitForExistence(timeout: 3) { break }
                 Thread.sleep(forTimeInterval: 0.5)
             }
@@ -885,7 +885,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let searchField = app.textFields["metadataTablesBrowserSearchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
-        searchField.tap()
+        searchField.press()
         searchField.typeText(browserTableName)
         searchField.typeText("\n")
 
@@ -895,16 +895,16 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         browserTableRow.swipeRight()
         let editSwipeAction = app.buttons["Edit"]
         XCTAssertTrue(editSwipeAction.waitForExistence(timeout: 5), "The row's leading Edit swipe action should appear")
-        editSwipeAction.tap()
+        editSwipeAction.press()
 
         let sampleCountField = app.textFields["metadataTableEditSampleCountField"]
         XCTAssertTrue(sampleCountField.waitForExistence(timeout: 5))
         replaceText(in: sampleCountField, with: "1", in: app)
-        app.buttons["saveMetadataTableEditButton"].tap()
+        app.buttons["saveMetadataTableEditButton"].press()
 
         let reduceSampleCountAlert = waitForAlertOrSheet(in: app, timeout: 10)
         XCTAssertTrue(reduceSampleCountAlert.exists, "Reducing an already-populated sample count should ask for confirmation, not silently apply")
-        app.buttons["confirmSampleCountReductionButton"].tap()
+        app.buttons["confirmSampleCountReductionButton"].press()
         XCTAssertFalse(app.alerts["Couldn't save table"].waitForExistence(timeout: 5) || app.sheets["Couldn't save table"].waitForExistence(timeout: 5), "Confirming the reduction should let the save go through")
     }
 
@@ -927,13 +927,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         scrollDownUntilVisible(ontologyBrowserSidebarItem, within: "settingsSidebarList", in: app)
         #endif
         XCTAssertTrue(ontologyBrowserSidebarItem.waitForExistence(timeout: 5), "The Ontology Browser sidebar item should carry its real accessibility identifier")
-        ontologyBrowserSidebarItem.tap()
+        ontologyBrowserSidebarItem.press()
 
         tapSegment("Online", within: "ontologyBrowserModePicker", in: app, timeout: 10)
 
         let searchField = app.textFields["ontologyBrowserSearchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
-        searchField.tap()
+        searchField.press()
         searchField.typeText("Phospho")
 
         let unimodPhosphoRow = firstExisting(
@@ -970,14 +970,14 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
                     Thread.sleep(forTimeInterval: 0.1)
                 }
                 Thread.sleep(forTimeInterval: 0.3)
-                toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+                toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).press()
                 Thread.sleep(forTimeInterval: 0.3)
             }
             XCTAssertNotEqual(currentValue(), valueBeforeTap, "Tapping the \"\(typeKey)\" toggle's trailing switch control should flip its value (was \(String(describing: valueBeforeTap)))")
         }
         let filterDoneButton = app.buttons["ontologyDatabaseFilterDoneButton"]
         XCTAssertTrue(filterDoneButton.waitForExistence(timeout: 5))
-        filterDoneButton.tap()
+        filterDoneButton.press()
 
         let filterAppliedDeadline = Date().addingTimeInterval(10)
         while humanDiseasePhosphoRow.exists, Date() < filterAppliedDeadline {
@@ -986,7 +986,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         XCTAssertFalse(humanDiseasePhosphoRow.exists, "After disabling every database except Unimod, the Human Disease result should disappear from the still-active Phospho search")
 
         XCTAssertTrue(unimodPhosphoRow.waitForExistence(timeout: 10), "The specific real Phospho (UNIMOD:21) result row should still exist, now as the sole database's top result")
-        unimodPhosphoRow.tap()
+        unimodPhosphoRow.press()
 
         XCTAssertTrue(waitForTextAppearing("Delta Mono Mass", in: app, timeout: 10), "The Unimod detail view should show mass/composition fields, not the generic Simple Term layout")
         XCTAssertTrue(waitForTextAppearing("79.966331", in: app, timeout: 5), "The real Phospho delta mono mass should be shown")
@@ -1011,13 +1011,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         scrollDownUntilVisible(ontologyBrowserSidebarItem, within: "settingsSidebarList", in: app)
         #endif
         XCTAssertTrue(ontologyBrowserSidebarItem.waitForExistence(timeout: 5), "The Ontology Browser sidebar item should carry its real accessibility identifier")
-        ontologyBrowserSidebarItem.tap()
+        ontologyBrowserSidebarItem.press()
 
         tapSegment("Online", within: "ontologyBrowserModePicker", in: app, timeout: 10)
 
         let searchField = app.textFields["ontologyBrowserSearchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
-        searchField.tap()
+        searchField.press()
         searchField.typeText("Acrosomal vesicle")
 
         let acrosomeResultRow = firstExisting(
@@ -1066,7 +1066,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let searchField = app.textFields["columnTemplateSearchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
-        searchField.tap()
+        searchField.press()
         searchField.typeText(templateName)
 
         let templateRow = app.buttons["myColumnTemplateRow_\(templateName)"].firstMatch
@@ -1082,16 +1082,16 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             app.menuItems["shareColumnTemplateMenuButton_\(templateName)"]
         )
         XCTAssertTrue(shareMenuButton.waitForExistence(timeout: 5), "A Share context-menu action should appear for a template this user owns")
-        shareMenuButton.tap()
+        shareMenuButton.press()
 
         let shareSearchField = app.textFields["templateShareSearchUsersField"]
         XCTAssertTrue(shareSearchField.waitForExistence(timeout: 10))
-        shareSearchField.tap()
+        shareSearchField.press()
         shareSearchField.typeText("importtestuser")
 
         let editButton = app.buttons["shareTemplateAsEditButton_importtestuser"].firstMatch
         XCTAssertTrue(editButton.waitForExistence(timeout: 10), "The user search should find importtestuser and offer an Edit share button")
-        editButton.tap()
+        editButton.press()
 
         XCTAssertTrue(waitForTextAppearing("importtestuser", in: app, timeout: 10), "The new share should appear in the Shared With list")
         XCTAssertTrue(waitForTextAppearing("Edit", in: app, timeout: 5), "The new share should show its Edit permission level")
@@ -1138,13 +1138,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let searchField = app.textFields["metadataTablesBrowserSearchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
-        searchField.tap()
+        searchField.press()
         searchField.typeText(tableName)
         searchField.typeText("\n")
 
         let tableRow = app.buttons["metadataTableRow_\(tableName)"]
         XCTAssertTrue(tableRow.waitForExistence(timeout: 10), "The freshly seeded table should appear in the browser")
-        tableRow.tap()
+        tableRow.press()
 
         tapSegment("List", within: "metadataTableViewModePicker", in: app)
 
@@ -1152,17 +1152,17 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let oldValueField = app.textFields["findReplaceOldValueField"]
         XCTAssertTrue(oldValueField.waitForExistence(timeout: 10))
-        oldValueField.tap()
+        oldValueField.press()
         oldValueField.typeText("human")
 
         let newValueField = app.textFields["findReplaceNewValueField"]
-        newValueField.tap()
+        newValueField.press()
         newValueField.typeText("rat")
 
-        app.buttons["applyFindReplaceButton"].tap()
+        app.buttons["applyFindReplaceButton"].press()
         let replaceCompleteAlert = waitForAlertOrSheet(in: app, timeout: 10)
         XCTAssertTrue(replaceCompleteAlert.exists, "The replace should complete against a reachable backend")
-        replaceCompleteAlert.buttons["OK"].tap()
+        replaceCompleteAlert.buttons["OK"].press()
 
         let updatedColumn = try getJSON("metadata-columns/\(columnID)/", deviceToken: deviceToken)
         XCTAssertEqual(updatedColumn["value"] as? String, "rat", "The column's default value should be updated by the real replace_value endpoint")
@@ -1193,13 +1193,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let searchField = app.textFields["metadataTablesBrowserSearchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
-        searchField.tap()
+        searchField.press()
         searchField.typeText(tableName)
         searchField.typeText("\n")
 
         let tableRow = app.buttons["metadataTableRow_\(tableName)"]
         XCTAssertTrue(tableRow.waitForExistence(timeout: 10), "The freshly seeded table should appear in the browser")
-        tableRow.tap()
+        tableRow.press()
 
         let pendingCountLabel = app.staticTexts["pendingAsyncTaskCount"]
         XCTAssertTrue(pendingCountLabel.waitForExistence(timeout: 10))
@@ -1208,11 +1208,11 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         tapToolbarButton("exportMenu", label: "Export", in: app, window: "metadata-tables-browser", overflowIndex: 1, timeout: 10)
         let exportSDRFButton = firstExisting(app.buttons["exportSDRFButton"], app.menuItems["exportSDRFButton"])
         XCTAssertTrue(exportSDRFButton.waitForExistence(timeout: 5), "The Export submenu should be open")
-        exportSDRFButton.tap()
+        exportSDRFButton.press()
 
         let exportQueuedAlert = waitForAlertOrSheet(in: app, timeout: 10)
         XCTAssertTrue(exportQueuedAlert.waitForExistence(timeout: 5), "The export should be accepted and queued against a reachable backend")
-        exportQueuedAlert.buttons["OK"].tap()
+        exportQueuedAlert.buttons["OK"].press()
 
         var updatedCount = baselineCount
         let deadline = Date().addingTimeInterval(15)
@@ -1262,23 +1262,23 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let searchField = app.textFields["metadataTablesBrowserSearchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
-        searchField.tap()
+        searchField.press()
         searchField.typeText(tableName)
         searchField.typeText("\n")
 
         let tableRow = app.buttons["metadataTableRow_\(tableName)"]
         XCTAssertTrue(tableRow.waitForExistence(timeout: 10), "The freshly seeded table should appear in the browser")
-        tableRow.tap()
+        tableRow.press()
 
         let exportOverflowIndex = dynamicOverflowIndex(precedingIdentifiers: ["editMetadataTableButton"], in: app, window: "metadata-tables-browser")
         tapToolbarButton("exportMenu", label: "Export", in: app, window: "metadata-tables-browser", overflowIndex: exportOverflowIndex, timeout: 10)
         let exportExcelButton = firstExisting(app.buttons["exportExcelButton"], app.menuItems["exportExcelButton"])
         XCTAssertTrue(exportExcelButton.waitForExistence(timeout: 5))
-        exportExcelButton.tap()
+        exportExcelButton.press()
 
         let exportQueuedAlert2 = waitForAlertOrSheet(in: app, timeout: 10)
         XCTAssertTrue(exportQueuedAlert2.waitForExistence(timeout: 5), "The export should be accepted and queued against a reachable backend")
-        exportQueuedAlert2.buttons["OK"].tap()
+        exportQueuedAlert2.buttons["OK"].press()
 
         var originalTaskID: String?
         let queuedDeadline = Date().addingTimeInterval(20)
@@ -1331,7 +1331,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             app.menuItems["retryAsyncTaskMenuButton_\(originalTaskID)"]
         ).firstMatch
         XCTAssertTrue(retryMenuButton.waitForExistence(timeout: 5), "A Retry context-menu action should appear for a real failed task")
-        retryMenuButton.tap()
+        retryMenuButton.press()
 
         var newTaskAppeared = false
         let retryDeadline = Date().addingTimeInterval(20)
@@ -1359,14 +1359,14 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let protocolTitle = "Live Variation Test \(Date().timeIntervalSince1970)"
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-        titleField.tap()
+        titleField.press()
         titleField.typeText(protocolTitle)
-        app.buttons["createProtocolButton"].tap()
+        app.buttons["createProtocolButton"].press()
 
         let createErrorAlert = app.alerts["Couldn't create protocol"]
         if createErrorAlert.waitForExistence(timeout: 3) {
             XCTFail("Protocol creation showed an error alert: \(createErrorAlert.staticTexts.allElementsBoundByIndex.map(\.label))")
-            createErrorAlert.buttons["OK"].tap()
+            createErrorAlert.buttons["OK"].press()
         }
 
         let titlePredicate = NSPredicate(format: "label == %@ OR value == %@", protocolTitle, protocolTitle)
@@ -1375,7 +1375,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let addSectionButton = app.buttons["addSectionButton"]
         for _ in 0..<5 {
-            protocolRow.tap()
+            protocolRow.press()
             if addSectionButton.waitForExistence(timeout: 3) { break }
             protocolRow = waitForMatch(titlePredicate, in: app.staticTexts, timeout: 5)
         }
@@ -1390,24 +1390,24 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         var stepField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
         for _ in 0..<3 {
             if stepField.exists { break }
-            addStepButton.tap()
+            addStepButton.press()
             stepField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
         }
         XCTAssertTrue(stepField.exists)
-        stepField.tap()
+        stepField.press()
         stepField.typeText("Mix reagents")
-        app.buttons["addStepSaveButton"].tap()
+        app.buttons["addStepSaveButton"].press()
         XCTAssertTrue(waitForTextAppearing("Mix reagents", in: app, timeout: 10))
 
         let stepSyncErrorAlert = app.alerts["Couldn't start session"]
         if stepSyncErrorAlert.waitForExistence(timeout: 3) {
             XCTFail("Step creation showed a sync error alert: \(stepSyncErrorAlert.staticTexts.allElementsBoundByIndex.map(\.label))")
-            stepSyncErrorAlert.buttons.firstMatch.tap()
+            stepSyncErrorAlert.buttons.firstMatch.press()
         }
 
         let backToProtocolButton = app.navigationBars.buttons.element(boundBy: 0)
         if backToProtocolButton.waitForExistence(timeout: 5), backToProtocolButton.isHittable {
-            backToProtocolButton.tap()
+            backToProtocolButton.press()
         }
         tapToolbarButton("rateProtocolButton", label: "Rate Protocol", in: app, timeout: 10)
 
@@ -1415,34 +1415,34 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         XCTAssertTrue(complexitySlider.waitForExistence(timeout: 5))
         complexitySlider.adjust(toNormalizedSliderPosition: 0.7)
         app.sliders["durationRatingSlider"].adjust(toNormalizedSliderPosition: 0.3)
-        app.buttons["saveRatingButton"].tap()
+        app.buttons["saveRatingButton"].press()
         XCTAssertFalse(app.alerts["Couldn't save rating"].waitForExistence(timeout: 3), "Rating a protocol against a reachable backend shouldn't show an error")
 
         tapToolbarButton("startProtocolSessionButton", label: "New Session", in: app, timeout: 10)
         let startSessionButton = app.buttons["startSessionButton"]
         XCTAssertTrue(startSessionButton.waitForExistence(timeout: 10))
-        startSessionButton.tap()
+        startSessionButton.press()
 
         let addVariationButton = app.buttons["addVariationButton"].firstMatch
         XCTAssertTrue(addVariationButton.waitForExistence(timeout: 10), "\"Add Variation\" should appear once the session and step both have serverIDs")
-        addVariationButton.tap()
+        addVariationButton.press()
 
         let variationDescField = app.textFields["variationDescriptionField"]
         XCTAssertTrue(variationDescField.waitForExistence(timeout: 5))
-        variationDescField.tap()
+        variationDescField.press()
         variationDescField.typeText("For larger samples, extend incubation")
 
         let variationDurationField = app.textFields["variationDurationField"]
-        variationDurationField.tap()
+        variationDurationField.press()
         variationDurationField.typeText("20")
 
-        app.buttons["saveVariationButton"].tap()
+        app.buttons["saveVariationButton"].press()
         if !waitForTextAppearing("Variation:", in: app, timeout: 5) {
             tapTab("Sessions", in: app)
             var sessionRow = elementContaining(protocolTitle, in: app)
             for _ in 0..<5 {
                 if sessionRow.waitForExistence(timeout: 3) {
-                    sessionRow.tap()
+                    sessionRow.press()
                     break
                 }
                 sessionRow = elementContaining(protocolTitle, in: app)
@@ -1452,27 +1452,27 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let addStepAnnotationButton = app.buttons["addStepAnnotationButton"].firstMatch
         XCTAssertTrue(addStepAnnotationButton.waitForExistence(timeout: 10))
-        addStepAnnotationButton.tap()
+        addStepAnnotationButton.press()
         let bookingKindButton = app.buttons["annotationKind_booking"].firstMatch
         XCTAssertTrue(bookingKindButton.waitForExistence(timeout: 5), "\"Booking\" should be offered once the session and step both have serverIDs")
-        bookingKindButton.tap()
+        bookingKindButton.press()
 
         let instrumentSearchField = app.textFields["bookingAnnotationInstrumentSearchField"]
         XCTAssertTrue(instrumentSearchField.waitForExistence(timeout: 10))
-        instrumentSearchField.tap()
+        instrumentSearchField.press()
         instrumentSearchField.typeText("Test Centrifuge")
 
         let instrumentRow = app.buttons["bookingAnnotationInstrumentRow_Test Centrifuge"]
         XCTAssertTrue(instrumentRow.waitForExistence(timeout: 10))
-        instrumentRow.tap()
+        instrumentRow.press()
 
         let bookingDescField = app.textFields["bookingAnnotationDescriptionField"]
         scrollDownUntilVisible(bookingDescField, in: app)
         XCTAssertTrue(bookingDescField.waitForExistence(timeout: 5))
-        bookingDescField.tap()
+        bookingDescField.press()
         bookingDescField.typeText("Spin test samples")
 
-        app.buttons["saveBookingAnnotationButton"].tap()
+        app.buttons["saveBookingAnnotationButton"].press()
         XCTAssertFalse(app.alerts["Couldn't book instrument"].waitForExistence(timeout: 5), "Booking an instrument against a reachable backend shouldn't show an error")
     }
 
@@ -1495,11 +1495,11 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             in: app, timeout: 10
         )
         XCTAssertTrue(sessionRow.exists, "The session seeded via the API should appear once synced")
-        sessionRow.tap()
+        sessionRow.press()
 
         let startButton = app.buttons["startStepTimerButton_\(seed.stepID)"]
         XCTAssertTrue(startButton.waitForExistence(timeout: 10), "The step's timer Start button should render since the step has a duration")
-        startButton.tap()
+        startButton.press()
 
         let stopButton = app.buttons["stopStepTimerButton_\(seed.stepID)"]
         XCTAssertTrue(stopButton.waitForExistence(timeout: 10), "Starting the timer locally should flip the button to Stop immediately, via the direct-context write")
@@ -1530,13 +1530,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             in: app, timeout: 10
         )
         XCTAssertTrue(sessionRow.exists, "The session seeded via the API should appear once synced")
-        sessionRow.tap()
+        sessionRow.press()
 
         XCTAssertFalse(app.otherElements["pulsingTimerIndicator"].exists, "No pulsing indicator should show before the timer is started")
 
         let startButton = app.buttons["startStepTimerButton_\(seed.stepID)"]
         XCTAssertTrue(startButton.waitForExistence(timeout: 10), "The step's timer Start button should render since the step has a duration")
-        startButton.tap()
+        startButton.press()
 
         XCTAssertTrue(app.otherElements["pulsingTimerIndicator"].firstMatch.waitForExistence(timeout: 10), "Starting the timer should show a pulsing indicator")
         XCTAssertGreaterThanOrEqual(
@@ -1546,13 +1546,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let stopButton = app.buttons["stopStepTimerButton_\(seed.stepID)"]
         XCTAssertTrue(stopButton.waitForExistence(timeout: 10))
-        stopButton.tap()
+        stopButton.press()
 
         XCTAssertFalse(app.otherElements["pulsingTimerIndicator"].waitForExistence(timeout: 5), "Stopping the timer should remove the pulsing indicator")
 
         let resumeButton = app.buttons["startStepTimerButton_\(seed.stepID)"]
         XCTAssertTrue(resumeButton.waitForExistence(timeout: 10))
-        resumeButton.tap()
+        resumeButton.press()
         XCTAssertTrue(app.otherElements["pulsingTimerIndicator"].firstMatch.waitForExistence(timeout: 10), "Resuming the timer should show the pulsing indicator again")
 
         let timeKeeperID = try findTimeKeeperIDViaAPI(sessionID: seed.sessionID, stepID: seed.stepID, deviceToken: seed.deviceToken)
@@ -1578,7 +1578,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let jobName = "Sample Pool Test \(Int(Date().timeIntervalSince1970))"
         let jobNameField = app.textFields["newJobNameField"]
         XCTAssertTrue(jobNameField.waitForExistence(timeout: 5))
-        jobNameField.tap()
+        jobNameField.press()
         jobNameField.typeText(jobName)
         tapCreateJobButtonReliably(in: app)
         XCTAssertTrue(waitForElementDestroyed(identifier: "newJobNameField", in: app, timeout: 10), "Tapping Create should trigger the async create and dismiss the New Job sheet")
@@ -1587,52 +1587,52 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let labGroupSearchFieldForPool = app.textFields["jobLabGroupSearchField"]
         XCTAssertTrue(labGroupSearchFieldForPool.waitForExistence(timeout: 10))
-        labGroupSearchFieldForPool.tap()
+        labGroupSearchFieldForPool.press()
         labGroupSearchFieldForPool.typeText("Test Lab Group")
-        app.buttons["jobLabGroupRow_Test Lab Group"].tap()
+        app.buttons["jobLabGroupRow_Test Lab Group"].press()
 
         let createFromTemplateButton = app.buttons["createMetadataFromTemplateButton"]
         scrollDownUntilVisible(createFromTemplateButton, in: app)
         XCTAssertTrue(createFromTemplateButton.waitForExistence(timeout: 10), "Creating a metadata table should become available once a lab group is assigned")
-        createFromTemplateButton.tap()
+        createFromTemplateButton.press()
         waitForSignInSyncToFinish(in: app)
 
         selectPickerOption("templateCategoryFilterPicker", option: "All", in: app, menuItemCount: 4, optionIndex: 0)
         let templateSearchFieldForPool = app.textFields["templateSearchField"]
         XCTAssertTrue(templateSearchFieldForPool.waitForExistence(timeout: 10))
-        templateSearchFieldForPool.tap()
+        templateSearchFieldForPool.press()
         templateSearchFieldForPool.typeText(templateName)
 
         let templateRow = app.buttons["metadataTemplateRow_\(templateName)"]
         XCTAssertTrue(templateRow.waitForExistence(timeout: 10), "The template created via the API should appear once synced and filtered by search")
-        templateRow.tap()
+        templateRow.press()
 
         let sampleCountField = app.textFields["metadataSampleCountField"]
         XCTAssertTrue(sampleCountField.waitForExistence(timeout: 5))
-        sampleCountField.tap()
+        sampleCountField.press()
         sampleCountField.typeText("5")
 
-        app.buttons["createMetadataTableButton"].tap()
+        app.buttons["createMetadataTableButton"].press()
 
         let newPoolButton = app.buttons["newSamplePoolButton"]
         scrollDownUntilVisible(newPoolButton, in: app)
         XCTAssertTrue(newPoolButton.waitForExistence(timeout: 10), "The Sample Pools section should appear once the metadata table syncs")
-        newPoolButton.tap()
+        newPoolButton.press()
 
         let poolNameField = app.textFields["samplePoolNameField"]
         XCTAssertTrue(poolNameField.waitForExistence(timeout: 5))
-        poolNameField.tap()
+        poolNameField.press()
         poolNameField.typeText("Pool A")
 
         let onlyField = app.textFields["samplePoolOnlySamplesField"]
-        onlyField.tap()
+        onlyField.press()
         onlyField.typeText("1-2")
 
         let independentField = app.textFields["samplePoolIndependentSamplesField"]
-        independentField.tap()
+        independentField.press()
         independentField.typeText("3")
 
-        app.buttons["saveSamplePoolButton"].tap()
+        app.buttons["saveSamplePoolButton"].press()
 
         XCTAssertTrue(waitForTextAppearing("Pool A", in: app, timeout: 10), "The newly-created sample pool should appear once synced")
     }
@@ -1656,41 +1656,41 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let instrumentName = "Live Metadata Instrument \(timestamp)"
         let instrumentNameField = app.textFields["instrumentNameField"]
         XCTAssertTrue(instrumentNameField.waitForExistence(timeout: 5))
-        instrumentNameField.tap()
+        instrumentNameField.press()
         instrumentNameField.typeText(instrumentName)
-        app.buttons["saveInstrumentButton"].tap()
+        app.buttons["saveInstrumentButton"].press()
 
         let instrumentSearchField = app.textFields["instrumentSearchField"]
         XCTAssertTrue(instrumentSearchField.waitForExistence(timeout: 10))
-        instrumentSearchField.tap()
+        instrumentSearchField.press()
         instrumentSearchField.typeText(instrumentName)
 
         let instrumentRow = waitForMatchAcrossTypes(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", instrumentName, instrumentName), in: app, timeout: 10)
         XCTAssertTrue(instrumentRow.exists, "The newly-created instrument should appear once synced")
-        instrumentRow.tap()
+        instrumentRow.press()
 
         let addInstrumentMetadataButton = app.buttons["addMetadataFieldButton"]
         XCTAssertTrue(addInstrumentMetadataButton.waitForExistence(timeout: 10), "The Metadata section should appear once the instrument's auto-created metadata table syncs")
         scrollDownUntilVisible(addInstrumentMetadataButton, in: app)
-        addInstrumentMetadataButton.tap()
+        addInstrumentMetadataButton.press()
 
         let templateSearchField = app.textFields["addColumnSearchField"]
         XCTAssertTrue(templateSearchField.waitForExistence(timeout: 5))
-        templateSearchField.tap()
+        templateSearchField.press()
         templateSearchField.typeText(templateName)
 
         let templateRow = app.buttons["addColumnGroupRow_\(columnName)"]
         XCTAssertTrue(templateRow.waitForExistence(timeout: 10), "The already-seeded \"salinity\" column template should appear in the search results")
-        templateRow.tap()
+        templateRow.press()
 
         let instrumentFieldRow = app.buttons["metadataColumnRow_\(columnName)"]
         XCTAssertTrue(instrumentFieldRow.waitForExistence(timeout: 10), "The newly-added metadata field should appear once synced")
         scrollDownUntilVisible(instrumentFieldRow, in: app)
-        instrumentFieldRow.tap()
+        instrumentFieldRow.press()
 
         let instrumentValueField = firstExisting(app.textFields["metadataValueField"], app.textViews["metadataValueField"])
         XCTAssertTrue(instrumentValueField.waitForExistence(timeout: 5))
-        instrumentValueField.tap()
+        instrumentValueField.press()
         instrumentValueField.typeText("42.5")
         tapToolbarButton("saveMetadataValueButton", label: "Save", in: app, window: "metadata-value-editor", overflowIndex: 1)
 
@@ -1716,47 +1716,47 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let locationName = "Live Metadata Shelf \(timestamp)"
         let locationNameField = app.textFields["storageLocationNameField"]
         XCTAssertTrue(locationNameField.waitForExistence(timeout: 5))
-        locationNameField.tap()
+        locationNameField.press()
         locationNameField.typeText(locationName)
-        app.buttons["saveStorageLocationButton"].tap()
+        app.buttons["saveStorageLocationButton"].press()
 
         let locationSearchField = app.textFields["storageLocationSearchField"]
         XCTAssertTrue(locationSearchField.waitForExistence(timeout: 10))
-        locationSearchField.tap()
+        locationSearchField.press()
         locationSearchField.typeText(locationName)
 
         let locationRow = app.buttons["storageLocationRow_\(locationName)"]
         XCTAssertTrue(locationRow.waitForExistence(timeout: 10), "The newly-created location should appear once synced")
-        locationRow.tap()
+        locationRow.press()
 
         tapMenuItem("storageAddMenu", item: "Add Reagent", in: app)
         let reagentName = "Live Metadata Reagent \(timestamp)"
         let reagentNameField = app.textFields["newStoredReagentNameField"]
         XCTAssertTrue(reagentNameField.waitForExistence(timeout: 5))
-        reagentNameField.tap()
+        reagentNameField.press()
         reagentNameField.typeText(reagentName)
         selectPickerOption("newStoredReagentUnitPicker", option: "g", in: app, menuItemCount: 17, optionIndex: 8)
         let reagentQuantityField = app.textFields["newStoredReagentQuantityField"]
-        reagentQuantityField.tap()
+        reagentQuantityField.press()
         reagentQuantityField.typeText("100")
-        app.buttons["saveStoredReagentButton"].tap()
+        app.buttons["saveStoredReagentButton"].press()
 
         let reagentSearchField = app.textFields["reagentSearchField"]
         XCTAssertTrue(reagentSearchField.waitForExistence(timeout: 10))
-        reagentSearchField.tap()
+        reagentSearchField.press()
         reagentSearchField.typeText(reagentName)
 
         let reagentRow = app.buttons["storedReagentRow_\(reagentName)"]
         XCTAssertTrue(reagentRow.waitForExistence(timeout: 10), "The newly-added reagent should appear once synced")
-        reagentRow.tap()
+        reagentRow.press()
 
         let addReagentMetadataButton = app.buttons["addMetadataFieldButton"]
         XCTAssertTrue(addReagentMetadataButton.waitForExistence(timeout: 10), "The Metadata section should appear once the reagent's auto-created metadata table syncs")
-        addReagentMetadataButton.tap()
+        addReagentMetadataButton.press()
 
         let reagentTemplateSearchField = app.textFields["addColumnSearchField"]
         XCTAssertTrue(reagentTemplateSearchField.waitForExistence(timeout: 5))
-        reagentTemplateSearchField.tap()
+        reagentTemplateSearchField.press()
         reagentTemplateSearchField.typeText(templateName)
 
         let reagentTemplateRow = app.buttons["addColumnGroupRow_\(columnName)"]
@@ -1765,7 +1765,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let reagentFieldRow = app.buttons["metadataColumnRow_\(columnName)"]
         for _ in 0..<3 {
             guard reagentTemplateRow.exists else { break }
-            reagentTemplateRow.tap()
+            reagentTemplateRow.press()
             if reagentFieldRow.waitForExistence(timeout: 5) { break }
         }
         XCTAssertTrue(reagentFieldRow.waitForExistence(timeout: 10), "The newly-added metadata field should appear on the stored reagent once synced")
@@ -1788,14 +1788,14 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let createFromTemplateButton = app.buttons["createMetadataFromTemplateButton"]
         scrollDownUntilVisible(createFromTemplateButton, in: app)
         XCTAssertTrue(createFromTemplateButton.waitForExistence(timeout: 10))
-        createFromTemplateButton.tap()
+        createFromTemplateButton.press()
         waitForSignInSyncToFinish(in: app)
 
         let templateSearchFieldForTiers = app.textFields["templateSearchField"]
         XCTAssertTrue(templateSearchFieldForTiers.waitForExistence(timeout: 10))
 
         selectPickerOption("templateCategoryFilterPicker", option: "Personal", in: app, menuItemCount: 4, optionIndex: 1)
-        templateSearchFieldForTiers.tap()
+        templateSearchFieldForTiers.press()
         templateSearchFieldForTiers.typeText(seed.personalTemplateName)
         let personalRow = app.buttons["metadataTemplateRow_\(seed.personalTemplateName)"]
         XCTAssertTrue(personalRow.waitForExistence(timeout: 10), "The personal template should be listed under the Personal category")
@@ -1811,14 +1811,14 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         selectPickerOption("templateCategoryFilterPicker", option: "All", in: app, menuItemCount: 4, optionIndex: 0)
         replaceText(in: templateSearchFieldForTiers, with: seed.personalTemplateName, in: app)
         XCTAssertTrue(personalRow.waitForExistence(timeout: 10))
-        personalRow.tap()
+        personalRow.press()
 
         let sampleCountField = app.textFields["metadataSampleCountField"]
         XCTAssertTrue(sampleCountField.waitForExistence(timeout: 5))
-        sampleCountField.tap()
+        sampleCountField.press()
         sampleCountField.typeText("5")
 
-        app.buttons["createMetadataTableButton"].tap()
+        app.buttons["createMetadataTableButton"].press()
 
         let firstColumnRow = app.buttons["metadataColumnRow_\(seed.firstColumnName)"]
         XCTAssertTrue(firstColumnRow.waitForExistence(timeout: 10), "The metadata table's first column should render")
@@ -1872,9 +1872,9 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let protocolTitle = "Work Offline Test Protocol \(Date().timeIntervalSince1970)"
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-        titleField.tap()
+        titleField.press()
         titleField.typeText(protocolTitle)
-        app.buttons["createProtocolButton"].tap()
+        app.buttons["createProtocolButton"].press()
 
         let matchingRows = app.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", protocolTitle, protocolTitle))
         XCTAssertTrue(matchingRows.firstMatch.waitForExistence(timeout: 10), "The protocol should still be created locally while Work Offline is on")
@@ -1917,12 +1917,12 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             in: app, timeout: 10
         )
         XCTAssertTrue(sessionRow.exists, "The session seeded via the API should appear once synced")
-        sessionRow.tap()
+        sessionRow.press()
 
         let editCaptionsButton = app.buttons["editCaptionsButton"].firstMatch
         scrollDownUntilVisible(editCaptionsButton, in: app)
         XCTAssertTrue(editCaptionsButton.waitForExistence(timeout: 10), "The seeded audio annotation already has a transcription, so Edit Captions should be reachable")
-        editCaptionsButton.tap()
+        editCaptionsButton.press()
 
         let firstCue = app.textViews["captionCueTextField_0"].firstMatch
         let firstCueField = firstExisting(firstCue, app.textFields["captionCueTextField_0"])
@@ -1935,7 +1935,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let saveButton = app.buttons["saveCaptionsButton"].firstMatch
         XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
-        saveButton.tap()
+        saveButton.press()
 
         XCTAssertTrue(waitForTextDisappearing("Edit Captions", in: app, timeout: 10) || !app.buttons["saveCaptionsButton"].exists, "Saving should dismiss the caption editor")
 
@@ -1960,37 +1960,37 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let newLabGroupButton = app.buttons["newLabGroupButton"].firstMatch
         XCTAssertTrue(newLabGroupButton.waitForExistence(timeout: 10))
-        newLabGroupButton.tap()
+        newLabGroupButton.press()
 
         let nameField = app.textFields["labGroupNameField"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
-        nameField.tap()
+        nameField.press()
         replaceText(in: nameField, with: groupName, in: app)
 
         let saveButton = app.buttons["saveLabGroupButton"]
         XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
-        saveButton.tap()
+        saveButton.press()
 
         let groupRow = waitForMatchAcrossTypes(
             NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", groupName, groupName),
             in: app, timeout: 10
         )
         XCTAssertTrue(groupRow.exists, "The newly-created lab group should appear in the list once synced")
-        groupRow.tap()
+        groupRow.press()
 
         let inviteButton = app.buttons["inviteMemberButton"]
         XCTAssertTrue(inviteButton.waitForExistence(timeout: 10), "The creator should be able to invite, since invite defaults to true for a new group")
-        inviteButton.tap()
+        inviteButton.press()
 
         let emailField = app.textFields["inviteEmailField"]
         XCTAssertTrue(emailField.waitForExistence(timeout: 5))
-        emailField.tap()
+        emailField.press()
         let inviteEmail = "livetest-\(unique)@example.com"
         replaceText(in: emailField, with: inviteEmail, in: app)
 
         let sendInviteButton = app.buttons["sendInviteButton"]
         XCTAssertTrue(sendInviteButton.waitForExistence(timeout: 5))
-        sendInviteButton.tap()
+        sendInviteButton.press()
 
         XCTAssertTrue(waitForTextDisappearing("Invite Member", in: app, timeout: 10) || !app.buttons["sendInviteButton"].exists, "Sending the invite should dismiss the sheet")
 
@@ -2015,12 +2015,12 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         tapTab("Protocols", in: app, timeout: 10)
         let protocolSearchField = app.textFields["protocolSearchField"]
         XCTAssertTrue(protocolSearchField.waitForExistence(timeout: 10))
-        protocolSearchField.tap()
+        protocolSearchField.press()
         protocolSearchField.typeText(protocolTitle)
 
         let protocolRow = elementContaining(protocolTitle, in: app)
         XCTAssertTrue(protocolRow.waitForExistence(timeout: 10), "The API-created protocol should appear once synced and filtered by search")
-        protocolRow.tap()
+        protocolRow.press()
 
         let manageAccessButton = app.buttons["manageProtocolAccessButton"]
         XCTAssertTrue(manageAccessButton.waitForExistence(timeout: 10), "Manage Access should be immediately available since the protocol's ownership was already established server-side before the app ever pulled it")
@@ -2028,7 +2028,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         beforeTapAttachment.name = "before-manage-access-tap"
         beforeTapAttachment.lifetime = .keepAlways
         add(beforeTapAttachment)
-        manageAccessButton.tap()
+        manageAccessButton.press()
         let afterTapAttachment = XCTAttachment(screenshot: app.screenshot())
         afterTapAttachment.name = "after-manage-access-tap"
         afterTapAttachment.lifetime = .keepAlways
@@ -2036,12 +2036,12 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let searchField = app.textFields["accessSearchUsersField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10), "Manage Access should open the access management screen")
-        searchField.tap()
+        searchField.press()
         searchField.typeText("importtestuser")
 
         let addEditorButton = app.buttons["addAsEditorButton_importtestuser"]
         XCTAssertTrue(addEditorButton.waitForExistence(timeout: 10), "Searching should find the real importtestuser account")
-        addEditorButton.tap()
+        addEditorButton.press()
 
         XCTAssertTrue(app.staticTexts["editorRow_importtestuser"].waitForExistence(timeout: 10), "importtestuser should now appear in the Editors list")
 
@@ -2073,7 +2073,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         tapTab("Sessions", in: app, timeout: 10)
         let sessionRow = elementContaining(sessionName, in: app)
         XCTAssertTrue(sessionRow.waitForExistence(timeout: 10), "The API-created session should appear once synced")
-        sessionRow.tap()
+        sessionRow.press()
 
         let beforeTapAttachment = XCTAttachment(screenshot: app.screenshot())
         beforeTapAttachment.name = "before-session-manage-access-tap"
@@ -2087,12 +2087,12 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let searchField = app.textFields["accessSearchUsersField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10), "Manage Access should open the access management screen")
-        searchField.tap()
+        searchField.press()
         searchField.typeText("importtestuser")
 
         let addEditorButton = app.buttons["addAsEditorButton_importtestuser"]
         XCTAssertTrue(addEditorButton.waitForExistence(timeout: 10), "Searching should find the real importtestuser account")
-        addEditorButton.tap()
+        addEditorButton.press()
 
         XCTAssertTrue(app.staticTexts["editorRow_importtestuser"].waitForExistence(timeout: 10), "importtestuser should now appear in the Editors list")
 
@@ -2150,7 +2150,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let protocolSharedItem = firstExisting(app.buttons["Shared With Me"], app.menuItems["Shared With Me"])
         #endif
         XCTAssertTrue(protocolSharedItem.waitForExistence(timeout: 5))
-        protocolSharedItem.tap()
+        protocolSharedItem.press()
 
         let anyAlert = app.alerts.firstMatch
         if anyAlert.waitForExistence(timeout: 3) {
@@ -2171,7 +2171,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let sessionSharedItem = firstExisting(app.buttons["Shared With Me"], app.menuItems["Shared With Me"])
         #endif
         XCTAssertTrue(sessionSharedItem.waitForExistence(timeout: 5))
-        sessionSharedItem.tap()
+        sessionSharedItem.press()
 
         XCTAssertTrue(elementContaining(sessionName, in: app).waitForExistence(timeout: 10), "The session shared as viewer should appear under Shared With Me")
         XCTAssertTrue(
@@ -2193,11 +2193,11 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let settingsButton = app.buttons["settingsButton"]
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Settings should be reachable from the Sessions tab, not just Protocols")
-        settingsButton.tap()
+        settingsButton.press()
         XCTAssertTrue(waitForTextAppearing("Appearance", in: app, timeout: 10) || waitForTextAppearing("Connection", in: app, timeout: 10), "Settings should open correctly from a non-Protocols tab")
         let doneButton = app.buttons["Done"].firstMatch
         if doneButton.waitForExistence(timeout: 3) {
-            doneButton.tap()
+            doneButton.press()
         }
 
         tapTab("Sessions", in: app, timeout: 10)
@@ -2219,15 +2219,15 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let settingsButton = app.buttons["settingsButton"]
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 10))
-        settingsButton.tap()
+        settingsButton.press()
 
         let accountRow = elementContaining("Account", in: app)
         XCTAssertTrue(accountRow.waitForExistence(timeout: 10))
-        accountRow.tap()
+        accountRow.press()
 
         let editButton = app.buttons["editAccountProfileButton"]
         XCTAssertTrue(editButton.waitForExistence(timeout: 10), "Account should show the signed-in user's profile with an edit entry point")
-        editButton.tap()
+        editButton.press()
 
         let lastNameField = app.textFields["accountLastNameField"]
         XCTAssertTrue(lastNameField.waitForExistence(timeout: 5))
@@ -2235,7 +2235,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let saveButton = app.buttons["saveAccountProfileButton"]
         XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
-        saveButton.tap()
+        saveButton.press()
 
         let editButtonReturned = app.buttons["editAccountProfileButton"]
         XCTAssertTrue(editButtonReturned.waitForExistence(timeout: 10), "Saving should return to the read-only profile view")
@@ -2256,31 +2256,31 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let settingsButton = app.buttons["settingsButton"]
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 10))
-        settingsButton.tap()
+        settingsButton.press()
 
         let accountRow = elementContaining("Account", in: app)
         XCTAssertTrue(accountRow.waitForExistence(timeout: 10))
-        accountRow.tap()
+        accountRow.press()
 
         let currentPasswordField = app.secureTextFields["accountCurrentPasswordField"]
         XCTAssertTrue(currentPasswordField.waitForExistence(timeout: 10))
-        currentPasswordField.tap()
+        currentPasswordField.press()
         Thread.sleep(forTimeInterval: 0.3)
         currentPasswordField.typeText("definitely-the-wrong-password\n")
         Thread.sleep(forTimeInterval: 0.3)
 
         let newPasswordField = app.secureTextFields["accountNewPasswordField"]
-        newPasswordField.tap()
+        newPasswordField.press()
         Thread.sleep(forTimeInterval: 0.3)
         newPasswordField.typeText("SomeNewPassword123\n")
         Thread.sleep(forTimeInterval: 0.3)
 
         let confirmPasswordField = app.secureTextFields["accountConfirmPasswordField"]
-        confirmPasswordField.tap()
+        confirmPasswordField.press()
         Thread.sleep(forTimeInterval: 0.3)
         confirmPasswordField.typeText("SomeNewPassword123")
 
-        app.buttons["changePasswordButton"].tap()
+        app.buttons["changePasswordButton"].press()
 
         XCTAssertTrue(waitForTextAppearing("current_password", in: app, timeout: 10), "A wrong current password should surface the real server-side validation error")
         XCTAssertFalse(app.staticTexts["Password changed successfully."].exists, "The change must not have gone through")
@@ -2301,11 +2301,11 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         XCTAssertTrue(accountMenu.waitForExistence(timeout: 10))
         let switchInstanceItem = openAccountMenuAndFindSwitchInstance(in: app)
         XCTAssertTrue(switchInstanceItem.exists)
-        switchInstanceItem.tap()
+        switchInstanceItem.press()
 
         let knownInstanceRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "knownInstanceRow_")).firstMatch
         XCTAssertTrue(knownInstanceRow.waitForExistence(timeout: 10), "Leaving an active instance should list it under Known Instances on the login screen")
-        knownInstanceRow.tap()
+        knownInstanceRow.press()
 
         XCTAssertTrue(
             firstExisting(app.buttons["accountMenu"], app.buttons["settingsButton"]).waitForExistence(timeout: 10),
@@ -2325,30 +2325,30 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let settingsButton = app.buttons["settingsButton"]
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 10))
-        settingsButton.tap()
+        settingsButton.press()
 
         let tokensRow = elementContaining("API Tokens", in: app)
         XCTAssertTrue(tokensRow.waitForExistence(timeout: 10))
-        tokensRow.tap()
+        tokensRow.press()
 
         let newTokenButton = app.buttons["newDeviceTokenButton"]
         XCTAssertTrue(newTokenButton.waitForExistence(timeout: 10))
-        newTokenButton.tap()
+        newTokenButton.press()
 
         let labelField = app.textFields["newDeviceTokenLabelField"]
         XCTAssertTrue(labelField.waitForExistence(timeout: 5))
-        labelField.tap()
+        labelField.press()
         replaceText(in: labelField, with: label, in: app)
 
         let createButton = app.buttons["createDeviceTokenButton"]
         XCTAssertTrue(createButton.waitForExistence(timeout: 5))
-        createButton.tap()
+        createButton.press()
 
         XCTAssertTrue(waitForTextAppearing("TOKEN CREATED", in: app, timeout: 10), "Creating a token through the real UI should show the one-time reveal")
 
         let doneButton = app.buttons["Done"].firstMatch
         XCTAssertTrue(doneButton.waitForExistence(timeout: 5))
-        doneButton.tap()
+        doneButton.press()
 
         let createdRow = elementContaining(label, in: app)
         XCTAssertTrue(createdRow.waitForExistence(timeout: 10), "The newly-created token should appear in the list once synced")
@@ -2383,39 +2383,39 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let createFromTemplateButton = app.buttons["createMetadataFromTemplateButton"]
         scrollDownUntilVisible(createFromTemplateButton, in: app)
         XCTAssertTrue(createFromTemplateButton.waitForExistence(timeout: 10))
-        createFromTemplateButton.tap()
+        createFromTemplateButton.press()
         waitForSignInSyncToFinish(in: app)
 
         selectPickerOption("templateCategoryFilterPicker", option: "All", in: app, menuItemCount: 4, optionIndex: 0)
         let templateSearchField = app.textFields["templateSearchField"]
         XCTAssertTrue(templateSearchField.waitForExistence(timeout: 10))
-        templateSearchField.tap()
+        templateSearchField.press()
         templateSearchField.typeText(seed.templateName)
 
         let templateRow = app.buttons["metadataTemplateRow_\(seed.templateName)"]
         XCTAssertTrue(templateRow.waitForExistence(timeout: 10))
-        templateRow.tap()
+        templateRow.press()
 
         let sampleCountField = app.textFields["metadataSampleCountField"]
         XCTAssertTrue(sampleCountField.waitForExistence(timeout: 5))
-        sampleCountField.tap()
+        sampleCountField.press()
         sampleCountField.typeText("\(seed.sampleCount)")
-        app.buttons["createMetadataTableButton"].tap()
+        app.buttons["createMetadataTableButton"].press()
 
         let openFullTableViewButton = app.buttons["openFullMetadataTableViewButton"]
         XCTAssertTrue(openFullTableViewButton.waitForExistence(timeout: 10))
         scrollDownUntilVisible(openFullTableViewButton, in: app)
-        openFullTableViewButton.tap()
+        openFullTableViewButton.press()
 
         tapToolbarButton("exportMenu", label: "Export", in: app, window: "metadata-table-detail", timeout: 10)
 
         let exportSDRFButton = firstExisting(app.buttons["exportSDRFButton"], app.menuItems["exportSDRFButton"])
         XCTAssertTrue(exportSDRFButton.waitForExistence(timeout: 5))
-        exportSDRFButton.tap()
+        exportSDRFButton.press()
 
         let exportQueuedAlert = waitForAlertOrSheet(in: app, timeout: 10)
         XCTAssertTrue(exportQueuedAlert.waitForExistence(timeout: 5), "Submitting an SDRF export should queue a real async task server-side")
-        exportQueuedAlert.buttons["OK"].tap()
+        exportQueuedAlert.buttons["OK"].press()
 
         tapToolbarButton("openAsyncTaskCenterButton", label: "Async Tasks", in: app, window: "metadata-table-detail", timeout: 10)
 
@@ -2462,29 +2462,29 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let createFromTemplateButton = app.buttons["createMetadataFromTemplateButton"]
         scrollDownUntilVisible(createFromTemplateButton, in: app)
         XCTAssertTrue(createFromTemplateButton.waitForExistence(timeout: 10))
-        createFromTemplateButton.tap()
+        createFromTemplateButton.press()
         waitForSignInSyncToFinish(in: app)
 
         selectPickerOption("templateCategoryFilterPicker", option: "All", in: app, menuItemCount: 4, optionIndex: 0)
         let templateSearchField = app.textFields["templateSearchField"]
         XCTAssertTrue(templateSearchField.waitForExistence(timeout: 10))
-        templateSearchField.tap()
+        templateSearchField.press()
         templateSearchField.typeText(seed.templateName)
 
         let templateRow = app.buttons["metadataTemplateRow_\(seed.templateName)"]
         XCTAssertTrue(templateRow.waitForExistence(timeout: 10))
-        templateRow.tap()
+        templateRow.press()
 
         let sampleCountField = app.textFields["metadataSampleCountField"]
         XCTAssertTrue(sampleCountField.waitForExistence(timeout: 5))
-        sampleCountField.tap()
+        sampleCountField.press()
         sampleCountField.typeText("1")
-        app.buttons["createMetadataTableButton"].tap()
+        app.buttons["createMetadataTableButton"].press()
 
         let openFullTableViewButton = app.buttons["openFullMetadataTableViewButton"]
         XCTAssertTrue(openFullTableViewButton.waitForExistence(timeout: 10))
         scrollDownUntilVisible(openFullTableViewButton, in: app)
-        openFullTableViewButton.tap()
+        openFullTableViewButton.press()
 
         tapToolbarButton("importMenu", label: "Import", in: app, window: "metadata-table-detail", timeout: 10)
         let importButton = firstExisting(app.buttons["importSDRFButton"], app.menuItems["importSDRFButton"])
@@ -2582,7 +2582,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         tapToolbarButton("settingsButton", label: "Settings", in: app, verify: { self.waitForTextAppearing("Connection", in: app, timeout: 3) })
         #endif
         XCTAssertTrue(waitForTextAppearing("Connection", in: app, timeout: 10))
-        firstExisting(app.buttons["settingsSidebarItem_connection"], app.staticTexts["settingsSidebarItem_connection"], app.cells["settingsSidebarItem_connection"]).tap()
+        firstExisting(app.buttons["settingsSidebarItem_connection"], app.staticTexts["settingsSidebarItem_connection"], app.cells["settingsSidebarItem_connection"]).press()
     }
 
     @MainActor
@@ -2602,7 +2602,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let valueBeforeTap = describeValue()
         var valueAfterTap = valueBeforeTap
         for _ in 0..<3 {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press()
             Thread.sleep(forTimeInterval: 0.5)
             valueAfterTap = describeValue()
             if valueAfterTap != valueBeforeTap { break }
@@ -2638,25 +2638,25 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         #if os(macOS)
         let accountMenu = app.buttons["accountMenu"]
         guard accountMenu.waitForExistence(timeout: 5) else { return }
-        accountMenu.tap()
+        accountMenu.press()
         let signOutMenuItem = firstExisting(app.menuItems["signOutButton"], app.buttons["signOutButton"])
         guard signOutMenuItem.waitForExistence(timeout: 5) else { return }
-        signOutMenuItem.tap()
+        signOutMenuItem.press()
         #else
         tapToolbarButton("settingsButton", label: "Settings", in: app, verify: { self.waitForTextAppearing("Account", in: app, timeout: 3) })
         let accountSidebarItem = firstExisting(app.buttons["settingsSidebarItem_account"], app.staticTexts["settingsSidebarItem_account"], app.cells["settingsSidebarItem_account"])
         scrollDownUntilVisible(accountSidebarItem, in: app)
         guard accountSidebarItem.waitForExistence(timeout: 5) else { return }
-        accountSidebarItem.tap()
+        accountSidebarItem.press()
         let signOutButton = app.buttons["signOutButton"]
         guard signOutButton.waitForExistence(timeout: 5) else { return }
-        signOutButton.tap()
+        signOutButton.press()
         #endif
 
         XCTAssertTrue(serverURLField.waitForExistence(timeout: timeout), "Should return to the sign-in screen after signing out a pre-existing session")
         #if os(iOS)
         let doneButton = app.buttons["doneButton"]
-        if doneButton.exists { doneButton.tap() }
+        if doneButton.exists { doneButton.press() }
         #endif
     }
 
@@ -2667,25 +2667,19 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         replaceText(in: serverURLField, with: baseURL, in: app)
 
         let usernameField = app.textFields["usernameField"]
-        usernameField.tap()
+        usernameField.press()
         usernameField.typeText(username)
 
         let passwordField = app.secureTextFields["passwordField"]
-        passwordField.tap()
+        passwordField.press()
         passwordField.typeText(password)
 
-        app.buttons["signInButton"].tap()
+        app.buttons["signInButton"].press()
         dismissSavePasswordPromptIfPresent()
     }
 
     private func dismissSavePasswordPromptIfPresent() {
-        #if !os(macOS)
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let notNow = springboard.buttons["Not Now"]
-        if notNow.waitForExistence(timeout: 3) {
-            notNow.tap()
-        }
-        #endif
+        dismissSavePasswordPrompt(waitingUpTo: 3)
     }
 
     @MainActor
@@ -2724,13 +2718,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
     private func selectPickerOption(_ identifier: String, option: String, in app: XCUIApplication, menuItemCount: Int? = nil, optionIndex: Int? = nil) {
         let picker = waitForFirstExisting(timeout: 10, app.popUpButtons[identifier], app.buttons[identifier], app.otherElements[identifier])
         XCTAssertTrue(picker.exists, "Picker \"\(identifier)\" not found")
-        picker.tap()
+        picker.press()
 
         #if os(macOS)
         if let menuItemCount, let optionIndex {
             let optionElement = openMenuItem(itemCount: menuItemCount, at: optionIndex, in: app)
             XCTAssertTrue(optionElement.waitForExistence(timeout: 5), "Picker option \"\(option)\" not found")
-            optionElement.tap()
+            optionElement.press()
             return
         }
         #endif
@@ -2756,7 +2750,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             XCTFail("Picker option \"\(option)\" not found")
             return
         }
-        optionElement.tap()
+        optionElement.press()
     }
 
     private func waitForMatchAcrossTypes(_ predicate: NSPredicate, in app: XCUIApplication, timeout: TimeInterval) -> XCUIElement {
@@ -3273,7 +3267,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         for _ in 0..<8 {
             guard sheetField.exists else { return }
             if button.exists, button.isEnabled, button.isHittable {
-                button.tap()
+                button.press()
             }
             Thread.sleep(forTimeInterval: 1.0)
             if !sheetField.exists { return }
@@ -3297,7 +3291,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.3)
         }
         XCTAssertTrue(jobRow.exists, "The job \"\(jobName)\" should appear once filtered by name")
-        jobRow.tap()
+        jobRow.press()
     }
 
     private func closeWindow(matching identifierSubstring: String, in app: XCUIApplication, timeout: TimeInterval = 10) {
@@ -3311,14 +3305,14 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             app.activate()
             let closeButton = window.buttons["_XCUI:CloseWindow"]
             if closeButton.waitForExistence(timeout: 3) {
-                closeButton.tap()
+                closeButton.press()
             }
         }
         attemptClose()
         #else
         let doneButton = app.buttons["doneButton_\(identifierSubstring)"].firstMatch
         if doneButton.waitForExistence(timeout: timeout) {
-            doneButton.tap()
+            doneButton.press()
         }
         #endif
         #if os(macOS)
@@ -3384,7 +3378,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         let itemInMore = firstExisting(app.staticTexts[label], app.buttons[label], app.cells[label])
         XCTAssertTrue(itemInMore.waitForExistence(timeout: timeout), "\"\(label)\" was not found inside the tab bar's More list")
-        itemInMore.tap()
+        itemInMore.press()
     }
 
     private func waitForAlertOrSheet(in app: XCUIApplication, timeout: TimeInterval) -> XCUIElement {
@@ -3428,13 +3422,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.1)
         }
         Thread.sleep(forTimeInterval: 0.3)
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press()
     }
 
     private func tapSegment(_ label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
         let segment = firstExisting(app.radioButtons[label], app.buttons[label])
         XCTAssertTrue(segment.waitForExistence(timeout: timeout), "\"\(label)\" segment not found")
-        segment.tap()
+        segment.press()
     }
 
     private func tapSegment(_ label: String, within pickerIdentifier: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
@@ -3442,7 +3436,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         if picker.waitForExistence(timeout: 3) {
             let segment = firstExisting(picker.radioButtons[label], picker.buttons[label])
             XCTAssertTrue(segment.waitForExistence(timeout: timeout), "\"\(label)\" segment not found within \"\(pickerIdentifier)\"")
-            segment.tap()
+            segment.press()
             return
         }
 
@@ -3462,40 +3456,40 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         #endif
         let modeMenuItem = overflowItem(labeled: label, in: overflowSearchRoot, timeout: timeout)
         if modeMenuItem.exists {
-            modeMenuItem.tap()
+            modeMenuItem.press()
             return
         }
 
         let modeToggle = overflowItem(labeled: "Mode", in: overflowSearchRoot, timeout: timeout)
         XCTAssertTrue(modeToggle.exists, "Neither \"\(label)\" nor a \"Mode\" control was found inside the toolbar overflow menu")
-        modeToggle.tap()
+        modeToggle.press()
         let segmentInOverflow = overflowItem(labeled: label, in: overflowSearchRoot, timeout: timeout)
         XCTAssertTrue(segmentInOverflow.exists, "\"\(label)\" was not found inside the \"Mode\" overflow control")
-        segmentInOverflow.tap()
+        segmentInOverflow.press()
     }
 
     private func tapMenuItem(_ menuIdentifier: String, item label: String, in app: XCUIApplication) {
         let menuButton = firstExisting(app.buttons[menuIdentifier], app.menuButtons[menuIdentifier])
         if menuButton.waitForExistence(timeout: 3) {
-            menuButton.tap()
+            menuButton.press()
             let menuItem = firstExisting(app.menuItems[label], app.buttons[label])
             XCTAssertTrue(menuItem.waitForExistence(timeout: 5), "\"\(label)\" not found in the \"\(menuIdentifier)\" menu")
-            menuItem.tap()
+            menuItem.press()
             return
         }
 
         let overflow = app.popUpButtons["more toolbar items"]
         XCTAssertTrue(overflow.waitForExistence(timeout: 5), "Neither \"\(menuIdentifier)\" nor a toolbar overflow menu was found")
-        overflow.tap()
+        overflow.press()
 
         let overflowMenuButton = firstExisting(app.menuItems[menuIdentifier], app.buttons[menuIdentifier])
         let menuItem = firstExisting(app.menuItems[label], app.buttons[label])
         for _ in 0..<3 {
             if menuItem.waitForExistence(timeout: 2) { break }
-            if overflowMenuButton.exists { overflowMenuButton.tap() }
+            if overflowMenuButton.exists { overflowMenuButton.press() }
         }
         XCTAssertTrue(menuItem.waitForExistence(timeout: 5), "\"\(label)\" not found in the \"\(menuIdentifier)\" menu (including toolbar overflow)")
-        menuItem.tap()
+        menuItem.press()
     }
 
     private func replaceText(in field: XCUIElement, with newText: String, in app: XCUIApplication) {
@@ -3503,7 +3497,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(newText, forType: .string)
         for _ in 0..<3 {
-            field.tap()
+            field.press()
             field.typeKey("a", modifierFlags: .command)
             field.typeKey("v", modifierFlags: .command)
             if field.value as? String == newText { return }
@@ -3535,7 +3529,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             let cutItem = app.menuItems["Cut"]
             let alreadySelected = firstExisting(selectAllItem, cutItem)
             guard alreadySelected.waitForExistence(timeout: 3) else { continue }
-            if selectAllItem.exists { selectAllItem.tap() }
+            if selectAllItem.exists { selectAllItem.press() }
             if newText.isEmpty {
                 field.typeText("\u{8}")
             } else {
@@ -3587,7 +3581,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
             XCTFail("Neither \"\(identifier)\" nor a toolbar overflow menu was found")
             return ""
         }
-        overflow.tap()
+        overflow.press()
 
         #if os(macOS)
         let overflowSearchRoot = overflow
@@ -3597,7 +3591,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let itemInOverflow = overflowItem(labeled: label, overflowIndex: overflowIndex, in: overflowSearchRoot, timeout: timeout)
         XCTAssertTrue(itemInOverflow.exists, "\"\(label)\" was not found inside the toolbar overflow menu")
         let resolvedLabel = itemInOverflow.label
-        overflow.tap()
+        overflow.press()
         return resolvedLabel
     }
 
@@ -3677,13 +3671,13 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         #endif
         let itemInOverflow = overflowItem(labeled: label, overflowIndex: overflowIndex, in: overflowSearchRoot, timeout: timeout)
         XCTAssertTrue(itemInOverflow.exists, "\"\(label)\" was not found inside the toolbar overflow menu")
-        itemInOverflow.tap()
+        itemInOverflow.press()
     }
 
     private func dismissTableTemplateManagementSheet(in app: XCUIApplication, maxAttempts: Int = 3) {
         let backToTemplatesButton = app.buttons["Templates"]
         if backToTemplatesButton.waitForExistence(timeout: 3) {
-            backToTemplatesButton.tap()
+            backToTemplatesButton.press()
             Thread.sleep(forTimeInterval: 0.5)
         }
         #if os(macOS)

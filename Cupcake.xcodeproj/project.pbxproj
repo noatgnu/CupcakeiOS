@@ -7,8 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A1B2C3D50002000100010001 /* CupcakeWatchShared in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D50001000100010001 /* CupcakeWatchShared */; };
-		A1B2C3D50002000200010001 /* CupcakeWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3D50004000100010001 /* CupcakeWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		12BBD0DA6594C81582454C97 /* CupcakeOntology in Frameworks */ = {isa = PBXBuildFile; productRef = F435ACAA9FB1C3A273B95DE2 /* CupcakeOntology */; };
 		4C1FC86D87C8C3D4446E8699 /* CupcakeTranscription in Frameworks */ = {isa = PBXBuildFile; productRef = BC90D5BDBBB24D0CB9CCC0B7 /* CupcakeTranscription */; };
 		54D08316EE4FE6ABC5A17387 /* CupcakeAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 9AF2D05795BEFFD8E8DB7B09 /* CupcakeAuth */; };
@@ -17,23 +15,25 @@
 		A1B2C3D40002000100010001 /* CupcakeWatchShared in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40001000100010001 /* CupcakeWatchShared */; };
 		A1B2C3D40002000200010001 /* CupcakeWatchShared in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40001000200010001 /* CupcakeWatchShared */; };
 		A1B2C3D40002000300010001 /* CupcakeWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A1B2C3D40004000100010001 /* CupcakeWatch.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1B2C3D50002000100010001 /* CupcakeWatchShared in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D50001000100010001 /* CupcakeWatchShared */; };
+		A1B2C3D50002000200010001 /* CupcakeWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3D50004000100010001 /* CupcakeWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E398AEAACB52D4F8D6969594 /* CupcakeModels in Frameworks */ = {isa = PBXBuildFile; productRef = EA991CC3FAC13D4193C49F47 /* CupcakeModels */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		A1B2C3D50009000100010001 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = C11AC88F2FF91EB100BD99A2 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = A1B2C3D50003000100010001;
-			remoteInfo = CupcakeWatchWidgets;
-		};
 		A1B2C3D40009000100010001 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C11AC88F2FF91EB100BD99A2 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = A1B2C3D40003000100010001;
 			remoteInfo = CupcakeWatch;
+		};
+		A1B2C3D50009000100010001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C11AC88F2FF91EB100BD99A2 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1B2C3D50003000100010001;
+			remoteInfo = CupcakeWatchWidgets;
 		};
 		C11AC8A92FF91EB200BD99A2 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -52,17 +52,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		A1B2C3D5000A000100010001 /* Embed Foundation Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				A1B2C3D50002000200010001 /* CupcakeWatchWidgets.appex in Embed Foundation Extensions */,
-			);
-			name = "Embed Foundation Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		A1B2C3D4000A000100010001 /* Embed Watch Content */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -74,11 +63,22 @@
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1B2C3D5000A000100010001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1B2C3D50002000200010001 /* CupcakeWatchWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		A1B2C3D50004000100010001 /* CupcakeWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CupcakeWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D40004000100010001 /* CupcakeWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CupcakeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D50004000100010001 /* CupcakeWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CupcakeWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C11AC8972FF91EB100BD99A2 /* Cupcake.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cupcake.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C11AC8A82FF91EB200BD99A2 /* CupcakeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CupcakeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C11AC8B22FF91EB200BD99A2 /* CupcakeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CupcakeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -109,20 +109,20 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A1B2C3D50005000100010001 /* CupcakeWatchWidgets */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				A1B2C3D5000B000100010001 /* Exceptions for "CupcakeWatchWidgets" folder in "CupcakeWatchWidgets" target */,
-			);
-			path = CupcakeWatchWidgets;
-			sourceTree = "<group>";
-		};
 		A1B2C3D40005000100010001 /* CupcakeWatch */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				A1B2C3D4000B000100010001 /* Exceptions for "CupcakeWatch" folder in "CupcakeWatch" target */,
 			);
 			path = CupcakeWatch;
+			sourceTree = "<group>";
+		};
+		A1B2C3D50005000100010001 /* CupcakeWatchWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A1B2C3D5000B000100010001 /* Exceptions for "CupcakeWatchWidgets" folder in "CupcakeWatchWidgets" target */,
+			);
+			path = CupcakeWatchWidgets;
 			sourceTree = "<group>";
 		};
 		C11AC8992FF91EB100BD99A2 /* Cupcake */ = {
@@ -146,19 +146,19 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		A1B2C3D50006000200010001 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A1B2C3D50002000100010001 /* CupcakeWatchShared in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		A1B2C3D40006000200010001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D40002000200010001 /* CupcakeWatchShared in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D50006000200010001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D50002000100010001 /* CupcakeWatchShared in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -220,29 +220,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A1B2C3D50003000100010001 /* CupcakeWatchWidgets */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = A1B2C3D50008000100010001 /* Build configuration list for PBXNativeTarget "CupcakeWatchWidgets" */;
-			buildPhases = (
-				A1B2C3D50006000100010001 /* Sources */,
-				A1B2C3D50006000200010001 /* Frameworks */,
-				A1B2C3D50006000300010001 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				A1B2C3D50005000100010001 /* CupcakeWatchWidgets */,
-			);
-			name = CupcakeWatchWidgets;
-			packageProductDependencies = (
-				A1B2C3D50001000100010001 /* CupcakeWatchShared */,
-			);
-			productName = CupcakeWatchWidgets;
-			productReference = A1B2C3D50004000100010001 /* CupcakeWatchWidgets.appex */;
-			productType = "com.apple.product-type.app-extension";
-		};
 		A1B2C3D40003000100010001 /* CupcakeWatch */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A1B2C3D40008000100010001 /* Build configuration list for PBXNativeTarget "CupcakeWatch" */;
@@ -267,6 +244,29 @@
 			productName = CupcakeWatch;
 			productReference = A1B2C3D40004000100010001 /* CupcakeWatch.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A1B2C3D50003000100010001 /* CupcakeWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D50008000100010001 /* Build configuration list for PBXNativeTarget "CupcakeWatchWidgets" */;
+			buildPhases = (
+				A1B2C3D50006000100010001 /* Sources */,
+				A1B2C3D50006000200010001 /* Frameworks */,
+				A1B2C3D50006000300010001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A1B2C3D50005000100010001 /* CupcakeWatchWidgets */,
+			);
+			name = CupcakeWatchWidgets;
+			packageProductDependencies = (
+				A1B2C3D50001000100010001 /* CupcakeWatchShared */,
+			);
+			productName = CupcakeWatchWidgets;
+			productReference = A1B2C3D50004000100010001 /* CupcakeWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		C11AC8962FF91EB100BD99A2 /* Cupcake */ = {
 			isa = PBXNativeTarget;
@@ -399,14 +399,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		A1B2C3D50006000300010001 /* Resources */ = {
+		A1B2C3D40006000300010001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A1B2C3D40006000300010001 /* Resources */ = {
+		A1B2C3D50006000300010001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -459,14 +459,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A1B2C3D50006000100010001 /* Sources */ = {
+		A1B2C3D40006000100010001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A1B2C3D40006000100010001 /* Sources */ = {
+		A1B2C3D50006000100010001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -497,16 +497,16 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		A1B2C3D50009000200010001 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = A1B2C3D50003000100010001 /* CupcakeWatchWidgets */;
-			targetProxy = A1B2C3D50009000100010001 /* PBXContainerItemProxy */;
-		};
 		A1B2C3D40009000200010001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			platformFilter = ios;
 			target = A1B2C3D40003000100010001 /* CupcakeWatch */;
 			targetProxy = A1B2C3D40009000100010001 /* PBXContainerItemProxy */;
+		};
+		A1B2C3D50009000200010001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1B2C3D50003000100010001 /* CupcakeWatchWidgets */;
+			targetProxy = A1B2C3D50009000100010001 /* PBXContainerItemProxy */;
 		};
 		C11AC8AA2FF91EB200BD99A2 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -521,72 +521,6 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		A1B2C3D50007000100010001 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = CupcakeWatchWidgets/CupcakeWatchWidgets.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = FC234T7S7J;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = CupcakeWatchWidgets/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Cupcake Watch Widgets";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = info.proteo.cupcake.watchkitapp.widgets;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "watchos watchsimulator";
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 11.0;
-			};
-			name = Debug;
-		};
-		A1B2C3D50007000200010001 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = CupcakeWatchWidgets/CupcakeWatchWidgets.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = FC234T7S7J;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = CupcakeWatchWidgets/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Cupcake Watch Widgets";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = info.proteo.cupcake.watchkitapp.widgets;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "watchos watchsimulator";
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 11.0;
-			};
-			name = Release;
-		};
 		A1B2C3D40007000100010001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -646,6 +580,72 @@
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
+		};
+		A1B2C3D50007000100010001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CupcakeWatchWidgets/CupcakeWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = FC234T7S7J;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = CupcakeWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Cupcake Watch Widgets";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = info.proteo.cupcake.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		A1B2C3D50007000200010001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CupcakeWatchWidgets/CupcakeWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = FC234T7S7J;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = CupcakeWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Cupcake Watch Widgets";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = info.proteo.cupcake.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -982,20 +982,20 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A1B2C3D50008000100010001 /* Build configuration list for PBXNativeTarget "CupcakeWatchWidgets" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				A1B2C3D50007000100010001 /* Debug */,
-				A1B2C3D50007000200010001 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		A1B2C3D40008000100010001 /* Build configuration list for PBXNativeTarget "CupcakeWatch" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1B2C3D40007000100010001 /* Debug */,
 				A1B2C3D40007000200010001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B2C3D50008000100010001 /* Build configuration list for PBXNativeTarget "CupcakeWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D50007000100010001 /* Debug */,
+				A1B2C3D50007000200010001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -1046,10 +1046,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		A1B2C3D50001000100010001 /* CupcakeWatchShared */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = CupcakeWatchShared;
-		};
 		46439B31EE9B12A1320B0258 /* CupcakeNetworking */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CupcakeNetworking;
@@ -1067,6 +1063,10 @@
 			productName = CupcakeWatchShared;
 		};
 		A1B2C3D40001000200010001 /* CupcakeWatchShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CupcakeWatchShared;
+		};
+		A1B2C3D50001000100010001 /* CupcakeWatchShared */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CupcakeWatchShared;
 		};

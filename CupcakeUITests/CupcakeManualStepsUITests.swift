@@ -1600,7 +1600,7 @@ final class CupcakeManualStepsUITests: XCTestCase {
         }
         if app.keyboards.element.exists {
             let returnKey = firstExisting(app.keyboards.buttons["Return"], app.keyboards.buttons["Done"], app.keyboards.buttons["search"], app.keyboards.buttons["Search"])
-            if returnKey.exists {
+            if returnKey.exists, returnKey.isHittable {
                 returnKey.tap()
                 Thread.sleep(forTimeInterval: 0.3)
             }
@@ -1656,11 +1656,7 @@ final class CupcakeManualStepsUITests: XCTestCase {
         passwordField.typeText("testuser123")
 
         app.buttons["signInButton"].tap()
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let notNow = springboard.buttons["Not Now"]
-        if notNow.waitForExistence(timeout: 3) {
-            notNow.tap()
-        }
+        dismissSavePasswordPrompt(waitingUpTo: 3)
         let preloadNotNow = app.alerts.buttons["Not Now"]
         if preloadNotNow.waitForExistence(timeout: 3) {
             preloadNotNow.tap()

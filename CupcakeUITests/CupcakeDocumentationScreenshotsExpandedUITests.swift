@@ -61,11 +61,11 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         waitUntilHittableAndTap(app.buttons["newProtocolButton"])
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 10), "New Protocol sheet should appear")
-        titleField.tap()
+        titleField.press()
         titleField.typeText("Protein Extraction Protocol")
         let descriptionField = firstExisting(app.textViews["newProtocolDescriptionField"], app.textFields["newProtocolDescriptionField"])
         if descriptionField.waitForExistence(timeout: 3) {
-            descriptionField.tap()
+            descriptionField.press()
             descriptionField.typeText("Standard phenol-chloroform extraction for RNA and DNA samples.")
         }
         waitUntilHittableAndTap(app.buttons["createProtocolButton"])
@@ -111,7 +111,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         waitUntilHittableAndTap(app.buttons["newStandaloneSessionButton"])
         let nameField = app.textFields["newSessionNameField"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 10), "New Session sheet should appear")
-        nameField.tap()
+        nameField.press()
         nameField.typeText("Weekly Calibration Session")
         waitUntilHittableAndTap(app.buttons["createSessionButton"])
 
@@ -132,7 +132,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
 
         let jobSearchField = app.textFields["jobSearchField"]
         XCTAssertTrue(jobSearchField.waitForExistence(timeout: 10))
-        jobSearchField.tap()
+        jobSearchField.press()
         jobSearchField.typeText("TemplateReuseTest")
         dismissKeyboardIfPresent(in: app)
         let seededJobRow = app.descendants(matching: .any).matching(identifier: "jobRow_TemplateReuseTest").firstMatch
@@ -155,7 +155,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
                 #if os(macOS)
                 app.typeKey(.escape, modifierFlags: [])
                 #else
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).press()
                 #endif
                 Thread.sleep(forTimeInterval: 0.3)
             }
@@ -219,7 +219,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         #if os(macOS)
         let zoomButton = app.windows.firstMatch.buttons["_XCUI:FullScreenWindow"]
         if zoomButton.waitForExistence(timeout: 5) {
-            zoomButton.tap()
+            zoomButton.press()
             Thread.sleep(forTimeInterval: 1)
         }
         #endif
@@ -255,12 +255,12 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         #if os(iOS)
         let continueTip = app.buttons["Continue"]
         if continueTip.waitForExistence(timeout: 1) {
-            continueTip.tap()
+            continueTip.press()
         }
         if app.keyboards.element.waitForExistence(timeout: 1) {
             let returnKey = firstExisting(app.keyboards.buttons["Return"], app.keyboards.buttons["search"], app.keyboards.buttons["Search"], app.keyboards.buttons["Done"])
-            if returnKey.exists {
-                returnKey.tap()
+            if returnKey.exists, returnKey.isHittable {
+                returnKey.press()
             }
         }
         #endif
@@ -270,12 +270,12 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
     private func dismissTopSheet(in app: XCUIApplication) {
         let doneButton = app.buttons["Done"]
         if doneButton.waitForExistence(timeout: 3) {
-            doneButton.tap()
+            doneButton.press()
             return
         }
         let cancelButton = app.buttons["Cancel"]
         if cancelButton.waitForExistence(timeout: 2) {
-            cancelButton.tap()
+            cancelButton.press()
         }
     }
 
@@ -285,7 +285,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         let okInSheet = app.sheets.buttons["OK"]
         let okButton = firstExisting(okInAlert, okInSheet)
         guard okButton.exists else { return }
-        okButton.tap()
+        okButton.press()
         Thread.sleep(forTimeInterval: 0.5)
     }
 
@@ -315,14 +315,14 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         replaceText(in: serverURLField, with: baseURL, in: app)
 
         let usernameField = app.textFields["usernameField"]
-        usernameField.tap()
+        usernameField.press()
         usernameField.typeText(username)
 
         let passwordField = app.secureTextFields["passwordField"]
-        passwordField.tap()
+        passwordField.press()
         passwordField.typeText(password)
 
-        app.buttons["signInButton"].tap()
+        app.buttons["signInButton"].press()
         dismissSavePasswordPromptIfPresent()
     }
 
@@ -336,37 +336,31 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         #if os(macOS)
         let accountMenu = app.buttons["accountMenu"]
         guard accountMenu.waitForExistence(timeout: 5) else { return }
-        accountMenu.tap()
+        accountMenu.press()
         let signOutMenuItem = firstExisting(app.menuItems["signOutButton"], app.buttons["signOutButton"])
         guard signOutMenuItem.waitForExistence(timeout: 5) else { return }
-        signOutMenuItem.tap()
+        signOutMenuItem.press()
         #else
         tapToolbarButton("settingsButton", label: "Settings", in: app, verify: { self.waitForTextAppearing("Account", in: app, timeout: 3) })
         let accountSidebarItem = firstExisting(app.buttons["settingsSidebarItem_account"], app.staticTexts["settingsSidebarItem_account"], app.cells["settingsSidebarItem_account"])
         scrollDownUntilVisible(accountSidebarItem, in: app)
         guard accountSidebarItem.waitForExistence(timeout: 5) else { return }
-        accountSidebarItem.tap()
+        accountSidebarItem.press()
         let signOutButton = app.buttons["signOutButton"]
         guard signOutButton.waitForExistence(timeout: 5) else { return }
-        signOutButton.tap()
+        signOutButton.press()
         #endif
 
         XCTAssertTrue(serverURLField.waitForExistence(timeout: timeout), "Should return to the sign-in screen after signing out a pre-existing session")
         #if os(iOS)
         let doneButton = app.buttons["doneButton"]
-        if doneButton.exists { doneButton.tap() }
+        if doneButton.exists { doneButton.press() }
         #endif
     }
 
     @MainActor
     private func dismissSavePasswordPromptIfPresent() {
-        #if !os(macOS)
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let notNow = springboard.buttons["Not Now"]
-        if notNow.waitForExistence(timeout: 3) {
-            notNow.tap()
-        }
-        #endif
+        dismissSavePasswordPrompt(waitingUpTo: 3)
     }
 
     @MainActor
@@ -407,7 +401,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(newText, forType: .string)
         for _ in 0..<3 {
-            field.tap()
+            field.press()
             field.typeKey("a", modifierFlags: .command)
             field.typeKey("v", modifierFlags: .command)
             if field.value as? String == newText { return }
@@ -439,7 +433,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
             let cutItem = app.menuItems["Cut"]
             let alreadySelected = firstExisting(selectAllItem, cutItem)
             guard alreadySelected.waitForExistence(timeout: 3) else { continue }
-            if selectAllItem.exists { selectAllItem.tap() }
+            if selectAllItem.exists { selectAllItem.press() }
             if newText.isEmpty {
                 field.typeText("\u{8}")
             } else {
@@ -466,7 +460,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.1)
         }
         Thread.sleep(forTimeInterval: 0.3)
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press()
     }
 
     @MainActor
@@ -562,7 +556,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         #endif
         let itemInOverflow = overflowItem(labeled: label, overflowIndex: overflowIndex, in: overflowSearchRoot, timeout: timeout)
         XCTAssertTrue(itemInOverflow.exists, "\"\(label)\" was not found inside the toolbar overflow menu")
-        itemInOverflow.tap()
+        itemInOverflow.press()
     }
 
     @MainActor

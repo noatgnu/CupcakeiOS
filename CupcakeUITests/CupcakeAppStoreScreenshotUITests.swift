@@ -29,6 +29,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         app.launch()
 
         signIn(app)
+        applyListFilter(menu: "protocolFilterMenu", item: "My Protocols", in: app)
 
         guard let protocolRow = waitForMatch(containing: Self.protocolTitle, in: app, timeout: 30) else {
             XCTFail("The seeded protocol should appear once synced")
@@ -36,7 +37,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         }
         captureScreenshot("01_protocols_list", in: app)
 
-        protocolRow.tap()
+        protocolRow.press()
         XCTAssertTrue(waitForTextAppearing("Overnight culture", in: app, timeout: 15), "The protocol's first section should be visible")
         captureScreenshot("02_protocol_detail", in: app)
 
@@ -60,13 +61,14 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
 
         tapSegment("Storage", in: app, timeout: 15)
         tapTab("Sessions", in: app, timeout: 15)
+        applyListFilter(menu: "sessionFilterMenu", item: "My Sessions", in: app)
         guard let sessionRow = waitForMatch(containing: Self.sessionName, in: app, timeout: 15) else {
             XCTFail("The seeded session should appear once synced")
             return
         }
         captureScreenshot("07_sessions_list", in: app)
 
-        sessionRow.tap()
+        sessionRow.press()
         XCTAssertTrue(waitForTextAppearing("pipette tip", in: app, timeout: 15), "The session detail should show its attached protocol's steps")
         captureScreenshot("08_session_detail", in: app)
     }
@@ -78,40 +80,42 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         app.launch()
 
         signIn(app)
+        applyListFilter(menu: "protocolFilterMenu", item: "My Protocols", in: app)
 
         guard let protocolRow = waitForMatch(containing: Self.protocolTitle, in: app, timeout: 30) else {
             XCTFail("The seeded protocol should appear once synced")
             return
         }
-        protocolRow.tap()
+        protocolRow.press()
         XCTAssertTrue(waitForTextAppearing("Overnight culture", in: app, timeout: 15), "The protocol's first section should be visible")
         navigateToRoot(untilStaticTextHittable: "All Protocols", in: app)
 
         tapTab("Sessions", in: app, timeout: 15)
+        applyListFilter(menu: "sessionFilterMenu", item: "My Sessions", in: app)
         guard let sessionRow = waitForMatch(containing: Self.sessionName, in: app, timeout: 15) else {
             XCTFail("The seeded session should appear once synced")
             return
         }
-        sessionRow.tap()
+        sessionRow.press()
         XCTAssertTrue(waitForTextAppearing("pipette tip", in: app, timeout: 15), "The session detail should show its attached protocol's steps")
 
         let addAnnotationButton = app.buttons["addStepAnnotationButton"].firstMatch
         scrollDownUntilVisible(addAnnotationButton, in: app)
         XCTAssertTrue(addAnnotationButton.waitForExistence(timeout: 10), "The step's Add annotation button should appear")
-        addAnnotationButton.tap()
+        addAnnotationButton.press()
 
         let textKind = app.buttons["annotationKind_text"]
         XCTAssertTrue(textKind.waitForExistence(timeout: 10), "The annotation type picker should offer a text note")
-        textKind.tap()
+        textKind.press()
 
         let noteField = app.textFields["noteTextField"]
         XCTAssertTrue(noteField.waitForExistence(timeout: 10), "The note text field should appear")
-        noteField.tap()
+        noteField.press()
         noteField.typeText("Colonies picked from plate 3 look healthy, proceeding with overnight culture.")
 
         let saveNoteButton = app.buttons["saveNoteButton"]
         XCTAssertTrue(saveNoteButton.isEnabled, "Save should be enabled once the note has text")
-        saveNoteButton.tap()
+        saveNoteButton.press()
 
         XCTAssertTrue(waitForTextAppearing("Colonies picked from plate 3", in: app, timeout: 15), "The saved text note should appear in the session")
         captureScreenshot("13_text_annotation", in: app)
@@ -119,21 +123,21 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         let addAnnotationButtonAgain = app.buttons["addStepAnnotationButton"].firstMatch
         scrollDownUntilVisible(addAnnotationButtonAgain, in: app)
         XCTAssertTrue(addAnnotationButtonAgain.waitForExistence(timeout: 10))
-        addAnnotationButtonAgain.tap()
+        addAnnotationButtonAgain.press()
 
         let calculatorKind = app.buttons["annotationKind_calculator"]
         XCTAssertTrue(calculatorKind.waitForExistence(timeout: 10), "The annotation type picker should offer a calculator")
-        calculatorKind.tap()
+        calculatorKind.press()
 
-        app.buttons["calcButton_7"].tap()
-        app.buttons["calcButton_+"].tap()
-        app.buttons["calcButton_3"].tap()
-        app.buttons["calcButton_="].tap()
+        app.buttons["calcButton_7"].press()
+        app.buttons["calcButton_+"].press()
+        app.buttons["calcButton_3"].press()
+        app.buttons["calcButton_="].press()
 
         let saveCalculatorButton = app.buttons["saveCalculatorButton"]
         XCTAssertTrue(saveCalculatorButton.waitForExistence(timeout: 10) && saveCalculatorButton.isEnabled, "Save should be enabled once a calculation has been completed")
         captureScreenshot("14_calculator_annotation", in: app)
-        saveCalculatorButton.tap()
+        saveCalculatorButton.press()
 
         XCTAssertTrue(waitForTextAppearing("7 + 3 = 10", in: app, timeout: 15), "The saved calculator note should appear in the session")
         captureScreenshot("15_calculator_annotation_saved", in: app)
@@ -160,36 +164,36 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         XCTAssertTrue(didReachJobsTab, "Switching to the Jobs tab should reach the job list")
         tapToolbarButton("manageMetadataTableTemplatesButton", label: "Table Templates", in: app, timeout: 15)
         XCTAssertTrue(app.buttons["newMetadataTableTemplateButton"].waitForExistence(timeout: 10), "Table Template Management should open")
-        app.buttons["newMetadataTableTemplateButton"].tap()
+        app.buttons["newMetadataTableTemplateButton"].press()
 
         let fromSchemaSegment = firstExisting(app.radioButtons["From Schema"], app.buttons["From Schema"])
         XCTAssertTrue(fromSchemaSegment.waitForExistence(timeout: 10), "\"From Schema\" mode should be selectable")
-        fromSchemaSegment.tap()
+        fromSchemaSegment.press()
 
         let nameField = app.textFields["newTemplateNameField"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
-        nameField.tap()
+        nameField.press()
         nameField.typeText("Rab10 Proteomics QC Template")
 
         let searchField = app.textFields["schemaSearchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 5), "A schema list appropriate to the protocol should be searchable")
 
-        searchField.tap()
+        searchField.press()
         searchField.typeText("human")
         let humanRow = app.buttons["schemaRow_human"]
         XCTAssertTrue(humanRow.waitForExistence(timeout: 10), "The \"human\" schema should appear")
-        humanRow.tap()
+        humanRow.press()
 
         clearAndType(in: searchField, with: "ms-proteomics", in: app)
         let msProteomicsRow = app.buttons["schemaRow_ms-proteomics"]
         XCTAssertTrue(msProteomicsRow.waitForExistence(timeout: 10), "The \"ms-proteomics\" schema should appear")
-        msProteomicsRow.tap()
+        msProteomicsRow.press()
 
         captureScreenshot("09_create_template_from_schema", in: app)
 
         let createButton = app.buttons["createTemplateButton"]
         XCTAssertTrue(createButton.isEnabled, "Create should be enabled once a name and at least one schema are selected")
-        createButton.tap()
+        createButton.press()
 
         XCTAssertTrue(waitForTextAppearing("Rab10 Proteomics QC Template", in: app, timeout: 10), "The new reusable template should appear in the template list")
         captureScreenshot("10_template_created", in: app)
@@ -213,32 +217,32 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
             }
         }
         XCTAssertTrue(didReachJobsTab, "Switching to the Jobs tab should reach the job list")
-        jobSearchField.tap()
+        jobSearchField.press()
         jobSearchField.typeText("QC Metadata Review")
         guard let jobRow = waitForMatch(containing: "QC Metadata Review", in: app, timeout: 30) else {
             XCTFail("The seeded QC job should appear once synced")
             return
         }
-        jobRow.tap()
+        jobRow.press()
 
         let createFromTemplateButton = app.buttons["createMetadataFromTemplateButton"]
         let organismRow = app.buttons["metadataColumnRow_characteristics[organism]"]
         gentleScrollUntilEitherVisible(createFromTemplateButton, organismRow, in: app)
 
         if createFromTemplateButton.exists, createFromTemplateButton.isHittable {
-            createFromTemplateButton.tap()
+            createFromTemplateButton.press()
 
             let templateRow = app.buttons["metadataTemplateRow_QC Metadata Review Template"]
             XCTAssertTrue(templateRow.waitForExistence(timeout: 10), "The reusable template shared with this job's lab group should appear")
-            templateRow.tap()
+            templateRow.press()
 
             let sampleCountField = app.textFields["metadataSampleCountField"]
             if sampleCountField.waitForExistence(timeout: 5), (sampleCountField.value as? String)?.isEmpty != false {
-                sampleCountField.tap()
+                sampleCountField.press()
                 sampleCountField.typeText("4")
             }
 
-            app.buttons["createMetadataTableButton"].tap()
+            app.buttons["createMetadataTableButton"].press()
             gentleScrollUntilVisible(organismRow, in: app)
         }
 
@@ -247,14 +251,14 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         let valueField = app.textFields["metadataValueField"]
         var openedEditor = false
         for _ in 0..<3 {
-            organismRow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            organismRow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press()
             if valueField.waitForExistence(timeout: 8) {
                 openedEditor = true
                 break
             }
             let cancelButton = app.buttons["Cancel"]
             if cancelButton.exists, cancelButton.isHittable {
-                cancelButton.tap()
+                cancelButton.press()
             }
             Thread.sleep(forTimeInterval: 1.0)
         }
@@ -262,7 +266,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
 
         let startsWithSegment = firstExisting(app.radioButtons["Starts With"], app.buttons["Starts With"])
         XCTAssertTrue(startsWithSegment.waitForExistence(timeout: 10), "The Contains/Starts With match-type control should appear once the column has an ontology type")
-        startsWithSegment.tap()
+        startsWithSegment.press()
 
         clearAndType(in: valueField, with: "Homo sap", in: app)
 
@@ -270,25 +274,25 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         XCTAssertTrue(suggestionRow.waitForExistence(timeout: 15), "A live \"Homo sapiens\" ontology suggestion should appear alongside other \"Homo sap...\" matches")
         captureScreenshot("11_organism_typeahead", in: app)
 
-        suggestionRow.tap()
+        suggestionRow.press()
 
         let displayNameField = app.textFields["favouriteDisplayNameField"]
         scrollDownUntilVisible(displayNameField, in: app)
         XCTAssertTrue(displayNameField.waitForExistence(timeout: 10))
-        displayNameField.tap()
+        displayNameField.press()
         displayNameField.typeText("Human")
 
         let addFavouriteButton = app.buttons["addFavourite_Personal"]
         scrollDownUntilVisible(addFavouriteButton, in: app)
         XCTAssertTrue(addFavouriteButton.waitForExistence(timeout: 5))
-        addFavouriteButton.tap()
+        addFavouriteButton.press()
 
         XCTAssertTrue(waitForTextAppearing("Human", in: app, timeout: 10), "The new favourite should be listed with its custom display name")
         captureScreenshot("12_favourite_custom_display_name", in: app)
 
         let saveButton = app.buttons["saveMetadataValueButton"]
         if saveButton.exists, saveButton.isEnabled {
-            saveButton.tap()
+            saveButton.press()
         }
 
         dismissKeyboardIfPresent(in: app)
@@ -299,7 +303,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         guard app.keyboards.count > 0 else { return }
         let navigationBar = app.navigationBars.firstMatch
         if navigationBar.exists {
-            navigationBar.tap()
+            navigationBar.press()
         }
         _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
     }
@@ -319,14 +323,20 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         replaceText(in: serverURLField, with: "http://127.0.0.1:8002/api/v1/")
 
         let usernameField = app.textFields["usernameField"]
-        usernameField.tap()
+        usernameField.press()
         usernameField.typeText("appstoredemo")
 
         let passwordField = app.secureTextFields["passwordField"]
-        passwordField.tap()
+        passwordField.press()
         passwordField.typeText("AppStoreDemo123!")
 
-        app.buttons["signInButton"].tap()
+        app.buttons["signInButton"].press()
+        dismissSavePasswordPromptIfPresent(waitingUpTo: 3)
+    }
+
+    @MainActor
+    private func dismissSavePasswordPromptIfPresent(waitingUpTo timeout: TimeInterval = 0) {
+        dismissSavePasswordPrompt(waitingUpTo: timeout)
     }
 
     @MainActor
@@ -334,7 +344,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         #if os(macOS)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(newText, forType: .string)
-        field.tap()
+        field.press()
         for _ in 0..<3 {
             field.typeKey("a", modifierFlags: .command)
             field.typeKey("v", modifierFlags: .command)
@@ -342,7 +352,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         }
         XCTAssertEqual(field.value as? String, newText, "Failed to replace field text after multiple attempts")
         #else
-        field.tap()
+        field.press()
         for _ in 0..<6 {
             if field.value as? String == newText { return }
             field.typeKey("a", modifierFlags: .command)
@@ -354,7 +364,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
 
     @MainActor
     private func clearAndType(in field: XCUIElement, with newText: String, in app: XCUIApplication) {
-        field.tap()
+        field.press()
         for _ in 0..<6 {
             if field.value as? String == newText { return }
             field.typeKey("a", modifierFlags: .command)
@@ -368,12 +378,13 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             let predicate = NSPredicate(format: "label == %@", label)
+            dismissSavePasswordPromptIfPresent()
             let match = firstExisting(
                 app.buttons.matching(predicate).firstMatch,
                 app.radioButtons.matching(predicate).firstMatch
             )
             if match.exists, match.isHittable {
-                match.tap()
+                match.press()
                 return
             }
             Thread.sleep(forTimeInterval: 0.5)
@@ -385,14 +396,14 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
     private func tapSegment(_ label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
         let segment = firstExisting(app.radioButtons[label], app.buttons[label])
         XCTAssertTrue(segment.waitForExistence(timeout: timeout), "\"\(label)\" segment not found")
-        segment.tap()
+        segment.press()
     }
 
     @MainActor
     private func tapToolbarButton(_ identifier: String, label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
         let direct = app.buttons[identifier]
         if direct.waitForExistence(timeout: timeout) {
-            direct.tap()
+            direct.press()
             return
         }
 
@@ -405,11 +416,11 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
             XCTFail("Neither \"\(identifier)\" nor a toolbar overflow menu was found")
             return
         }
-        overflow.tap()
+        overflow.press()
 
         let itemInOverflow = firstExisting(app.menuItems[label], app.buttons[label])
         XCTAssertTrue(itemInOverflow.waitForExistence(timeout: timeout), "\"\(label)\" was not found inside the toolbar overflow menu")
-        itemInOverflow.tap()
+        itemInOverflow.press()
     }
 
     @MainActor
@@ -454,15 +465,15 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
             XCTFail("The Offline Ontology Data settings section should appear")
             return
         }
-        offlineOntologyRow.tap()
+        offlineOntologyRow.press()
 
         let importButton = app.buttons["importOntologyButton_sdrf"]
         scrollDownUntilVisible(importButton, in: app)
         XCTAssertTrue(importButton.waitForExistence(timeout: 10), "The SDRF Schemas import row should appear")
-        importButton.tap()
+        importButton.press()
         XCTAssertTrue(waitForTextAppearing("Imported", in: app, timeout: 120), "The SDRF schema bundle should finish importing")
 
-        app.buttons["Done"].tap()
+        app.buttons["Done"].press()
     }
 
     private func firstExisting(_ candidates: XCUIElement...) -> XCUIElement {
@@ -481,7 +492,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
             for query in [app.buttons, app.cells, app.staticTexts] {
                 let match = query.matching(predicate).firstMatch
                 if match.exists, match.isHittable {
-                    match.tap()
+                    match.press()
                     return true
                 }
             }
@@ -525,7 +536,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
                 for query in [app.buttons, app.staticTexts, app.cells] {
                     let match = query.matching(predicate).firstMatch
                     if match.exists, match.isHittable {
-                        match.tap()
+                        match.press()
                         return true
                     }
                 }
@@ -548,9 +559,15 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
 
     @MainActor
     private func navigateBack(in app: XCUIApplication) {
+        dismissSavePasswordPromptIfPresent()
         let breadcrumbBack = app.buttons["breadcrumbBackButton"]
         if breadcrumbBack.exists, breadcrumbBack.isHittable {
-            breadcrumbBack.tap()
+            breadcrumbBack.press()
+            return
+        }
+        let systemBack = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "BackButton", "Back")).firstMatch
+        if systemBack.exists, systemBack.isHittable {
+            systemBack.press()
             return
         }
         for button in app.navigationBars.buttons.allElementsBoundByIndex {
@@ -558,10 +575,33 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
                 continue
             }
             if button.isHittable {
-                button.tap()
+                button.press()
                 return
             }
         }
+    }
+
+    @MainActor
+    private func applyListFilter(menu identifier: String, item title: String, in app: XCUIApplication) {
+        let filterMenu = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        XCTAssertTrue(filterMenu.waitForExistence(timeout: 30), "The \(identifier) filter menu should appear")
+        filterMenu.press()
+        #if os(macOS)
+        var filterItem = app.menuItems[title]
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            let openMenus = app.menus.allElementsBoundByIndex.filter { $0.frame.width > 0 && $0.frame.height > 0 }
+            if let item = openMenus.map({ $0.menuItems[title] }).first(where: { $0.exists }) {
+                filterItem = item
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        #else
+        let filterItem = firstExisting(app.buttons[title], app.menuItems[title])
+        #endif
+        XCTAssertTrue(filterItem.waitForExistence(timeout: 5), "The \(title) filter should appear")
+        filterItem.press()
     }
 
     @MainActor
@@ -569,6 +609,7 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", substring, substring)
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
+            dismissSavePasswordPromptIfPresent()
             let staticText = app.staticTexts.matching(predicate).firstMatch
             if staticText.exists { return staticText }
             let button = app.buttons.matching(predicate).firstMatch

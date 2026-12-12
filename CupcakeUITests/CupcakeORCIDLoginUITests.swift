@@ -14,7 +14,7 @@ final class CupcakeORCIDLoginUITests: XCTestCase {
 
         let orcidButton = app.buttons["signInWithOrcidButton"]
         XCTAssertTrue(orcidButton.waitForExistence(timeout: 5), "Login screen should show a Sign in with ORCID button")
-        orcidButton.tap()
+        orcidButton.press()
 
         let deadline = Date().addingTimeInterval(180)
         var reachedMainTabs = false

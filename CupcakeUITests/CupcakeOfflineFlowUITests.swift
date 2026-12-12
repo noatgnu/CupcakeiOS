@@ -25,25 +25,25 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-        titleField.tap()
+        titleField.press()
         titleField.typeText("Reentry Test")
-        app.buttons["createProtocolButton"].tap()
+        app.buttons["createProtocolButton"].press()
 
         let protocolRow = app.staticTexts["Reentry Test"]
         XCTAssertTrue(protocolRow.waitForExistence(timeout: 5))
-        protocolRow.tap()
+        protocolRow.press()
 
         XCTAssertTrue(app.navigationBars["Reentry Test"].waitForExistence(timeout: 5), "Should navigate into the protocol on first tap")
 
         navigateBack(in: app)
         XCTAssertTrue(protocolRow.waitForExistence(timeout: 5), "Should be back at the protocol list")
 
-        protocolRow.tap()
+        protocolRow.press()
         XCTAssertTrue(app.navigationBars["Reentry Test"].waitForExistence(timeout: 5), "Re-entering the same protocol after backing out should navigate in again, not freeze")
     }
 
@@ -56,87 +56,87 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5), "Login screen should show a Continue Offline button")
 
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
 
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-        titleField.tap()
+        titleField.press()
         titleField.typeText("Sample Prep")
-        app.buttons["createProtocolButton"].tap()
+        app.buttons["createProtocolButton"].press()
 
         let protocolRow = app.staticTexts["Sample Prep"]
         XCTAssertTrue(protocolRow.waitForExistence(timeout: 5))
-        protocolRow.tap()
+        protocolRow.press()
 
         tapToolbarButton("addSectionButton", label: "Add Section", in: app)
 
         let defaultSectionHeader = app.staticTexts["New Section 1"]
         XCTAssertTrue(defaultSectionHeader.waitForExistence(timeout: 5), "A new section should appear instantly with a default name")
 
-        app.buttons["renameSectionButton"].firstMatch.tap()
+        app.buttons["renameSectionButton"].firstMatch.press()
 
         let renameField = firstExisting(app.textViews["addTextSheetField"], app.textFields["addTextSheetField"])
         XCTAssertTrue(renameField.waitForExistence(timeout: 5))
         selectAllAndReplace(renameField, with: "Analysis")
-        app.buttons["addTextSheetSaveButton"].tap()
+        app.buttons["addTextSheetSaveButton"].press()
 
         XCTAssertTrue(app.staticTexts["Analysis"].waitForExistence(timeout: 5), "The section should show its new name")
 
         let addStepButton = app.buttons["addStepButton"].firstMatch
         XCTAssertTrue(addStepButton.waitForExistence(timeout: 5))
         let stepField = openAddStepSheet(tapping: addStepButton, in: app)
-        stepField.tap()
+        stepField.press()
         stepField.typeText("Run the assay")
 
         let stepDurationField = app.textFields["stepDurationField"]
         XCTAssertTrue(stepDurationField.waitForExistence(timeout: 5))
-        stepDurationField.tap()
+        stepDurationField.press()
         stepDurationField.typeText("15")
 
-        app.buttons["addStepSaveButton"].tap()
+        app.buttons["addStepSaveButton"].press()
 
         XCTAssertTrue(elementContaining("Run the assay", in: app).waitForExistence(timeout: 5), "The manually-added step should show its description")
         XCTAssertTrue(elementContaining("15m", in: app).waitForExistence(timeout: 5), "The manually-added step should show its entered duration")
         XCTAssertTrue(app.staticTexts["Analysis (15m)"].waitForExistence(timeout: 5), "The section's duration should auto-update to the sum of its steps' durations")
 
-        elementContaining("Run the assay", in: app).tap()
-        app.buttons["attachReagentButton"].firstMatch.tap()
+        elementContaining("Run the assay", in: app).press()
+        app.buttons["attachReagentButton"].firstMatch.press()
 
         let reagentNameField = app.textFields["reagentNameField"]
         XCTAssertTrue(reagentNameField.waitForExistence(timeout: 5))
-        reagentNameField.tap()
+        reagentNameField.press()
         reagentNameField.typeText("NaOH")
 
         selectPickerOption("reagentUnitPicker", option: "mL", in: app)
 
         let reagentQuantityField = app.textFields["reagentQuantityField"]
-        reagentQuantityField.tap()
+        reagentQuantityField.press()
         reagentQuantityField.typeText("10")
 
-        app.buttons["saveReagentButton"].tap()
+        app.buttons["saveReagentButton"].press()
 
         XCTAssertTrue(elementContaining("NaOH: 10 mL", in: app).waitForExistence(timeout: 5), "The attached reagent should appear in the step's own detail screen")
         navigateBack(in: app)
 
         openStartSessionSheet(in: app)
-        app.buttons["startSessionButton"].tap()
+        app.buttons["startSessionButton"].press()
 
         let addStepAnnotationButton = app.buttons["addStepAnnotationButton"].firstMatch
         XCTAssertTrue(addStepAnnotationButton.waitForExistence(timeout: 5))
-        addStepAnnotationButton.tap()
+        addStepAnnotationButton.press()
 
         let textKindButton = app.buttons["annotationKind_text"].firstMatch
         XCTAssertTrue(textKindButton.waitForExistence(timeout: 5))
-        textKindButton.tap()
+        textKindButton.press()
 
         let noteField = firstExisting(app.textViews["noteTextField"], app.textFields["noteTextField"])
         XCTAssertTrue(noteField.waitForExistence(timeout: 5))
-        noteField.tap()
+        noteField.press()
         noteField.typeText("Gloves are on.")
 
-        app.buttons["saveNoteButton"].tap()
+        app.buttons["saveNoteButton"].press()
 
         let savedAnnotation = app.staticTexts["Gloves are on."]
         XCTAssertTrue(savedAnnotation.waitForExistence(timeout: 5), "The locally-created annotation should appear without any network access")
@@ -150,7 +150,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapTab("Inventory", in: app)
         XCTAssertTrue(app.staticTexts["No Sublocations"].waitForExistence(timeout: 5), "Storage section should show its empty state with no synced data")
@@ -167,7 +167,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapTab("Protocols", in: app)
         #if os(macOS)
@@ -178,7 +178,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let ontologyLink = elementContaining("Offline Ontology Data", in: app)
         XCTAssertTrue(ontologyLink.waitForExistence(timeout: 5))
-        ontologyLink.tap()
+        ontologyLink.press()
 
         let tissueImportButton = app.buttons["importOntologyButton_tissue"]
         #if os(iOS)
@@ -190,7 +190,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         }
         #endif
         XCTAssertTrue(tissueImportButton.waitForExistence(timeout: 5), "The live manifest should load and show a Tissue row")
-        tissueImportButton.tap()
+        tissueImportButton.press()
 
         XCTAssertTrue(elementContaining("Imported", in: app).waitForExistence(timeout: 20), "Tissue import should complete and show an 'Imported' timestamp")
     }
@@ -203,7 +203,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapTab("Protocols", in: app)
         #if os(macOS)
@@ -226,7 +226,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapTab("Jobs", in: app)
         tapToolbarButton("projectsLink", label: "Projects", in: app)
@@ -234,9 +234,9 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let projectNameField = app.textFields["newProjectNameField"]
         XCTAssertTrue(projectNameField.waitForExistence(timeout: 5))
-        projectNameField.tap()
+        projectNameField.press()
         projectNameField.typeText("Proteomics Study")
-        app.buttons["createProjectButton"].tap()
+        app.buttons["createProjectButton"].press()
 
         XCTAssertTrue(elementContaining("Proteomics Study", in: app).waitForExistence(timeout: 5), "The new project should appear in the Projects list")
     }
@@ -249,22 +249,22 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapTab("Jobs", in: app)
         tapToolbarButton("newJobButton", label: "New Job", in: app)
 
         let jobNameField = app.textFields["newJobNameField"]
         XCTAssertTrue(jobNameField.waitForExistence(timeout: 5))
-        jobNameField.tap()
+        jobNameField.press()
         jobNameField.typeText("LC-MS Run 1")
 
-        app.buttons["createJobButton"].tap()
+        app.buttons["createJobButton"].press()
 
         let jobRow = elementContaining("LC-MS Run 1", in: app)
         XCTAssertTrue(jobRow.waitForExistence(timeout: 5), "The newly-created job should appear in the Jobs list")
 
-        jobRow.tap()
+        jobRow.press()
         XCTAssertTrue(elementContaining("Pending sync", in: app).waitForExistence(timeout: 5), "A standalone-mode job has no serverID, so it should show as pending sync")
 
         let submitButton = app.buttons["submitJobButton"]
@@ -290,69 +290,69 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapTab("Inventory", in: app)
 
         let shelfRow = app.buttons["storageLocationRow_Test Shelf"]
         XCTAssertTrue(shelfRow.waitForExistence(timeout: 5))
-        shelfRow.tap()
+        shelfRow.press()
 
         tapMenuItem("storageAddMenu", item: "Add Reagent", in: app)
 
         let reagentNameField = app.textFields["newStoredReagentNameField"]
         XCTAssertTrue(reagentNameField.waitForExistence(timeout: 5))
-        reagentNameField.tap()
+        reagentNameField.press()
         reagentNameField.typeText("NaCl")
 
         selectPickerOption("newStoredReagentUnitPicker", option: "g", in: app)
 
         let quantityField = app.textFields["newStoredReagentQuantityField"]
-        quantityField.tap()
+        quantityField.press()
         quantityField.typeText("500")
 
-        app.buttons["saveStoredReagentButton"].tap()
+        app.buttons["saveStoredReagentButton"].press()
 
         let reagentRow = elementContaining("NaCl", in: app)
         XCTAssertTrue(reagentRow.waitForExistence(timeout: 5), "The newly-added reagent should appear in the location's list")
 
-        reagentRow.tap()
+        reagentRow.press()
 
-        app.buttons["recordActionButton"].tap()
+        app.buttons["recordActionButton"].press()
 
         let reserveSegment = firstExisting(app.radioButtons["Reserve"], app.buttons["Reserve"])
         XCTAssertTrue(reserveSegment.waitForExistence(timeout: 5), "\"Reserve\" segment not found")
-        reserveSegment.tap()
+        reserveSegment.press()
 
         let actionQuantityField = app.textFields["reagentActionQuantityField"]
         XCTAssertTrue(actionQuantityField.waitForExistence(timeout: 5))
-        actionQuantityField.tap()
+        actionQuantityField.press()
         actionQuantityField.typeText("50")
 
-        app.buttons["saveReagentActionButton"].tap()
+        app.buttons["saveReagentActionButton"].press()
 
         XCTAssertTrue(elementContaining("Reserve 50", in: app).waitForExistence(timeout: 5), "The recorded action should appear in the reagent's history")
         XCTAssertTrue(elementContaining("450", in: app).waitForExistence(timeout: 5), "Current Quantity should reflect the reserve action immediately, offline")
 
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone {
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.navigationBars.buttons.element(boundBy: 0).press()
         }
         #endif
         tapSegment("Instruments", in: app)
 
         let instrumentRow = elementContaining("Test Centrifuge", in: app)
         XCTAssertTrue(instrumentRow.waitForExistence(timeout: 5))
-        instrumentRow.tap()
+        instrumentRow.press()
 
         tapToolbarButton("bookInstrumentButton", label: "Book", in: app)
 
         let descriptionField = app.textFields["bookingDescriptionField"]
         XCTAssertTrue(descriptionField.waitForExistence(timeout: 5))
-        descriptionField.tap()
+        descriptionField.press()
         descriptionField.typeText("Spin down samples")
 
-        app.buttons["saveBookingButton"].tap()
+        app.buttons["saveBookingButton"].press()
 
         XCTAssertTrue(app.staticTexts["Spin down samples"].waitForExistence(timeout: 5), "The newly-created booking should appear in the instrument's Bookings section")
     }
@@ -365,113 +365,113 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-        titleField.tap()
+        titleField.press()
         titleField.typeText("Annotation Types Test")
-        app.buttons["createProtocolButton"].tap()
+        app.buttons["createProtocolButton"].press()
 
         let protocolRow = app.staticTexts["Annotation Types Test"]
         XCTAssertTrue(protocolRow.waitForExistence(timeout: 5))
-        protocolRow.tap()
+        protocolRow.press()
 
         tapToolbarButton("addSectionButton", label: "Add Section", in: app)
         let defaultSectionHeader = app.staticTexts["New Section 1"]
         XCTAssertTrue(defaultSectionHeader.waitForExistence(timeout: 5))
 
-        app.buttons["renameSectionButton"].firstMatch.tap()
+        app.buttons["renameSectionButton"].firstMatch.press()
         let renameField = firstExisting(app.textViews["addTextSheetField"], app.textFields["addTextSheetField"])
         XCTAssertTrue(renameField.waitForExistence(timeout: 5))
         selectAllAndReplace(renameField, with: "Analysis")
-        app.buttons["addTextSheetSaveButton"].tap()
+        app.buttons["addTextSheetSaveButton"].press()
         XCTAssertTrue(app.staticTexts["Analysis"].waitForExistence(timeout: 5))
 
         let addStepButton = app.buttons["addStepButton"].firstMatch
         XCTAssertTrue(addStepButton.waitForExistence(timeout: 5))
         let stepField = openAddStepSheet(tapping: addStepButton, in: app)
-        stepField.tap()
+        stepField.press()
         stepField.typeText("Mix reagents")
 
         let stepDurationField = app.textFields["stepDurationField"]
         XCTAssertTrue(stepDurationField.waitForExistence(timeout: 5))
-        stepDurationField.tap()
+        stepDurationField.press()
         stepDurationField.typeText("15")
 
-        app.buttons["addStepSaveButton"].tap()
+        app.buttons["addStepSaveButton"].press()
         XCTAssertTrue(elementContaining("Mix reagents", in: app).waitForExistence(timeout: 5))
 
-        elementContaining("Mix reagents", in: app).tap()
-        app.buttons["attachReagentButton"].firstMatch.tap()
+        elementContaining("Mix reagents", in: app).press()
+        app.buttons["attachReagentButton"].firstMatch.press()
         let reagentNameField = app.textFields["reagentNameField"]
         XCTAssertTrue(reagentNameField.waitForExistence(timeout: 5))
-        reagentNameField.tap()
+        reagentNameField.press()
         reagentNameField.typeText("NaOH")
         selectPickerOption("reagentUnitPicker", option: "mL", in: app)
         let reagentQuantityField = app.textFields["reagentQuantityField"]
-        reagentQuantityField.tap()
+        reagentQuantityField.press()
         reagentQuantityField.typeText("10")
-        app.buttons["saveReagentButton"].tap()
+        app.buttons["saveReagentButton"].press()
         XCTAssertTrue(elementContaining("NaOH: 10 mL", in: app).waitForExistence(timeout: 5))
         navigateBack(in: app)
 
         openStartSessionSheet(in: app)
-        app.buttons["startSessionButton"].tap()
+        app.buttons["startSessionButton"].press()
 
         let addStepAnnotationButton = app.buttons["addStepAnnotationButton"].firstMatch
         XCTAssertTrue(addStepAnnotationButton.waitForExistence(timeout: 5))
-        addStepAnnotationButton.tap()
+        addStepAnnotationButton.press()
         let molarityKindButton = app.buttons["annotationKind_molarityCalculator"].firstMatch
         XCTAssertTrue(molarityKindButton.waitForExistence(timeout: 5))
-        molarityKindButton.tap()
+        molarityKindButton.press()
 
         let concentrationField = app.textFields["molarityConcentrationField"]
         XCTAssertTrue(concentrationField.waitForExistence(timeout: 5))
-        concentrationField.tap()
+        concentrationField.press()
         concentrationField.typeText("1")
 
         let volumeField = app.textFields["molarityVolumeField"]
-        volumeField.tap()
+        volumeField.press()
         volumeField.typeText("1")
 
         let mwField = app.textFields["molarityMolecularWeightField"]
-        mwField.tap()
+        mwField.press()
         mwField.typeText("100")
 
-        app.buttons["calculateMolarityButton"].tap()
+        app.buttons["calculateMolarityButton"].press()
 
         let saveMolarityButton = app.buttons["saveMolarityButton"]
         XCTAssertTrue(saveMolarityButton.waitForExistence(timeout: 5))
         let calculateSucceeded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: saveMolarityButton)
         XCTAssertEqual(XCTWaiter().wait(for: [calculateSucceeded], timeout: 5), .completed, "Calculating should add a history entry, enabling Save")
-        saveMolarityButton.tap()
+        saveMolarityButton.press()
         XCTAssertTrue(elementContaining("Molarity calculator note", in: app).waitForExistence(timeout: 5), "The saved molarity calculation should appear as a local annotation row immediately, offline")
 
         XCTAssertTrue(addStepAnnotationButton.waitForExistence(timeout: 5))
-        addStepAnnotationButton.tap()
+        addStepAnnotationButton.press()
         let calculatorKindButton = app.buttons["annotationKind_calculator"].firstMatch
         XCTAssertTrue(calculatorKindButton.waitForExistence(timeout: 5))
-        calculatorKindButton.tap()
+        calculatorKindButton.press()
 
         let sevenButton = app.buttons["calcButton_7"]
         XCTAssertTrue(sevenButton.waitForExistence(timeout: 5))
-        sevenButton.tap()
-        app.buttons["calcButton_+"].tap()
-        app.buttons["calcButton_3"].tap()
-        app.buttons["calcButton_="].tap()
+        sevenButton.press()
+        app.buttons["calcButton_+"].press()
+        app.buttons["calcButton_3"].press()
+        app.buttons["calcButton_="].press()
 
         let display = app.staticTexts["calculatorDisplay"]
         XCTAssertTrue(display.waitForExistence(timeout: 5))
         let displayText = (display.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? display.label
         XCTAssertEqual(displayText, "10", "7 + 3 should compute to 10")
 
-        app.buttons["saveCalculatorButton"].tap()
+        app.buttons["saveCalculatorButton"].press()
         XCTAssertTrue(elementContaining("Calculator note", in: app).waitForExistence(timeout: 5), "The saved calculator history should appear as a local annotation row immediately, offline")
 
         XCTAssertTrue(addStepAnnotationButton.waitForExistence(timeout: 5))
-        addStepAnnotationButton.tap()
+        addStepAnnotationButton.press()
         let photoKindButton = app.buttons["annotationKind_photo"].firstMatch
         XCTAssertTrue(photoKindButton.waitForExistence(timeout: 5))
         XCTAssertTrue(photoKindButton.isEnabled)
@@ -481,7 +481,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let sketchKindButton = app.buttons["annotationKind_sketch"].firstMatch
         XCTAssertTrue(sketchKindButton.waitForExistence(timeout: 5))
-        sketchKindButton.tap()
+        sketchKindButton.press()
 
         let sketchCanvas = firstExisting(app.otherElements["sketchCanvas"], app.images["sketchCanvas"])
         XCTAssertTrue(sketchCanvas.waitForExistence(timeout: 5), "The sketch canvas should be reachable from the step's \"Add Sketch…\" action")
@@ -491,7 +491,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         XCTAssertTrue(saveSketchButton.waitForExistence(timeout: 5))
         XCTAssertFalse(saveSketchButton.isEnabled, "Save should stay disabled with no strokes drawn yet")
 
-        firstExisting(app.navigationBars.buttons["Cancel"], app.buttons["Cancel"]).tap()
+        firstExisting(app.navigationBars.buttons["Cancel"], app.buttons["Cancel"]).press()
     }
 
     @MainActor
@@ -503,24 +503,24 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         addUIInterruptionMonitor(withDescription: "Microphone/Camera permission") { alert in
             let allowButton = alert.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'allow' OR label CONTAINS[c] 'ok'")).firstMatch
             guard allowButton.exists else { return false }
-            allowButton.tap()
+            allowButton.press()
             return true
         }
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-        titleField.tap()
+        titleField.press()
         titleField.typeText("Recording Types Test")
-        app.buttons["createProtocolButton"].tap()
+        app.buttons["createProtocolButton"].press()
 
         let protocolRow = app.staticTexts["Recording Types Test"]
         XCTAssertTrue(protocolRow.waitForExistence(timeout: 5))
-        protocolRow.tap()
+        protocolRow.press()
 
         tapToolbarButton("addSectionButton", label: "Add Section", in: app)
         XCTAssertTrue(app.staticTexts["New Section 1"].waitForExistence(timeout: 5))
@@ -528,22 +528,22 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         let addStepButton = app.buttons["addStepButton"].firstMatch
         XCTAssertTrue(addStepButton.waitForExistence(timeout: 5))
         let stepField = openAddStepSheet(tapping: addStepButton, in: app)
-        stepField.tap()
+        stepField.press()
         stepField.typeText("Record observations")
-        app.buttons["addStepSaveButton"].tap()
+        app.buttons["addStepSaveButton"].press()
         XCTAssertTrue(elementContaining("Record observations", in: app).waitForExistence(timeout: 5))
 
         #if os(iOS)
         navigateBack(in: app)
         #endif
         openStartSessionSheet(in: app)
-        app.buttons["startSessionButton"].tap()
+        app.buttons["startSessionButton"].press()
 
         let addStepAnnotationButton = app.buttons["addStepAnnotationButton"].firstMatch
         XCTAssertTrue(addStepAnnotationButton.waitForExistence(timeout: 5))
 
-        addStepAnnotationButton.tap()
-        app.buttons["annotationKind_audio"].firstMatch.tap()
+        addStepAnnotationButton.press()
+        app.buttons["annotationKind_audio"].firstMatch.press()
 
         let modePicker = firstExisting(app.radioGroups["recordingModePicker"], app.segmentedControls["recordingModePicker"])
         XCTAssertTrue(modePicker.waitForExistence(timeout: 5), "The recorder should show a Mode picker, since audio/video are two modes of one function")
@@ -554,11 +554,11 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         recordTranscribeTranslateAndSave(in: app, expectedRowText: "Audio note")
 
-        addStepAnnotationButton.tap()
-        app.buttons["annotationKind_video"].firstMatch.tap()
+        addStepAnnotationButton.press()
+        app.buttons["annotationKind_video"].firstMatch.press()
         let recordVideoButton = app.buttons["recordVideoButton"]
         XCTAssertTrue(recordVideoButton.waitForExistence(timeout: 5))
-        recordVideoButton.tap()
+        recordVideoButton.press()
 
         XCTAssertTrue(modePicker.waitForExistence(timeout: 5))
         XCTAssertTrue(firstExisting(app.otherElements["cameraPreview"], app.images["cameraPreview"]).waitForExistence(timeout: 5), "Video mode should show a live camera preview")
@@ -570,18 +570,18 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
     private func recordTranscribeTranslateAndSave(in app: XCUIApplication, expectedRowText: String) {
         let startButton = app.buttons["startRecordingButton"]
         XCTAssertTrue(startButton.waitForExistence(timeout: 5))
-        startButton.tap()
+        startButton.press()
 
         let stopButton = app.buttons["stopRecordingButton"]
         XCTAssertTrue(stopButton.waitForExistence(timeout: 5), "Tapping Start should flip the button to Stop")
         Thread.sleep(forTimeInterval: 2)
-        stopButton.tap()
+        stopButton.press()
 
         let saveButton = app.buttons["saveMediaAnnotationButton"]
         XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
         let transcriptionSettled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: saveButton)
         XCTAssertEqual(XCTWaiter().wait(for: [transcriptionSettled], timeout: 15), .completed, "Save should become enabled once the recording (and any on-device transcription attempt) settles")
-        saveButton.tap()
+        saveButton.press()
 
         XCTAssertTrue(elementContaining(expectedRowText, in: app).waitForExistence(timeout: 5), "The saved \(expectedRowText) should appear as a local annotation row immediately, offline")
     }
@@ -596,15 +596,15 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         for title in ["Protocol A", "Protocol B"] {
             tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
             let titleField = app.textFields["newProtocolTitleField"]
             XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-            titleField.tap()
+            titleField.press()
             titleField.typeText(title)
-            app.buttons["createProtocolButton"].tap()
+            app.buttons["createProtocolButton"].press()
             XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 5))
         }
 
@@ -613,19 +613,19 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let sessionNameField = app.textFields["newSessionNameField"]
         XCTAssertTrue(sessionNameField.waitForExistence(timeout: 5))
-        sessionNameField.tap()
+        sessionNameField.press()
         sessionNameField.typeText("Multi-Protocol Run")
 
         for title in ["Protocol A", "Protocol B"] {
             let row = app.buttons["newSessionProtocolRow_\(title)"]
             XCTAssertTrue(row.waitForExistence(timeout: 5))
-            row.tap()
+            row.press()
         }
-        app.buttons["createSessionButton"].tap()
+        app.buttons["createSessionButton"].press()
 
         let multiProtocolSessionRow = elementContaining("Multi-Protocol Run", in: app)
         if multiProtocolSessionRow.waitForExistence(timeout: 5) {
-            multiProtocolSessionRow.tap()
+            multiProtocolSessionRow.press()
         }
 
         let notesSegment = firstExisting(app.radioButtons["Notes"], app.buttons["Notes"])
@@ -638,17 +638,17 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
             "A session with two attached protocols should show a protocol switcher"
         )
 
-        notesSegment.tap()
+        notesSegment.press()
         XCTAssertTrue(app.buttons["addSessionAnnotationButton"].waitForExistence(timeout: 5), "Notes mode should show the session-level Add Annotation entry point")
         XCTAssertFalse(app.buttons["addStepAnnotationButton"].exists, "Session-level notes should never show step content while in Notes mode")
 
         let protocolSegment = firstExisting(app.radioButtons["Protocol"], app.buttons["Protocol"])
-        protocolSegment.tap()
+        protocolSegment.press()
         XCTAssertFalse(app.buttons["addSessionAnnotationButton"].exists, "Session notes must never show while in Protocol Mode")
 
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone {
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.navigationBars.buttons.element(boundBy: 0).press()
         }
         #endif
 
@@ -656,13 +656,13 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         tapToolbarButton("newStandaloneSessionButton", label: "New Session", in: app)
         let secondSessionNameField = app.textFields["newSessionNameField"]
         XCTAssertTrue(secondSessionNameField.waitForExistence(timeout: 5))
-        secondSessionNameField.tap()
+        secondSessionNameField.press()
         secondSessionNameField.typeText("Protocol-less Run")
-        app.buttons["createSessionButton"].tap()
+        app.buttons["createSessionButton"].press()
 
         let protocolLessSessionRow = elementContaining("Protocol-less Run", in: app)
         if protocolLessSessionRow.waitForExistence(timeout: 5) {
-            protocolLessSessionRow.tap()
+            protocolLessSessionRow.press()
         }
 
         XCTAssertFalse(app.segmentedControls["sessionModePicker"].exists, "A protocol-less session has nothing to toggle, so no mode picker should show")
@@ -678,15 +678,15 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         let protocolRow = elementContaining("Expression and purification of Rab10", in: app)
         XCTAssertTrue(protocolRow.waitForExistence(timeout: 5), "The seeded real protocol should appear")
-        protocolRow.tap()
+        protocolRow.press()
 
         let largestSectionRow = elementContaining("Preparation of cell lysate", in: app)
         XCTAssertTrue(largestSectionRow.waitForExistence(timeout: 5), "The section-jump sidebar should list the real sections")
-        largestSectionRow.tap()
+        largestSectionRow.press()
 
         let stepList = firstExisting(app.tables["stepList"], app.outlines["stepList"], app.collectionViews["stepList"], app.scrollViews["stepList"])
         XCTAssertTrue(stepList.exists, "The selected section's step list should render")
@@ -712,11 +712,11 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
     private func selectPickerOption(_ identifier: String, option: String, in app: XCUIApplication) {
         let picker = firstExisting(app.popUpButtons[identifier], app.buttons[identifier], app.otherElements[identifier])
         XCTAssertTrue(picker.waitForExistence(timeout: 5), "Picker \"\(identifier)\" not found")
-        picker.tap()
+        picker.press()
 
         let optionElement = firstExisting(app.buttons[option], app.staticTexts[option], app.menuItems[option])
         XCTAssertTrue(optionElement.waitForExistence(timeout: 5), "Picker option \"\(option)\" not found")
-        optionElement.tap()
+        optionElement.press()
     }
 
     @MainActor
@@ -726,9 +726,9 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         for _ in 0..<3 {
             if stepField.exists && durationField.exists { break }
             if stepField.exists && !durationField.exists {
-                firstExisting(app.navigationBars.buttons["Cancel"], app.buttons["Cancel"]).tap()
+                firstExisting(app.navigationBars.buttons["Cancel"], app.buttons["Cancel"]).press()
             }
-            button.tap()
+            button.press()
             stepField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"], timeout: 3)
         }
         XCTAssertTrue(stepField.exists && durationField.exists, "The Add Step sheet (not Rename Section) should be open")
@@ -742,7 +742,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
             if startSessionButton.exists { break }
             let strayCancel = firstExisting(app.navigationBars.buttons["Cancel"], app.buttons["Cancel"], timeout: 0)
             if strayCancel.exists {
-                strayCancel.tap()
+                strayCancel.press()
             }
             tapToolbarButton("startProtocolSessionButton", label: "New Session", in: app)
             _ = startSessionButton.waitForExistence(timeout: 3)
@@ -758,11 +758,11 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         let preloadAlert = app.alerts["Preload Reference Data?"]
         XCTAssertTrue(preloadAlert.waitForExistence(timeout: 5), "A fresh install should offer to preload reference data once, right after first reaching the main app")
-        preloadAlert.buttons["Not Now"].tap()
+        preloadAlert.buttons["Not Now"].press()
 
         XCTAssertFalse(app.alerts["Preload Reference Data?"].exists, "Dismissing with Not Now should close the prompt")
         tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
@@ -777,11 +777,11 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         let preloadAlert = app.alerts["Preload Reference Data?"]
         XCTAssertTrue(preloadAlert.waitForExistence(timeout: 5))
-        preloadAlert.buttons.matching(identifier: "preloadOntologyDataButton").firstMatch.tap()
+        preloadAlert.buttons.matching(identifier: "preloadOntologyDataButton").firstMatch.press()
 
         let overall = app.descendants(matching: .any).matching(identifier: "referenceDataOverallProgress").firstMatch
         XCTAssertTrue(overall.waitForExistence(timeout: 10), "The banner should show progress across the available data sets")
@@ -804,18 +804,18 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
         let titleField = app.textFields["newProtocolTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
-        titleField.tap()
+        titleField.press()
         titleField.typeText("Resume Step Test")
-        app.buttons["createProtocolButton"].tap()
+        app.buttons["createProtocolButton"].press()
 
         let protocolRow = app.staticTexts["Resume Step Test"]
         XCTAssertTrue(protocolRow.waitForExistence(timeout: 5))
-        protocolRow.tap()
+        protocolRow.press()
 
         tapToolbarButton("addSectionButton", label: "Add Section", in: app)
         XCTAssertTrue(app.staticTexts["New Section 1"].waitForExistence(timeout: 5))
@@ -824,9 +824,9 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
             let addStepButton = app.buttons["addStepButton"].firstMatch
             XCTAssertTrue(addStepButton.waitForExistence(timeout: 5))
             let stepField = openAddStepSheet(tapping: addStepButton, in: app)
-            stepField.tap()
+            stepField.press()
             stepField.typeText(stepText)
-            app.buttons["addStepSaveButton"].tap()
+            app.buttons["addStepSaveButton"].press()
             XCTAssertTrue(addStepButton.waitForExistence(timeout: 5), "The Add Step sheet should dismiss back to the section after saving \"\(stepText)\"")
         }
         XCTAssertTrue(elementContaining("First step text", in: app).waitForExistence(timeout: 5), "The first step should be visible without scrolling, right after both steps are created")
@@ -835,7 +835,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         navigateBack(in: app)
         #endif
         openStartSessionSheet(in: app)
-        app.buttons["startSessionButton"].tap()
+        app.buttons["startSessionButton"].press()
 
         XCTAssertTrue(elementContaining("First step text", in: app).waitForExistence(timeout: 5), "The session should open at the top, on the first step")
         XCTAssertTrue(app.images["lastViewedStepBookmark"].waitForExistence(timeout: 5), "The first step should be marked as last-viewed the moment it's visible on screen")
@@ -854,7 +854,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         tapTab("Sessions", in: app)
         let sessionRow = elementContaining("Resume Step Test", in: app)
         XCTAssertTrue(sessionRow.waitForExistence(timeout: 5), "The session, named after its protocol, should be reachable from the Sessions tab")
-        sessionRow.tap()
+        sessionRow.press()
 
         XCTAssertTrue(app.images["lastViewedStepBookmark"].waitForExistence(timeout: 5), "Reopening the session should mark the step the user last viewed")
         XCTAssertTrue(elementContaining("Second step text", in: app).waitForExistence(timeout: 5) && elementContaining("Second step text", in: app).isHittable, "Reopening the session should auto-scroll back to the second step without any manual scrolling")
@@ -868,7 +868,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapTab("Protocols", in: app)
         #if os(macOS)
@@ -879,7 +879,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let transcriptionLink = elementContaining("Transcription", in: app)
         XCTAssertTrue(transcriptionLink.waitForExistence(timeout: 10))
-        transcriptionLink.tap()
+        transcriptionLink.press()
 
         XCTAssertTrue(firstExisting(app.otherElements["transcriptionEnginePicker"], app.segmentedControls["transcriptionEnginePicker"]).waitForExistence(timeout: 5))
 
@@ -891,13 +891,13 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let vocabularyField = app.textFields["newVocabularyTermField"]
         XCTAssertTrue(vocabularyField.waitForExistence(timeout: 5))
-        vocabularyField.tap()
+        vocabularyField.press()
         vocabularyField.typeText("cryo-EM")
-        app.buttons["addVocabularyTermButton"].tap()
+        app.buttons["addVocabularyTermButton"].press()
 
         XCTAssertTrue(elementContaining("cryo-EM", in: app).waitForExistence(timeout: 5), "The added vocabulary term should appear in the list")
 
-        app.buttons["removeVocabularyTermButton_cryo-EM"].firstMatch.tap()
+        app.buttons["removeVocabularyTermButton_cryo-EM"].firstMatch.press()
         XCTAssertFalse(elementContaining("cryo-EM", in: app).waitForExistence(timeout: 3), "Removing the term should take it out of the list")
     }
 
@@ -909,7 +909,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let continueOfflineButton = app.buttons["continueOfflineButton"]
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
-        continueOfflineButton.tap()
+        continueOfflineButton.press()
 
         tapTab("Protocols", in: app)
         #if os(macOS)
@@ -920,29 +920,29 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
 
         let ontologyDataLink = elementContaining("Offline Ontology Data", in: app)
         XCTAssertTrue(ontologyDataLink.waitForExistence(timeout: 5))
-        ontologyDataLink.tap()
+        ontologyDataLink.press()
 
         let tissueImportButton = app.buttons["importOntologyButton_tissue"]
         XCTAssertTrue(tissueImportButton.waitForExistence(timeout: 15), "The live manifest should load and show a Tissue row")
-        tissueImportButton.tap()
+        tissueImportButton.press()
         XCTAssertTrue(elementContaining("Imported", in: app).waitForExistence(timeout: 20), "Tissue import should complete")
 
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone {
             let doneButton = app.buttons["Done"].firstMatch
             XCTAssertTrue(doneButton.waitForExistence(timeout: 5))
-            doneButton.tap()
+            doneButton.press()
             tapToolbarButton("settingsButton", label: "Settings", in: app)
         }
         #endif
 
         let ontologyBrowserLink = elementContaining("Ontology Browser", in: app)
         XCTAssertTrue(ontologyBrowserLink.waitForExistence(timeout: 5))
-        ontologyBrowserLink.tap()
+        ontologyBrowserLink.press()
 
         let searchField = app.textFields["ontologyBrowserSearchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
-        searchField.tap()
+        searchField.press()
         searchField.typeText("Abdomen")
 
         XCTAssertTrue(elementContaining("Abdomen", in: app).waitForExistence(timeout: 10), "A real, freshly-imported tissue term should be searchable fully offline, with no network access")
@@ -967,27 +967,27 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
     private func tapTab(_ label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
         let direct = firstExisting(app.tabBars.buttons[label], app.buttons[label], app.radioButtons[label], app.cells[label], app.cells.staticTexts[label])
         if direct.waitForExistence(timeout: timeout) {
-            direct.tap()
+            direct.press()
             return
         }
 
         let more = app.tabBars.buttons["More"]
         XCTAssertTrue(more.waitForExistence(timeout: timeout), "Neither \"\(label)\" nor a \"More\" tab overflow was found")
-        more.tap()
+        more.press()
 
         let itemInMore = firstExisting(app.staticTexts[label], app.buttons[label], app.cells[label])
         XCTAssertTrue(itemInMore.waitForExistence(timeout: timeout), "\"\(label)\" was not found inside the tab bar's More list")
-        itemInMore.tap()
+        itemInMore.press()
     }
 
     @MainActor
     private func tapMenuItem(_ menuIdentifier: String, item label: String, in app: XCUIApplication) {
         let menuButton = firstExisting(app.buttons[menuIdentifier], app.menuButtons[menuIdentifier])
         XCTAssertTrue(menuButton.waitForExistence(timeout: 5), "\"\(menuIdentifier)\" menu button not found")
-        menuButton.tap()
+        menuButton.press()
         let menuItem = firstExisting(app.menuItems[label], app.buttons[label])
         XCTAssertTrue(menuItem.waitForExistence(timeout: 5), "\"\(label)\" not found in the \"\(menuIdentifier)\" menu")
-        menuItem.tap()
+        menuItem.press()
     }
 
     @MainActor
@@ -1001,7 +1001,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
                         && !$0.label.localizedCaseInsensitiveContains("sidebar")
                         && !$0.label.localizedCaseInsensitiveContains("more")
                 }) {
-                    backButton.tap()
+                    backButton.press()
                     return
                 }
             }
@@ -1009,17 +1009,17 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         }
         let macBack = firstExisting(app.buttons["chevron.backward"], app.buttons["Back"], timeout: 0)
         guard macBack.exists else { return }
-        macBack.tap()
+        macBack.press()
     }
 
     private func tapSegment(_ label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
         let segment = firstExisting(app.radioButtons[label], app.buttons[label])
         XCTAssertTrue(segment.waitForExistence(timeout: timeout), "\"\(label)\" segment not found")
-        segment.tap()
+        segment.press()
     }
 
     private func selectAllAndReplace(_ field: XCUIElement, with newText: String) {
-        field.tap()
+        field.press()
         for _ in 0..<5 {
             if field.value as? String == newText { return }
             let existing = (field.value as? String) ?? ""
@@ -1034,7 +1034,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
             }
             field.typeText(newText)
             if field.value as? String == newText { return }
-            field.tap()
+            field.press()
         }
         XCTAssertEqual(field.value as? String, newText, "Failed to replace field text after multiple attempts")
     }
@@ -1043,7 +1043,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
     private func tapToolbarButton(_ identifier: String, label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
         let direct = app.buttons[identifier]
         if direct.waitForExistence(timeout: timeout) {
-            direct.tap()
+            direct.press()
             return
         }
 
@@ -1051,10 +1051,10 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         let iPadOverflow = app.buttons["More"]
         let overflow = firstExisting(macOverflow, iPadOverflow)
         XCTAssertTrue(overflow.waitForExistence(timeout: timeout), "Neither \"\(identifier)\" nor a toolbar overflow control was found")
-        overflow.tap()
+        overflow.press()
 
         let itemInOverflow = firstExisting(app.menuItems[label], app.buttons[label], app.staticTexts[label], app.cells[label])
         XCTAssertTrue(itemInOverflow.waitForExistence(timeout: timeout), "\"\(label)\" was not found inside the toolbar overflow menu")
-        itemInOverflow.tap()
+        itemInOverflow.press()
     }
 }
