@@ -311,11 +311,16 @@ enum NotebookBackupSnapshot {
         let allColumns = try context.fetch(FetchDescriptor<CachedMetadataColumn>())
         let columnsByTableID = Dictionary(grouping: allColumns, by: \.metadataTableServerID)
         let metadataTableModels = try context.fetch(FetchDescriptor<CachedMetadataTable>())
+        let annotationByTableID = Dictionary(
+            try context.fetch(FetchDescriptor<CachedSessionAnnotationMetadataLink>()).map { ($0.metadataTableServerID, $0.sessionAnnotationClientID) },
+            uniquingKeysWith: { first, _ in first }
+        )
         var metadataTableIDsByServerID: [Int64: String] = [:]
         let metadataTables = try metadataTableModels.map { table -> PortableMetadataTableRecordV1 in
             let record = try PortableMetadataTableRecordV1(
                 exporting: table,
-                columns: columnsByTableID[table.serverID] ?? []
+                columns: columnsByTableID[table.serverID] ?? [],
+                sessionAnnotationClientID: annotationByTableID[table.serverID]
             )
             if metadataTableIDsByServerID.updateValue(record.id, forKey: table.serverID) != nil {
                 throw Failure.duplicateIdentifier
@@ -323,7 +328,10 @@ enum NotebookBackupSnapshot {
             return record
         }
         _ = try uniqueIDs(metadataTables.map(\.id))
-        guard metadataTables.allSatisfy({ $0.instrumentJobId.map(instrumentJobIDs.contains) != false }) else {
+        let sessionAnnotationIDs = Set(annotations.filter { $0.stepId == nil }.map(\.id))
+        guard metadataTables.allSatisfy({
+            $0.instrumentJobId.map(instrumentJobIDs.contains) != false && $0.sessionAnnotationId.map(sessionAnnotationIDs.contains) != false
+        }) else {
             throw Failure.danglingReference
         }
 

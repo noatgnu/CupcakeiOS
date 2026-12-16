@@ -4,9 +4,9 @@ import Foundation
 import SwiftData
 
 public actor SessionAnnotationSyncService {
-    private let apiClient: APIClient
-    private let deviceToken: @Sendable () -> String?
-    private let store: SessionAnnotationStore
+    let apiClient: APIClient
+    let deviceToken: @Sendable () -> String?
+    let store: SessionAnnotationStore
     private let attachmentContextKey: String?
 
     public init(
@@ -25,6 +25,9 @@ public actor SessionAnnotationSyncService {
         guard let token = deviceToken() else { return }
         try await apiClient.fetchAllPages(path: "session-annotations/", authorizationHeader: "DeviceToken \(token)") { (dtos: [SessionAnnotationDTO]) in
             try await store.upsert(dtos)
+        }
+        for annotationServerID in try await store.annotationServerIDsWithServerTables() {
+            try? await refreshMetadataTable(annotationServerID: annotationServerID)
         }
     }
 
@@ -309,6 +312,9 @@ actor SessionAnnotationStore {
             annotation.language = dto.language
             annotation.translation = dto.translation
             annotation.createdAt = dto.createdAt
+            if let tableServerID = dto.metadataTableId {
+                linkMetadataTable(annotationClientID: annotation.clientID, tableServerID: tableServerID, tableName: dto.metadataTableName)
+            }
         }
         try modelContext.save()
     }

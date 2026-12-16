@@ -50,11 +50,24 @@ enum CupcakeNotebookSchemaV2: VersionedSchema {
     }
 }
 
-typealias CupcakeNotebookCurrentSchema = CupcakeNotebookSchemaV2
+enum CupcakeNotebookSchemaV3: VersionedSchema {
+    static let versionIdentifier = Schema.Version(3, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        CupcakeNotebookSchemaV2.models + [CachedSessionAnnotationMetadataLink.self]
+    }
+}
+
+typealias CupcakeNotebookCurrentSchema = CupcakeNotebookSchemaV3
 
 enum CupcakeNotebookMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [CupcakeNotebookSchemaV1.self, CupcakeNotebookSchemaV2.self] }
+    static var schemas: [any VersionedSchema.Type] {
+        [CupcakeNotebookSchemaV1.self, CupcakeNotebookSchemaV2.self, CupcakeNotebookSchemaV3.self]
+    }
     static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: CupcakeNotebookSchemaV1.self, toVersion: CupcakeNotebookSchemaV2.self)]
+        [
+            .lightweight(fromVersion: CupcakeNotebookSchemaV1.self, toVersion: CupcakeNotebookSchemaV2.self),
+            .lightweight(fromVersion: CupcakeNotebookSchemaV2.self, toVersion: CupcakeNotebookSchemaV3.self),
+        ]
     }
 }

@@ -26,7 +26,7 @@ extension InputStream {
 @Suite("CupcakeSync services", .serialized)
 struct SyncServiceTests {
     private func makeInMemoryContainer(for types: [any PersistentModel.Type]) throws -> ModelContainer {
-        let schema = Schema(types + [CachedRecordAuthor.self])
+        let schema = Schema(types + [CachedRecordAuthor.self, CachedSessionAnnotationMetadataLink.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         return try ModelContainer(for: schema, configurations: [configuration])
     }

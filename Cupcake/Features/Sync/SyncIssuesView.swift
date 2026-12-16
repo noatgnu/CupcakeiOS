@@ -103,6 +103,14 @@ struct SyncIssuesView: View {
             return "Add metadata column: \(payload.name)"
         case .updateStorageObjectAccess:
             return "Update storage access"
+        case .createSessionTextAnnotation:
+            let text = sessionAnnotations.first(where: { $0.clientID == entry.relatedClientID })?.annotationText
+            return "Add session note: \(text ?? "…")"
+        case .setSessionAnnotationMetadataValue:
+            guard let payload = try? JSONDecoder().decode(SetSessionAnnotationMetadataValuePayload.self, from: entry.payloadJSON) else {
+                return "Set session value"
+            }
+            return "Set \(payload.columnName) to \(payload.value)"
         }
     }
 

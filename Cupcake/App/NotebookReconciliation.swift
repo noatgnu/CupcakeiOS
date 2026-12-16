@@ -233,7 +233,8 @@ enum NotebookReconciliation {
         case (.createTextAnnotation, "session"), (.createStepAudioAnnotation, "session"), (.createStepImageAnnotation, "session"),
              (.createStepVideoAnnotation, "session"), (.createStepSketchAnnotation, "session"),
              (.createSessionAudioAnnotation, "session"), (.createSessionImageAnnotation, "session"),
-             (.createSessionVideoAnnotation, "session"), (.createSessionSketchAnnotation, "session"):
+             (.createSessionVideoAnnotation, "session"), (.createSessionSketchAnnotation, "session"),
+             (.createSessionTextAnnotation, "session"):
             return "session"
         case (.createReagentAction, "stored_reagent"):
             return "stored_reagent"
@@ -465,7 +466,9 @@ enum NotebookReconciliation {
                     link(stepAnnotationByID[id]?.sessionClientID, change: true)
                     link(stepAnnotationByID[id]?.stepClientID, change: false)
                 case .createSessionAudioAnnotation, .createSessionImageAnnotation,
-                     .createSessionVideoAnnotation, .createSessionSketchAnnotation:
+                     .createSessionVideoAnnotation, .createSessionSketchAnnotation, .createSessionTextAnnotation:
+                    link(sessionAnnotationByID[id]?.sessionClientID, change: true)
+                case .setSessionAnnotationMetadataValue:
                     link(sessionAnnotationByID[id]?.sessionClientID, change: true)
                 case .createStoredReagent:
                     link(storedReagentByID[id]?.reagentClientID, change: false)
@@ -957,6 +960,46 @@ enum NotebookReconciliation {
         }
     }
 
+    private static func copyLocalMetadataTable(forAnnotation annotationClientID: UUID, from source: ModelContext, to target: ModelContext) throws {
+        guard let link = try source.fetch(FetchDescriptor<CachedSessionAnnotationMetadataLink>(
+            predicate: #Predicate { $0.sessionAnnotationClientID == annotationClientID }
+        )).first else { return }
+        let sourceTableID = link.metadataTableServerID
+        guard let table = try source.fetch(FetchDescriptor<CachedMetadataTable>(predicate: #Predicate { $0.serverID == sourceTableID })).first else { return }
+        let tableID = min(try target.fetch(FetchDescriptor<CachedMetadataTable>()).map(\.serverID).min() ?? 0, 0) - 1
+        var columnID = min(try target.fetch(FetchDescriptor<CachedMetadataColumn>()).map(\.serverID).min() ?? 0, 0) - 1
+        target.insert(CachedMetadataTable(
+            serverID: tableID,
+            name: table.name,
+            tableDescription: table.tableDescription,
+            sampleCount: table.sampleCount,
+            version: table.version,
+            canEdit: true
+        ))
+        let columns = try source.fetch(FetchDescriptor<CachedMetadataColumn>(predicate: #Predicate { $0.metadataTableServerID == sourceTableID }))
+        for column in columns.sorted(by: { $0.columnPosition < $1.columnPosition }) {
+            target.insert(CachedMetadataColumn(
+                serverID: columnID,
+                metadataTableServerID: tableID,
+                name: column.name,
+                displayName: column.displayName,
+                type: column.type,
+                columnPosition: column.columnPosition,
+                value: column.value,
+                notApplicable: column.notApplicable,
+                notAvailable: column.notAvailable,
+                mandatory: column.mandatory,
+                hidden: column.hidden,
+                readonly: column.readonly,
+                ontologyType: column.ontologyType,
+                staffOnly: column.staffOnly,
+                modifiers: column.modifiers
+            ))
+            columnID -= 1
+        }
+        target.insert(CachedSessionAnnotationMetadataLink(sessionAnnotationClientID: annotationClientID, metadataTableServerID: tableID))
+    }
+
     private static func selectRecordsToCopy(
         from source: ModelContext,
         to target: ModelContext?,
@@ -1204,6 +1247,7 @@ enum NotebookReconciliation {
                 createdAt: item.createdAt
             ))
             records += 1
+            try copyLocalMetadataTable(forAnnotation: item.clientID, from: source, to: target)
         }
 
         for item in try source.fetch(FetchDescriptor<CachedTimeKeeper>()) where selection.toCopy.contains(item.clientID) {

@@ -770,6 +770,62 @@ struct NotebookBackupRestoreTests {
         }
     }
 
+    @Test func benchValuesTableStaysLinkedToItsSessionNoteThroughBackupAndRestore() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-bench-values-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceStoreURL = root.appendingPathComponent("BenchSource.store")
+        var noteID = UUID()
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
+            let context = ModelContext(container)
+            let session = CachedSession(name: "Offline Bench Run", enabled: true, isRunning: true, status: "running")
+            let note = CachedSessionAnnotation(sessionClientID: session.clientID, annotationText: "Bench values")
+            noteID = note.clientID
+            context.insert(session)
+            context.insert(note)
+            context.insert(CachedMetadataTable(serverID: -3, name: "Bench values", canEdit: true))
+            context.insert(CachedMetadataColumn(serverID: -7, metadataTableServerID: -3, name: "pH", type: "characteristics", columnPosition: 0, value: "7.4"))
+            context.insert(CachedSessionAnnotationMetadataLink(sessionAnnotationClientID: note.clientID, metadataTableServerID: -3))
+            context.insert(OutboxEntry(
+                operationType: OutboxOperationType.setSessionAnnotationMetadataValue.rawValue,
+                payloadJSON: try JSONEncoder().encode(SetSessionAnnotationMetadataValuePayload(columnName: "pH", value: "7.4")),
+                relatedClientID: note.clientID,
+                sequence: 1
+            ))
+            try context.save()
+        }
+        let payloadURL = root.appendingPathComponent("bench.payload")
+        let backupURL = root.appendingPathComponent("bench.cupcakebackup")
+        try NotebookBackupSnapshot.writeSupportedPayload(from: sourceStoreURL, to: payloadURL, appVersion: "1.0")
+        try NotebookBackupEnvelope.encrypt(from: payloadURL, to: backupURL, passphrase: "bench values passphrase")
+        let restored = try NotebookBackupRestore.restore(
+            from: backupURL,
+            passphrase: "bench values passphrase",
+            into: root.appendingPathComponent("Restored", isDirectory: true)
+        )
+        defer { PendingAnnotationFileStorage.removeContext(restored.metadata.summary.attachmentContextKey) }
+
+        let paused = try #require(restored.metadata.pausedPendingOperations.first)
+        #expect(paused.operation == OutboxOperationType.setSessionAnnotationMetadataValue.rawValue)
+        #expect(paused.relatedId == noteID.uuidString.lowercased())
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
+            let context = ModelContext(container)
+            let link = try #require(context.fetch(FetchDescriptor<CachedSessionAnnotationMetadataLink>()).first)
+            #expect(link.sessionAnnotationClientID == noteID)
+            let table = try #require(context.fetch(FetchDescriptor<CachedMetadataTable>()).first)
+            #expect(table.serverID == link.metadataTableServerID)
+            #expect(table.serverID < 0)
+            let column = try #require(context.fetch(FetchDescriptor<CachedMetadataColumn>()).first)
+            #expect(column.metadataTableServerID == table.serverID)
+            #expect(column.name == "pH" && column.value == "7.4")
+            #expect(try context.fetch(FetchDescriptor<CachedSessionAnnotation>()).first?.clientID == noteID)
+        }
+    }
+
     private func createMinimalEncryptedBackup(in root: URL, passphrase: String) throws -> URL {
         let sourceStoreURL = root.appendingPathComponent("MinimalSource-\(UUID().uuidString).store")
         try autoreleasepool {

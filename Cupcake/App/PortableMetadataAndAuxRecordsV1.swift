@@ -38,6 +38,7 @@ nonisolated struct PortableMetadataTableRecordV1: Codable, Equatable, Identifiab
     let isPublished: Bool?
     let canEdit: Bool
     let instrumentJobId: String?
+    let sessionAnnotationId: String?
     let columns: [Column]
 
     enum ValidationError: Error {
@@ -57,7 +58,7 @@ nonisolated struct PortableMetadataTableRecordV1: Codable, Equatable, Identifiab
         return PortableRecordValuesV1.version3UUID(for: "cupcake:portable:v1:metadata-column-local:\(cacheKey):\(columnID)")
     }
 
-    init(exporting table: CachedMetadataTable, columns rawColumns: [CachedMetadataColumn]) throws {
+    init(exporting table: CachedMetadataTable, columns rawColumns: [CachedMetadataColumn], sessionAnnotationClientID: UUID? = nil) throws {
         guard let samples = Int32(exactly: table.sampleCount), samples >= 0 else {
             throw ValidationError.invalidCount
         }
@@ -74,6 +75,7 @@ nonisolated struct PortableMetadataTableRecordV1: Codable, Equatable, Identifiab
         isPublished = table.isPublished
         canEdit = table.canEdit
         instrumentJobId = table.instrumentJobClientID?.uuidString.lowercased()
+        sessionAnnotationId = sessionAnnotationClientID?.uuidString.lowercased()
         columns = try rawColumns
             .sorted { ($0.columnPosition, $0.serverID) < ($1.columnPosition, $1.serverID) }
             .map { col in
@@ -109,6 +111,7 @@ nonisolated struct PortableMetadataTableRecordV1: Codable, Equatable, Identifiab
     private func validate() throws {
         guard PortableRecordValuesV1.isLocalID(id),
               instrumentJobId.map(PortableRecordValuesV1.isLocalID) != false,
+              sessionAnnotationId.map(PortableRecordValuesV1.isLocalID) != false,
               sourceServerId.map(PortableRecordValuesV1.isServerID) != false else {
             throw ValidationError.invalidIdentifier
         }

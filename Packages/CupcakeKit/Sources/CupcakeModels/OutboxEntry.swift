@@ -70,6 +70,8 @@ public enum OutboxOperationType: String, Sendable {
     case updateMetadataColumnValue
     case addMetadataColumn
     case updateStorageObjectAccess
+    case createSessionTextAnnotation
+    case setSessionAnnotationMetadataValue
 }
 
 public struct CreateProtocolPayload: Codable, Sendable {
@@ -107,6 +109,16 @@ public struct DeleteFavouriteMetadataOptionPayload: Codable, Sendable {
 
     public init(serverID: Int64) {
         self.serverID = serverID
+    }
+}
+
+public struct SetSessionAnnotationMetadataValuePayload: Codable, Sendable {
+    public var columnName: String
+    public var value: String
+
+    public init(columnName: String, value: String) {
+        self.columnName = columnName
+        self.value = value
     }
 }
 

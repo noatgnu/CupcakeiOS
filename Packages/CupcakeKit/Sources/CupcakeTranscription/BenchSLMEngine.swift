@@ -61,6 +61,8 @@ private struct FMTimerCall {
     var action: String
     @Guide(description: "Optional description such as incubation on ice")
     var label: String?
+    @Guide(description: "Duration in seconds only if the scientist stated one, otherwise null")
+    var durationSeconds: Int?
 }
 
 @available(iOS 26.0, macOS 26.0, *)
@@ -145,18 +147,20 @@ public enum BenchSLMEngine {
                     timers: fm.timers.map {
                         BenchSLMTimerCall(
                             action: $0.action,
-                            label: $0.label
+                            label: $0.label,
+                            durationSeconds: $0.durationSeconds
                         )
                     },
                     metadataUpdates: fm.metadataUpdates.map {
                         BenchSLMMetadataCall(columnQuery: $0.columnQuery, valueQuery: $0.valueQuery)
                     }
                 ).sanitized()
+                let guarded = BenchNarrationGuards.apply(to: proposal, transcript: transcript)
 
-                if !proposal.isEmpty {
-                    let rawJSON = BenchSLMProposalCodec.encodeJSON(proposal)
+                if !guarded.isEmpty {
+                    let rawJSON = BenchSLMProposalCodec.encodeJSON(guarded)
                     return BenchSLMResult(
-                        proposal: proposal,
+                        proposal: guarded,
                         engineLabel: "Apple Foundation Models",
                         rawJSON: rawJSON
                     )
@@ -170,7 +174,10 @@ public enum BenchSLMEngine {
         }
         #endif
 
-        let fallback = BenchSLMNarrationExtractor.extractFallback(transcript: transcript, context: context)
+        let fallback = BenchNarrationGuards.apply(
+            to: BenchSLMNarrationExtractor.extractFallback(transcript: transcript, context: context),
+            transcript: transcript
+        )
         let rawJSON = BenchSLMProposalCodec.encodeJSON(fallback)
         return BenchSLMResult(
             proposal: fallback,

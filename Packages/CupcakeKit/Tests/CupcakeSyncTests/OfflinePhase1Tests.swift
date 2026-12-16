@@ -28,6 +28,7 @@ extension SyncServiceTests {
             CachedMetadataColumn.self,
             CachedTimeKeeper.self,
             CachedFavouriteMetadataOption.self,
+            CachedSessionAnnotationMetadataLink.self,
             OutboxEntry.self,
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
@@ -533,5 +534,155 @@ extension SyncServiceTests {
 
         #expect(try outboxEntries(in: container).isEmpty)
         #expect(try ModelContext(container).fetch(FetchDescriptor<CachedTimeKeeper>()).first?.serverID == 99)
+    }
+
+    @Test("Bench values recorded offline create the session note and its table columns by name once the session syncs")
+    func offlineBenchValuesReplayByColumnName() async throws {
+        final class FakeServer: @unchecked Sendable {
+            var hits: [String] = []
+            var tableExists = false
+            var columns: [(id: Int64, name: String, value: String)] = []
+            var patchedValues: [String] = []
+        }
+        let server = FakeServer()
+        @Sendable func body(_ request: URLRequest) -> [String: Any] {
+            var data = request.httpBody ?? Data()
+            if data.isEmpty, let stream = request.httpBodyStream {
+                stream.open()
+                var buffer = [UInt8](repeating: 0, count: 4096)
+                while stream.hasBytesAvailable {
+                    let read = stream.read(&buffer, maxLength: buffer.count)
+                    if read <= 0 { break }
+                    data.append(buffer, count: read)
+                }
+                stream.close()
+            }
+            return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        }
+        @Sendable func columnJSON(_ column: (id: Int64, name: String, value: String), position: Int) -> String {
+            """
+            {"id": \(column.id), "name": "\(column.name)", "type": "characteristics", "column_position": \(position), "value": "\(column.value)", "not_applicable": false, "not_available": false, "mandatory": false, "hidden": false, "readonly": false, "staff_only": false, "modifiers": []}
+            """
+        }
+        StubURLProtocol.handler = { request in
+            let path = request.url!.path + "/"
+            let method = request.httpMethod ?? "GET"
+            server.hits.append("\(method) \(path)")
+            func reply(_ status: Int, _ json: String) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+            if path.hasSuffix("/session-annotations/") && method == "POST" {
+                let annotationData = body(request)["annotation_data"] as? [String: Any]
+                #expect(annotationData?["annotation"] as? String == "Bench values")
+                #expect(annotationData?["annotation_type"] as? String == "text")
+                return reply(201, #"{"id": 50, "session": 7, "annotation_text": "Bench values", "annotation_type": "text", "order": 0, "scratched": false}"#)
+            }
+            if path.hasSuffix("/session-annotations/50/metadata_table/") {
+                guard server.tableExists else { return reply(404, #"{"error": "No metadata table"}"#) }
+                let cols = server.columns.enumerated().map { columnJSON($0.element, position: $0.offset) }.joined(separator: ",")
+                return reply(200, #"{"id": 300, "name": "SessionAnnotation-Offline Run-50", "sample_count": 0, "version": "1.0", "is_published": false, "can_edit": true, "columns": ["# + cols + "]}")
+            }
+            if path.hasSuffix("/session-annotations/50/add_metadata_column/") {
+                let payload = body(request)
+                server.tableExists = true
+                let column = (id: Int64(400 + server.columns.count), name: payload["name"] as? String ?? "", value: payload["value"] as? String ?? "")
+                server.columns.append(column)
+                return reply(201, #"{"message": "Column added successfully", "column": "# + columnJSON(column, position: server.columns.count - 1) + "}")
+            }
+            if path.contains("/session-annotations/50/update_column_value/") {
+                let value = body(request)["value"] as? String ?? ""
+                server.patchedValues.append(value)
+                let id = Int64(path.split(separator: "/").last!)!
+                if let index = server.columns.firstIndex(where: { $0.id == id }) {
+                    server.columns[index].value = value
+                }
+                return reply(200, #"{"message": "Column value updated successfully"}"#)
+            }
+            throw URLError(.badURL)
+        }
+
+        let container = try makePhase1FullContainer()
+        let context = ModelContext(container)
+        let session = CachedSession(serverID: nil, name: "Offline Run", enabled: true, isRunning: true, status: "running")
+        context.insert(session)
+        try context.save()
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let services = makeOutbox(container: container, apiClient: apiClient)
+        let annotations = SessionAnnotationSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
+        let noteID = try await annotations.createLocalTextAnnotation(sessionClientID: session.clientID, text: SessionAnnotationMetadata.benchValuesTitle)
+        try await services.outbox.enqueueCreateSessionTextAnnotation(clientID: noteID)
+        for (column, value) in [("pH", "7.4"), ("PH", "7.5"), ("Temperature", "4 C")] {
+            try await annotations.recordMetadataValueLocally(annotationClientID: noteID, columnName: column, value: value)
+            try await services.outbox.enqueueSetSessionAnnotationMetadataValue(annotationClientID: noteID, columnName: column, value: value)
+        }
+        #expect(try await services.outbox.hasPendingEntries(relatedClientID: noteID))
+
+        let offline = ModelContext(container)
+        let localTable = try #require(offline.fetch(FetchDescriptor<CachedMetadataTable>()).first)
+        #expect(localTable.serverID < 0)
+        let localColumns = try offline.fetch(FetchDescriptor<CachedMetadataColumn>()).sorted { $0.columnPosition < $1.columnPosition }
+        #expect(localColumns.map(\.name) == ["pH", "Temperature"])
+        #expect(localColumns.map(\.value) == ["7.5", "4 C"])
+        #expect(localColumns.allSatisfy { $0.serverID < 0 && $0.metadataTableServerID == localTable.serverID })
+
+        await services.outbox.replayPending()
+        #expect(server.hits.isEmpty)
+
+        session.serverID = 7
+        try context.save()
+        await services.outbox.replayPending()
+
+        #expect(try outboxEntries(in: container).isEmpty)
+        #expect(server.columns.map(\.name) == ["pH", "Temperature"])
+        #expect(server.columns.map(\.value) == ["7.5", "4 C"])
+        #expect(server.patchedValues == ["7.5"])
+        let synced = ModelContext(container)
+        let tables = try synced.fetch(FetchDescriptor<CachedMetadataTable>())
+        #expect(tables.map(\.serverID) == [300])
+        let link = try #require(synced.fetch(FetchDescriptor<CachedSessionAnnotationMetadataLink>()).first)
+        #expect(link.sessionAnnotationClientID == noteID && link.metadataTableServerID == 300)
+        let syncedColumns = try synced.fetch(FetchDescriptor<CachedMetadataColumn>()).sorted { $0.serverID < $1.serverID }
+        #expect(syncedColumns.map(\.serverID) == [400, 401])
+        #expect(syncedColumns.map(\.value) == ["7.5", "4 C"])
+        #expect(try synced.fetch(FetchDescriptor<CachedSessionAnnotation>()).first?.serverID == 50)
+    }
+
+    @Test("Bench value for a column already on the server updates it instead of adding a duplicate")
+    func benchValueUpdatesExistingServerColumn() async throws {
+        nonisolated(unsafe) var hits: [String] = []
+        StubURLProtocol.handler = { request in
+            let path = request.url!.path + "/"
+            hits.append("\(request.httpMethod ?? "GET") \(path)")
+            func reply(_ json: String) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+            if path.hasSuffix("/session-annotations/51/metadata_table/") {
+                return reply(#"{"id": 310, "name": "Bench values", "sample_count": 0, "version": "1.0", "is_published": false, "can_edit": true, "columns": [{"id": 410, "name": "Volume", "type": "characteristics", "column_position": 0, "value": "1 mL", "not_applicable": false, "not_available": false, "mandatory": false, "hidden": false, "readonly": false, "staff_only": false, "modifiers": []}]}"#)
+            }
+            if path.hasSuffix("/session-annotations/51/update_column_value/410/") {
+                return reply(#"{"message": "ok"}"#)
+            }
+            throw URLError(.badURL)
+        }
+        let container = try makePhase1FullContainer()
+        let context = ModelContext(container)
+        let session = CachedSession(serverID: 8, name: "Online Run", enabled: true, isRunning: true, status: "running")
+        let note = CachedSessionAnnotation(serverID: 51, sessionClientID: session.clientID, annotationText: "Bench values")
+        context.insert(session)
+        context.insert(note)
+        context.insert(CachedSessionAnnotationMetadataLink(sessionAnnotationClientID: note.clientID, metadataTableServerID: 310))
+        try context.save()
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let annotations = SessionAnnotationSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
+        try await annotations.recordMetadataValueLocally(annotationClientID: note.clientID, columnName: "volume", value: "2 mL")
+        try await annotations.pushMetadataValue(annotationClientID: note.clientID, columnName: "volume", value: "2 mL")
+
+        #expect(hits == ["GET /api/v1/session-annotations/51/metadata_table/", "PATCH /api/v1/session-annotations/51/update_column_value/410/"])
+        let columns = try ModelContext(container).fetch(FetchDescriptor<CachedMetadataColumn>())
+        #expect(columns.map(\.serverID) == [410])
+        #expect(columns.first?.value == "2 mL")
+        #expect(columns.first?.name == "Volume")
     }
 }

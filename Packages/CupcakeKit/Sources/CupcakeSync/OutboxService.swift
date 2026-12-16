@@ -233,6 +233,24 @@ public actor OutboxService {
         ))
     }
 
+    public func enqueueCreateSessionTextAnnotation(clientID: UUID) async throws {
+        let data = try JSONEncoder().encode(EmptyOutboxPayload())
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.createSessionTextAnnotation.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
+    public func enqueueSetSessionAnnotationMetadataValue(annotationClientID: UUID, columnName: String, value: String) async throws {
+        let data = try JSONEncoder().encode(SetSessionAnnotationMetadataValuePayload(columnName: columnName, value: value))
+        try await store.enqueue(OutboxEntry(
+            operationType: OutboxOperationType.setSessionAnnotationMetadataValue.rawValue,
+            payloadJSON: data,
+            relatedClientID: annotationClientID
+        ))
+    }
+
+    public func hasPendingEntries(relatedClientID: UUID) async throws -> Bool {
+        try await store.hasPending(relatedClientID: relatedClientID)
+    }
+
     public func enqueueUpdateStorageObjectAccess(serverID: Int64) async throws {
         let payload = UpdateStorageObjectAccessPayload(serverID: serverID)
         let data = try JSONEncoder().encode(payload)
@@ -380,6 +398,11 @@ public actor OutboxService {
         case .updateStorageObjectAccess:
             let payload = try JSONDecoder().decode(UpdateStorageObjectAccessPayload.self, from: entry.payloadJSON)
             try await inventorySync.syncLocallyUpdatedStorageObjectAccess(serverID: payload.serverID)
+        case .createSessionTextAnnotation:
+            try await sessionAnnotationSync.syncLocallyCreatedTextAnnotation(clientID: entry.relatedClientID)
+        case .setSessionAnnotationMetadataValue:
+            let payload = try JSONDecoder().decode(SetSessionAnnotationMetadataValuePayload.self, from: entry.payloadJSON)
+            try await sessionAnnotationSync.syncQueuedMetadataValue(annotationClientID: entry.relatedClientID, payload: payload)
         }
     }
 }
@@ -409,6 +432,13 @@ actor OutboxStore {
             sortBy: [SortDescriptor(\.sequence)]
         ))
             .map { OutboxEntrySnapshot(id: $0.id, operationType: $0.operationType, payloadJSON: $0.payloadJSON, relatedClientID: $0.relatedClientID) }
+    }
+
+    func hasPending(relatedClientID: UUID) throws -> Bool {
+        let rejected = OutboxEntryStatus.rejected.rawValue
+        return try modelContext.fetchCount(FetchDescriptor<OutboxEntry>(
+            predicate: #Predicate { $0.relatedClientID == relatedClientID && $0.status != rejected }
+        )) > 0
     }
 
     func delete(_ id: UUID) throws {
@@ -495,7 +525,7 @@ actor OutboxStore {
             guard let row = try modelContext.fetch(FetchDescriptor<CachedStepAnnotation>(predicate: #Predicate { $0.clientID == id })).first else { return [] }
             return [row.sessionClientID, row.stepClientID]
         case .createSessionAudioAnnotation, .createSessionImageAnnotation,
-             .createSessionVideoAnnotation, .createSessionSketchAnnotation:
+             .createSessionVideoAnnotation, .createSessionSketchAnnotation, .createSessionTextAnnotation:
             guard let row = try modelContext.fetch(FetchDescriptor<CachedSessionAnnotation>(predicate: #Predicate { $0.clientID == id })).first else { return [] }
             return [row.sessionClientID]
         case .createStoredReagent, .updateStoredReagent:
@@ -510,6 +540,8 @@ actor OutboxStore {
         case .syncTimeKeeperAction:
             guard let row = try modelContext.fetch(FetchDescriptor<CachedTimeKeeper>(predicate: #Predicate { $0.clientID == id })).first else { return [] }
             return Set([row.sessionClientID, row.stepClientID].compactMap { $0 })
+        case .setSessionAnnotationMetadataValue:
+            return [id]
         default:
             return []
         }

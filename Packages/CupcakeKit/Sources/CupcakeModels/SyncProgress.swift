@@ -41,6 +41,8 @@ public extension OutboxOperationType {
         case .updateMetadataColumnValue: return "metadata edit"
         case .addMetadataColumn: return "metadata column"
         case .updateStorageObjectAccess: return "storage access"
+        case .createSessionTextAnnotation: return "session note"
+        case .setSessionAnnotationMetadataValue: return "bench value"
         }
     }
 }

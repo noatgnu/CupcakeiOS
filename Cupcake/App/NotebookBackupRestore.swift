@@ -318,7 +318,10 @@ enum NotebookBackupRestore {
               reagentActions.allSatisfy({ storedReagentIDs.contains($0.storedReagentId) }),
               instrumentJobs.allSatisfy({ $0.projectId.map(projectIDs.contains) != false }),
               instrumentJobAnnotations.allSatisfy({ instrumentJobIDs.contains($0.instrumentJobId) }),
-              metadataTables.allSatisfy({ $0.instrumentJobId.map(instrumentJobIDs.contains) != false }) else {
+              metadataTables.allSatisfy({ $0.instrumentJobId.map(instrumentJobIDs.contains) != false }),
+              metadataTables.allSatisfy({ table in
+                  table.sessionAnnotationId.map { id in annotations.contains { $0.id == id && $0.stepId == nil } } != false
+              }) else {
             throw Failure.danglingReference
         }
 
@@ -682,6 +685,9 @@ enum NotebookBackupRestore {
                 canEdit: record.canEdit,
                 instrumentJobClientID: record.instrumentJobId.flatMap(UUID.init(uuidString:))
             ))
+            if let annotationClientID = record.sessionAnnotationId.flatMap(UUID.init(uuidString:)) {
+                context.insert(CachedSessionAnnotationMetadataLink(sessionAnnotationClientID: annotationClientID, metadataTableServerID: tableServerID))
+            }
             for col in record.columns {
                 let colServerID: Int64
                 if let parsed = col.sourceServerId.flatMap(Int64.init), seenColumnServerIDs.insert(parsed).inserted {

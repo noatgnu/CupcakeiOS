@@ -40,10 +40,18 @@ public struct BenchSLMNoteCall: Codable, Equatable, Sendable {
 public struct BenchSLMTimerCall: Codable, Equatable, Sendable {
     public let action: String
     public let label: String?
+    public let durationSeconds: Int?
 
-    public init(action: String, label: String? = nil) {
+    enum CodingKeys: String, CodingKey {
+        case action
+        case label
+        case durationSeconds = "duration_seconds"
+    }
+
+    public init(action: String, label: String? = nil, durationSeconds: Int? = nil) {
         self.action = action
         self.label = label
+        self.durationSeconds = durationSeconds
     }
 }
 
@@ -128,7 +136,8 @@ public struct BenchSLMToolProposal: Codable, Equatable, Sendable {
             let act = call.action.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard ["start", "stop", "reset"].contains(act) else { return nil }
             let label = call.label?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return BenchSLMTimerCall(action: act, label: label?.isEmpty == true ? nil : label)
+            let duration = act == "start" ? call.durationSeconds.flatMap { $0 > 0 ? $0 : nil } : nil
+            return BenchSLMTimerCall(action: act, label: label?.isEmpty == true ? nil : label, durationSeconds: duration)
         }
         let validMetadata = metadataUpdates.compactMap { call -> BenchSLMMetadataCall? in
             let col = call.columnQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -170,10 +179,10 @@ public enum BenchSLMProposalCodec {
         """
         You are an offline laboratory notebook parser for Cupcake LIMS Bench Mode.
         Convert a scientist's spoken bench narration into a strict JSON object with these five array keys:
-        - "reagent_actions": [{"reagent_query": string, "quantity": number, "unit": string, "action_type": "reserve" | "add"}]
+        - "reagent_actions": [{"reagent_query": string, "quantity": number, "unit": string, "action_type": "reserve" | "add"}] where "reserve" means the reagent was used, added to the sample or reaction, or taken from stock, and "add" is only for explicitly restocking inventory (e.g. "restocked", "received a new bottle")
         - "variations": [{"text": string}] for deviations from protocol (e.g. "instead of", different volume/time/temp)
         - "notes": [{"text": string}] for observations and measurements (e.g. pH, temperature, appearance)
-        - "timers": [{"action": "start" | "stop" | "reset", "label": string or null}] (controls the active step's preset timer only; never create custom timer durations)
+        - "timers": [{"action": "start" | "stop" | "reset", "label": string or null, "duration_seconds": integer or null}] (controls the active step's preset timer only; never create custom timers; set duration_seconds only to a duration the scientist stated; omit any timer action the scientist said not to do)
         - "metadata_updates": [{"column_query": string, "value_query": string}]
         Return ONLY valid JSON with no prose or markdown fences. Omit nothing stated; invent nothing unstated.
         """
@@ -341,6 +350,10 @@ public enum BenchSLMNarrationExtractor {
         ).sanitized()
     }
 
+    public static func clauses(of text: String) -> [String] {
+        splitClauses(text)
+    }
+
     private static func splitClauses(_ text: String) -> [String] {
         var normalized = text
         let connectorPattern = #"\s*(?:;|,|\band\s+(?=(?:start(?:ing)?|set(?:ting)?|us(?:ed|ing)|deduct(?:ed|ing)?|reserv(?:ed|ing)|log(?:ging)?|ph\b|temp(?:erature)?\b|incubat))|\bthen\s+)\s*"#
@@ -388,6 +401,10 @@ public enum BenchSLMNarrationExtractor {
     }
 
     private static func extractTimer(from clause: String, lower: String) -> BenchSLMTimerCall? {
+        if let mention = BenchNarrationGuards.timerMention(in: clause), mention.negated {
+            return nil
+        }
+        let spokenDuration = BenchNarrationGuards.durationSeconds(in: clause)
         if lower.contains("pause timer") || lower.contains("stop timer") || lower.contains("pausing timer") || lower.contains("stopping timer") {
             return BenchSLMTimerCall(action: "stop", label: nil)
         }
@@ -400,7 +417,7 @@ public enum BenchSLMNarrationExtractor {
             let label = clause
                 .replacingOccurrences(of: #"^(?:start(?:ing)?|begin(?:ning)?|resum(?:e|ing)|run(?:ning)?)\s+(?:the\s+|a\s+)?(?:step\s+)?(?:timer\s*)?"#, with: "", options: [.regularExpression, .caseInsensitive])
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            return BenchSLMTimerCall(action: "start", label: label.isEmpty ? nil : label)
+            return BenchSLMTimerCall(action: "start", label: label.isEmpty ? nil : label, durationSeconds: spokenDuration)
         }
         let timedIncubationPattern = #"(?:start(?:ing)?|begin(?:ning)?|incubat(?:e|ing)\s+(?:for\s+)?|run(?:ning)?)\s+(?:a\s+)?\d+(?:\.\d+)?\s*(?:hours?|hrs?|hr|minutes?|mins?|min|seconds?|secs?|sec)\b(.*)$"#
         if let regex = try? NSRegularExpression(pattern: timedIncubationPattern, options: .caseInsensitive),
@@ -414,7 +431,7 @@ public enum BenchSLMNarrationExtractor {
                     label = tail
                 }
             }
-            return BenchSLMTimerCall(action: "start", label: label ?? clause)
+            return BenchSLMTimerCall(action: "start", label: label ?? clause, durationSeconds: spokenDuration)
         }
         return nil
     }

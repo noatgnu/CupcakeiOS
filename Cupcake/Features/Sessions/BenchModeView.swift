@@ -185,6 +185,9 @@ struct BenchModeView: View {
     @Query private var allInstruments: [CachedInstrument]
     @Query private var allTimeKeepers: [CachedTimeKeeper]
     @Query private var allMetadataColumns: [CachedMetadataColumn]
+    @Query private var allSessionAnnotations: [CachedSessionAnnotation]
+    @Query private var allMetadataLinks: [CachedSessionAnnotationMetadataLink]
+    @State private var valuesTargetClientID: UUID?
     @Query private var allFavourites: [CachedFavouriteMetadataOption]
 
     @State private var currentStepIndex = 0
@@ -231,11 +234,11 @@ struct BenchModeView: View {
     ]
 
     private enum BenchSLMResolvedActionKind {
-        case reagentAction(storedReagentClientID: UUID, reagentName: String, quantity: Double, unit: String, actionType: String)
+        case reagentAction(storedReagentClientID: UUID, reagentName: String, quantity: Double, unit: String, actionType: String, stepClientID: UUID?)
         case addVariation(stepClientID: UUID, text: String)
         case addNote(stepClientID: UUID, text: String)
-        case timer(action: TimeKeeperActionKind, label: String?)
-        case setMetadata(columnServerID: Int64, columnLabel: String, value: String, sourceLabel: String)
+        case timer(action: TimeKeeperActionKind, label: String?, stepClientID: UUID?)
+        case setMetadata(columnName: String, value: String, sourceLabel: String, isNewColumn: Bool)
     }
 
     private struct BenchSLMResolvedItem: Identifiable {
@@ -255,17 +258,17 @@ struct BenchModeView: View {
     }
 
     private enum PendingBenchMutation {
-        case deductReagent(storedReagentClientID: UUID, reagentName: String, quantity: Double, unit: String, transcript: String)
-        case setMetadata(columnServerID: Int64, columnLabel: String, value: String, sourceLabel: String, transcript: String)
+        case deductReagent(storedReagentClientID: UUID, reagentName: String, quantity: Double, unit: String, spoken: String, stepClientID: UUID?, transcript: String)
+        case setMetadata(columnName: String, value: String, sourceLabel: String, isNewColumn: Bool, transcript: String)
         case addVariation(stepClientID: UUID, text: String, transcript: String)
         case slmBatch(BenchSLMResolvedProposal)
 
         var promptText: String {
             switch self {
-            case .deductReagent(_, let reagentName, let quantity, let unit, _):
-                return "Reserve \(quantity.formatted()) \(unit) of \(reagentName). Confirm?"
-            case .setMetadata(_, let columnLabel, let value, _, _):
-                return "Set \(columnLabel) to \(value). Confirm?"
+            case .deductReagent(_, let reagentName, let quantity, let unit, let spoken, _, _):
+                return "Reserve \(BenchModeView.amountLabel(spoken: spoken, quantity: quantity, unit: unit)) of \(reagentName). Confirm?"
+            case .setMetadata(let columnLabel, let value, _, let isNewColumn, _):
+                return "Set \(columnLabel)\(isNewColumn ? " (new column)" : "") to \(value). Confirm?"
             case .addVariation(_, let text, _):
                 return "Log variation: \(text). Confirm?"
             case .slmBatch(let batch):
@@ -309,6 +312,116 @@ struct BenchModeView: View {
 
     private var currentStep: CachedProtocolStep? {
         currentEntry?.step
+    }
+
+    private var sessionNotes: [CachedSessionAnnotation] {
+        allSessionAnnotations
+            .filter { $0.sessionClientID == sessionClientID && !$0.scratched }
+            .sorted { ($0.order, $0.createdAt) < ($1.order, $1.createdAt) }
+    }
+
+    private var valuesTarget: CachedSessionAnnotation? {
+        let notes = sessionNotes
+        if let picked = valuesTargetClientID, let note = notes.first(where: { $0.clientID == picked }) {
+            return note
+        }
+        return notes.first { $0.annotationType == "text" && $0.annotationText == SessionAnnotationMetadata.benchValuesTitle }
+    }
+
+    private var valuesTargetColumns: [CachedMetadataColumn] {
+        guard let target = valuesTarget,
+              let tableID = allMetadataLinks.first(where: { $0.sessionAnnotationClientID == target.clientID })?.metadataTableServerID else { return [] }
+        return allMetadataColumns
+            .filter { $0.metadataTableServerID == tableID && !$0.readonly && !$0.hidden }
+            .sorted { $0.columnPosition < $1.columnPosition }
+    }
+
+    private var valuesTargetLabel: String {
+        valuesTarget.map(noteLabel) ?? "New \"\(SessionAnnotationMetadata.benchValuesTitle)\" note"
+    }
+
+    private var valuesTargetDefaultsKey: String {
+        "bench.valuesTarget.\(sessionClientID.uuidString)"
+    }
+
+    private func noteLabel(_ note: CachedSessionAnnotation) -> String {
+        let text = note.annotationText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = text.isEmpty ? "\(note.annotationType.capitalized) note" : text
+        return label.count > 40 ? String(label.prefix(40)) + "…" : label
+    }
+
+    private func resolveBenchColumn(_ query: String) -> (name: String, ontologyType: String?, isNew: Bool)? {
+        let columns = valuesTargetColumns
+        let candidates = columns.map {
+            BenchMetadataColumnCandidate(serverID: $0.serverID, name: $0.name, displayName: $0.displayName, ontologyType: $0.ontologyType)
+        }
+        if let match = BenchEntityResolver.bestColumnMatch(query: query, candidates: candidates) {
+            return (match.name, match.ontologyType, false)
+        }
+        let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return nil }
+        return (cleaned.prefix(1).uppercased() + cleaned.dropFirst(), nil, true)
+    }
+
+    private func recordBenchValue(columnName: String, value: String) async -> String? {
+        let services = appSession.makeSyncServices()
+        let target: UUID
+        if let existing = valuesTarget {
+            guard appSession.isEditableInContext(serverID: existing.serverID) else { return nil }
+            target = existing.clientID
+        } else {
+            guard let created = try? await services.sessionAnnotationSync.createLocalTextAnnotation(
+                sessionClientID: sessionClientID,
+                text: SessionAnnotationMetadata.benchValuesTitle
+            ) else { return nil }
+            target = created
+            valuesTargetClientID = created
+            UserDefaults.standard.set(created.uuidString, forKey: valuesTargetDefaultsKey)
+            if appSession.isForceOffline {
+                try? await services.outboxSync.enqueueCreateSessionTextAnnotation(clientID: created)
+            } else {
+                do {
+                    try await services.sessionAnnotationSync.syncLocallyCreatedTextAnnotation(clientID: created)
+                } catch {
+                    try? await services.outboxSync.enqueueCreateSessionTextAnnotation(clientID: created)
+                }
+            }
+        }
+        guard (try? await services.sessionAnnotationSync.recordMetadataValueLocally(annotationClientID: target, columnName: columnName, value: value)) != nil else {
+            return nil
+        }
+        let queued = (try? await services.outboxSync.hasPendingEntries(relatedClientID: target)) ?? false
+        if appSession.isForceOffline || queued {
+            try? await services.outboxSync.enqueueSetSessionAnnotationMetadataValue(annotationClientID: target, columnName: columnName, value: value)
+        } else {
+            do {
+                try await services.sessionAnnotationSync.pushMetadataValue(annotationClientID: target, columnName: columnName, value: value)
+            } catch {
+                try? await services.outboxSync.enqueueSetSessionAnnotationMetadataValue(annotationClientID: target, columnName: columnName, value: value)
+            }
+        }
+        return "Set \(columnName) to \(value) in \(valuesTargetLabel)."
+    }
+
+    private func step(withClientID clientID: UUID?) -> CachedProtocolStep? {
+        guard let clientID else { return nil }
+        return orderedSteps.first { $0.step.clientID == clientID }?.step
+    }
+
+    static func amountLabel(spoken: String, quantity: Double, unit: String) -> String {
+        let stock = "\(quantity.formatted()) \(unit)"
+        return spoken == stock ? stock : "\(spoken) (\(stock) from stock)"
+    }
+
+    private func stockAmount(_ quantity: Double, unit spokenUnit: String, storedReagentClientID: UUID) -> (quantity: Double, unit: String)? {
+        guard let stockUnit = allStoredReagents.first(where: { $0.clientID == storedReagentClientID })?.reagentUnit,
+              let converted = BenchUnitConverter.convert(quantity, from: spokenUnit, to: stockUnit) else { return nil }
+        return (converted, stockUnit)
+    }
+
+    private func stockUnitLabel(_ storedReagentClientID: UUID) -> String {
+        let unit = allStoredReagents.first(where: { $0.clientID == storedReagentClientID })?.reagentUnit ?? ""
+        return unit.trimmingCharacters(in: .whitespaces).isEmpty ? "no unit" : unit
     }
 
     private func stepReagents(for step: CachedProtocolStep) -> [(stepReagent: CachedStepReagent, reagent: CachedReagent)] {
@@ -394,6 +507,25 @@ struct BenchModeView: View {
                         Divider()
                         Toggle("Free-Form SLM Narration (Experimental)", isOn: $benchSLMEnabled)
                             .accessibilityIdentifier("benchMenuSLMToggle")
+                        Picker("Values Go To", selection: Binding(
+                            get: { valuesTarget?.clientID },
+                            set: { picked in
+                                valuesTargetClientID = picked
+                                if let picked {
+                                    UserDefaults.standard.set(picked.uuidString, forKey: valuesTargetDefaultsKey)
+                                } else {
+                                    UserDefaults.standard.removeObject(forKey: valuesTargetDefaultsKey)
+                                }
+                            }
+                        )) {
+                            if !sessionNotes.contains(where: { $0.annotationType == "text" && $0.annotationText == SessionAnnotationMetadata.benchValuesTitle }) {
+                                Text("New \"\(SessionAnnotationMetadata.benchValuesTitle)\" note").tag(UUID?.none)
+                            }
+                            ForEach(sessionNotes) { note in
+                                Text(noteLabel(note)).tag(Optional(note.clientID))
+                            }
+                        }
+                        .accessibilityIdentifier("benchMenuValuesTargetPicker")
                         Divider()
                         Button {
                             unmatchedScanStandBarcode = nil
@@ -475,6 +607,7 @@ struct BenchModeView: View {
                 return .handled
             }
             .onAppear {
+                valuesTargetClientID = UserDefaults.standard.string(forKey: valuesTargetDefaultsKey).flatMap(UUID.init(uuidString:))
                 #if os(iOS)
                 UIApplication.shared.isIdleTimerDisabled = true
                 if let pendingShortcut = PendingBenchShortcutStore.consume() {
@@ -1496,11 +1629,17 @@ struct BenchModeView: View {
                 reportError("No cached reagent matched \"\(reagentQuery)\".", transcript: transcript)
                 return
             }
+            guard let stock = stockAmount(quantity, unit: unit, storedReagentClientID: match.clientID) else {
+                reportError("\(match.name) is stocked in \(stockUnitLabel(match.clientID)), so \(quantity.formatted()) \(unit) can't be reserved.", transcript: transcript)
+                return
+            }
             let mutation = PendingBenchMutation.deductReagent(
                 storedReagentClientID: match.clientID,
                 reagentName: match.name,
-                quantity: quantity,
-                unit: unit,
+                quantity: stock.quantity,
+                unit: stock.unit,
+                spoken: "\(quantity.formatted()) \(unit)",
+                stepClientID: currentStep?.clientID,
                 transcript: transcript
             )
             pendingConfirmation = mutation
@@ -1508,11 +1647,8 @@ struct BenchModeView: View {
             feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
             feedback.speak(mutation.promptText, verbosity: verbosity)
         case .setMetadata(let columnQuery, let valueQuery):
-            let colCandidates = allMetadataColumns
-                .filter { !$0.readonly && !$0.hidden }
-                .map { BenchMetadataColumnCandidate(serverID: $0.serverID, name: $0.name, displayName: $0.displayName, ontologyType: $0.ontologyType) }
-            guard let matchedCol = BenchEntityResolver.bestColumnMatch(query: columnQuery, candidates: colCandidates) else {
-                reportError("No metadata column matched \"\(columnQuery)\".", transcript: transcript)
+            guard let matchedCol = resolveBenchColumn(columnQuery) else {
+                reportError("Say which value to record.", transcript: transcript)
                 return
             }
             let favCandidates = allFavourites
@@ -1525,12 +1661,11 @@ struct BenchModeView: View {
                 favourites: favCandidates,
                 ontologyCandidates: ontologyOptions
             )
-            let label = matchedCol.displayName ?? matchedCol.name
             let mutation = PendingBenchMutation.setMetadata(
-                columnServerID: matchedCol.serverID,
-                columnLabel: label,
+                columnName: matchedCol.name,
                 value: resolved.value,
                 sourceLabel: resolved.sourceLabel,
+                isNewColumn: matchedCol.isNew,
                 transcript: transcript
             )
             pendingConfirmation = mutation
@@ -1587,9 +1722,7 @@ struct BenchModeView: View {
             stepDescription: currentStep.map { plainStepText(for: $0) },
             stepReagentNames: currentStep.map { stepReagents(for: $0).map(\.reagent.name) } ?? [],
             cachedStoredReagentNames: allStoredReagents.compactMap(\.reagentName),
-            editableMetadataColumns: allMetadataColumns
-                .filter { !$0.readonly && !$0.hidden }
-                .map { $0.displayName ?? $0.name }
+            editableMetadataColumns: valuesTargetColumns.map { $0.displayName ?? $0.name }
         )
 
         let result = await BenchSLMEngine.parseNarration(transcript: transcript, context: context)
@@ -1610,19 +1743,25 @@ struct BenchModeView: View {
 
         for call in proposal.reagentActions {
             if let match = BenchEntityResolver.bestReagentMatch(query: call.reagentQuery, candidates: reagentCandidates) {
+                guard let stock = stockAmount(call.quantity, unit: call.unit, storedReagentClientID: match.clientID) else {
+                    warnings.append("\(match.name) is stocked in \(stockUnitLabel(match.clientID)), so \(call.quantity.formatted()) \(call.unit) can't be applied.")
+                    continue
+                }
                 let verb = call.actionType == "add" ? "Add" : "Reserve"
+                let amount = Self.amountLabel(spoken: "\(call.quantity.formatted()) \(call.unit)", quantity: stock.quantity, unit: stock.unit)
                 items.append(
                     BenchSLMResolvedItem(
                         id: UUID(),
                         isIncluded: true,
-                        title: "\(verb) \(call.quantity.formatted()) \(call.unit) of \(match.name)",
-                        detail: "Inventory action (\(call.actionType))",
+                        title: "\(verb) \(amount) of \(match.name)",
+                        detail: call.actionType == "add" ? "Restock inventory" : "Inventory reservation",
                         kind: .reagentAction(
                             storedReagentClientID: match.clientID,
                             reagentName: match.name,
-                            quantity: call.quantity,
-                            unit: call.unit,
-                            actionType: call.actionType
+                            quantity: stock.quantity,
+                            unit: stock.unit,
+                            actionType: call.actionType,
+                            stepClientID: currentStep?.clientID
                         )
                     )
                 )
@@ -1663,7 +1802,8 @@ struct BenchModeView: View {
             }
             let kind: TimeKeeperActionKind
             let title: String
-            let detail: String
+            var detail: String
+            var included = true
             switch timerCall.action {
             case "stop":
                 kind = .stop
@@ -1680,28 +1820,31 @@ struct BenchModeView: View {
                 let durationLabel = rem == 0 ? "\(mins)m" : "\(mins)m \(rem)s"
                 title = "Start step timer (\(durationLabel))"
                 detail = timerCall.label ?? "Preset step timer"
+                if let spoken = timerCall.durationSeconds, spoken != presetDuration {
+                    let spokenLabel = spoken % 60 == 0 ? "\(spoken / 60)m" : "\(spoken / 60)m \(spoken % 60)s"
+                    detail = "You said \(spokenLabel); this step's timer is \(durationLabel). Tick to start it anyway."
+                    included = false
+                    warnings.append("You said \(spokenLabel), but the step timer is \(durationLabel), so it isn't started unless you tick it.")
+                }
             }
             items.append(
                 BenchSLMResolvedItem(
                     id: UUID(),
-                    isIncluded: true,
+                    isIncluded: included,
                     title: title,
                     detail: detail,
-                    kind: .timer(action: kind, label: timerCall.label)
+                    kind: .timer(action: kind, label: timerCall.label, stepClientID: currentStep?.clientID)
                 )
             )
         }
 
         if !proposal.metadataUpdates.isEmpty {
-            let colCandidates = allMetadataColumns
-                .filter { !$0.readonly && !$0.hidden }
-                .map { BenchMetadataColumnCandidate(serverID: $0.serverID, name: $0.name, displayName: $0.displayName, ontologyType: $0.ontologyType) }
             let favCandidates = allFavourites
                 .filter { !$0.pendingDeletion }
                 .map { BenchFavouriteCandidate(columnName: $0.name, value: $0.value ?? "", displayValue: $0.displayValue) }
 
             for update in proposal.metadataUpdates {
-                if let matchedCol = BenchEntityResolver.bestColumnMatch(query: update.columnQuery, candidates: colCandidates) {
+                if let matchedCol = resolveBenchColumn(update.columnQuery) {
                     let ontologyOptions = await ontologyCandidates(
                         forColumnName: matchedCol.name,
                         explicitType: matchedCol.ontologyType,
@@ -1713,23 +1856,20 @@ struct BenchModeView: View {
                         favourites: favCandidates,
                         ontologyCandidates: ontologyOptions
                     )
-                    let label = matchedCol.displayName ?? matchedCol.name
                     items.append(
                         BenchSLMResolvedItem(
                             id: UUID(),
                             isIncluded: true,
-                            title: "Set \(label) to \(resolved.value)",
-                            detail: resolved.sourceLabel,
+                            title: "Set \(matchedCol.name) to \(resolved.value)",
+                            detail: matchedCol.isNew ? "New column in \(valuesTargetLabel)" : "\(valuesTargetLabel) · \(resolved.sourceLabel)",
                             kind: .setMetadata(
-                                columnServerID: matchedCol.serverID,
-                                columnLabel: label,
+                                columnName: matchedCol.name,
                                 value: resolved.value,
-                                sourceLabel: resolved.sourceLabel
+                                sourceLabel: resolved.sourceLabel,
+                                isNewColumn: matchedCol.isNew
                             )
                         )
                     )
-                } else {
-                    warnings.append("Metadata column \"\(update.columnQuery)\" was not found.")
                 }
             }
         }
@@ -1779,11 +1919,11 @@ struct BenchModeView: View {
         let services = appSession.makeSyncServices()
 
         switch pending {
-        case .deductReagent(let storedReagentClientID, let reagentName, let quantity, let unit, let transcript):
+        case .deductReagent(let storedReagentClientID, let reagentName, let quantity, let unit, let spoken, let stepClientID, let transcript):
             guard let stored = allStoredReagents.first(where: { $0.clientID == storedReagentClientID }) else { return }
             let previousQuantity = stored.currentQuantity
             stored.currentQuantity = max(0, stored.currentQuantity - quantity)
-            let matchedStepReagent = currentStep.flatMap { step in
+            let matchedStepReagent = step(withClientID: stepClientID).flatMap { step in
                 stepReagents(for: step).first { pair in
                     if let storedReagentID = stored.reagentServerID, pair.reagent.serverID == storedReagentID {
                         return true
@@ -1797,7 +1937,7 @@ struct BenchModeView: View {
                 quantity: quantity,
                 notes: "Bench voice command: \(transcript)",
                 sessionServerID: sessionServerID,
-                stepServerID: currentStep?.serverID,
+                stepServerID: step(withClientID: stepClientID)?.serverID,
                 stepReagentServerID: matchedStepReagent?.serverID
             )
             modelContext.insert(action)
@@ -1816,31 +1956,17 @@ struct BenchModeView: View {
                     try? await services.outboxSync.enqueueCreateReagentAction(clientID: action.clientID)
                 }
             }
-            let summary = "Reserved \(quantity.formatted()) \(unit) of \(reagentName)."
+            let summary = "Reserved \(Self.amountLabel(spoken: spoken, quantity: quantity, unit: unit)) of \(reagentName)."
             statusBanner = summary
             feedback.playEarcon(.captured, verbosity: verbosity)
             feedback.speak(summary, verbosity: verbosity)
             recordAudit(transcript: transcript, summary: summary)
 
-        case .setMetadata(let columnServerID, _, _, _, let transcript) where isMetadataColumnLocked(columnServerID):
-            reportError(Self.fromBackupMessage, transcript: transcript)
-
-        case .setMetadata(let columnServerID, let columnLabel, let value, _, let transcript):
-            if let column = allMetadataColumns.first(where: { $0.serverID == columnServerID }) {
-                column.value = value
-                try? modelContext.save()
+        case .setMetadata(let columnName, let value, _, _, let transcript):
+            guard let summary = await recordBenchValue(columnName: columnName, value: value) else {
+                reportError(Self.fromBackupMessage, transcript: transcript)
+                return
             }
-            try? await services.metadataColumnSync.applyLocalValueUpdate(columnServerID: columnServerID, value: value)
-            if appSession.isForceOffline || columnServerID < 0 {
-                try? await services.outboxSync.enqueueUpdateMetadataColumnValue(columnServerID: columnServerID, value: value)
-            } else {
-                do {
-                    _ = try await services.metadataColumnSync.updateColumnValue(columnServerID: columnServerID, value: value)
-                } catch {
-                    try? await services.outboxSync.enqueueUpdateMetadataColumnValue(columnServerID: columnServerID, value: value)
-                }
-            }
-            let summary = "Updated \(columnLabel) to \(value)."
             statusBanner = summary
             feedback.playEarcon(.captured, verbosity: verbosity)
             feedback.speak(summary, verbosity: verbosity)
@@ -1878,7 +2004,7 @@ struct BenchModeView: View {
 
             for item in selectedItems {
                 switch item.kind {
-                case .reagentAction(let storedReagentClientID, let reagentName, let quantity, let unit, let actionType):
+                case .reagentAction(let storedReagentClientID, let reagentName, let quantity, let unit, let actionType, let stepClientID):
                     guard let stored = allStoredReagents.first(where: { $0.clientID == storedReagentClientID }) else { continue }
                     let previousQuantity = stored.currentQuantity
                     if actionType == "add" {
@@ -1886,7 +2012,7 @@ struct BenchModeView: View {
                     } else {
                         stored.currentQuantity = max(0, stored.currentQuantity - quantity)
                     }
-                    let matchedStepReagent = currentStep.flatMap { step in
+                    let matchedStepReagent = step(withClientID: stepClientID).flatMap { step in
                         stepReagents(for: step).first { pair in
                             if let storedReagentID = stored.reagentServerID, pair.reagent.serverID == storedReagentID {
                                 return true
@@ -1900,7 +2026,7 @@ struct BenchModeView: View {
                         quantity: quantity,
                         notes: "Bench SLM (\(batch.engineLabel)): \(batch.transcript)",
                         sessionServerID: sessionServerID,
-                        stepServerID: currentStep?.serverID,
+                        stepServerID: step(withClientID: stepClientID)?.serverID,
                         stepReagentServerID: matchedStepReagent?.serverID
                     )
                     modelContext.insert(action)
@@ -1964,33 +2090,20 @@ struct BenchModeView: View {
                     }
                     completedSummaries.append("Added note")
 
-                case .timer(let action, _):
-                    if currentTimerIsLocked {
+                case .timer(let action, _, let stepClientID):
+                    if let target = step(withClientID: stepClientID) ?? currentStep, timerIsLocked(for: target) {
                         completedSummaries.append("skipped \(item.title) (from backup)")
                     } else {
-                        await mutateCurrentTimer(action: action, transcript: batch.transcript, announce: false)
+                        await mutateCurrentTimer(action: action, transcript: batch.transcript, announce: false, stepClientID: stepClientID)
                         completedSummaries.append(item.title)
                     }
 
-                case .setMetadata(let columnServerID, let columnLabel, _, _) where isMetadataColumnLocked(columnServerID):
-                    completedSummaries.append("skipped \(columnLabel) (from backup)")
-
-                case .setMetadata(let columnServerID, let columnLabel, let value, _):
-                    if let column = allMetadataColumns.first(where: { $0.serverID == columnServerID }) {
-                        column.value = value
-                        try? modelContext.save()
-                    }
-                    try? await services.metadataColumnSync.applyLocalValueUpdate(columnServerID: columnServerID, value: value)
-                    if appSession.isForceOffline || columnServerID < 0 {
-                        try? await services.outboxSync.enqueueUpdateMetadataColumnValue(columnServerID: columnServerID, value: value)
+                case .setMetadata(let columnName, let value, _, _):
+                    if await recordBenchValue(columnName: columnName, value: value) != nil {
+                        completedSummaries.append("Set \(columnName)")
                     } else {
-                        do {
-                            _ = try await services.metadataColumnSync.updateColumnValue(columnServerID: columnServerID, value: value)
-                        } catch {
-                            try? await services.outboxSync.enqueueUpdateMetadataColumnValue(columnServerID: columnServerID, value: value)
-                        }
+                        completedSummaries.append("skipped \(columnName) (from backup)")
                     }
-                    completedSummaries.append("Set \(columnLabel)")
                 }
             }
 
@@ -2083,17 +2196,17 @@ struct BenchModeView: View {
 
     private var currentTimerIsLocked: Bool {
         guard let step = currentStep else { return false }
+        return timerIsLocked(for: step)
+    }
+
+    private func timerIsLocked(for step: CachedProtocolStep) -> Bool {
         let existing = allTimeKeepers.first { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID }
         return !appSession.isEditableInContext(serverID: existing?.serverID)
     }
 
-    private func isMetadataColumnLocked(_ columnServerID: Int64) -> Bool {
-        !appSession.isEditableInContext(serverID: columnServerID > 0 ? columnServerID : nil)
-    }
-
-    private func mutateCurrentTimer(action: TimeKeeperActionKind, transcript: String, announce: Bool = true) async {
-        guard let step = currentStep else { return }
-        guard !currentTimerIsLocked else {
+    private func mutateCurrentTimer(action: TimeKeeperActionKind, transcript: String, announce: Bool = true, stepClientID: UUID? = nil) async {
+        guard let step = step(withClientID: stepClientID) ?? currentStep else { return }
+        guard !timerIsLocked(for: step) else {
             if announce {
                 reportError(Self.fromBackupMessage, transcript: transcript)
             }
@@ -2450,11 +2563,17 @@ struct BenchModeView: View {
             stepReagents: inputs,
             alreadyReservedForStepReagentID: reservedByStepReagent
         )
+        guard let stock = stockAmount(suggestion.quantity, unit: suggestion.unit, storedReagentClientID: stored.clientID) else {
+            reportError("\(name) is stocked in \(stockUnitLabel(stored.clientID)), so \(suggestion.quantity.formatted()) \(suggestion.unit) can't be reserved.", transcript: sourceLabel)
+            return
+        }
         let mutation = PendingBenchMutation.deductReagent(
             storedReagentClientID: stored.clientID,
             reagentName: name,
-            quantity: suggestion.quantity,
-            unit: suggestion.unit,
+            quantity: stock.quantity,
+            unit: stock.unit,
+            spoken: "\(suggestion.quantity.formatted()) \(suggestion.unit)",
+            stepClientID: currentStep?.clientID,
             transcript: sourceLabel
         )
         pendingConfirmation = mutation
@@ -2471,61 +2590,54 @@ struct BenchModeView: View {
         let instrument = allInstruments.first(where: { $0.serverID == serverID })
         let instrumentName = instrument?.instrumentName ?? "Instrument #\(serverID)"
 
-        let editableInstrumentColumn = allMetadataColumns.first { column in
-            !column.readonly && !column.hidden &&
-                (column.name.localizedCaseInsensitiveContains("instrument") ||
-                 (column.displayName?.localizedCaseInsensitiveContains("instrument") == true))
+        let instrumentColumn = valuesTargetColumns.first { column in
+            column.name.localizedCaseInsensitiveContains("instrument") ||
+                (column.displayName?.localizedCaseInsensitiveContains("instrument") == true)
         }
+        let targetColumn = instrumentColumn.map { (name: $0.name, ontologyType: $0.ontologyType, isNew: false) }
+            ?? (name: "Instrument", ontologyType: nil, isNew: true)
 
-        if let targetColumn = editableInstrumentColumn {
-            var resolvedValue = instrumentName
-            if let instrumentTableID = instrument?.metadataTableServerID,
-               let instrumentSpec = allMetadataColumns.first(where: {
-                   $0.metadataTableServerID == instrumentTableID &&
-                   $0.name.localizedCaseInsensitiveContains("instrument") &&
-                   ($0.value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-               }),
-               let specValue = instrumentSpec.value {
-                resolvedValue = specValue
-            } else {
-                let ontologyOptions = await ontologyCandidates(
-                    forColumnName: targetColumn.name,
-                    explicitType: targetColumn.ontologyType,
-                    query: instrumentName
-                )
-                let favCandidates = allFavourites
-                    .filter { !$0.pendingDeletion }
-                    .map { BenchFavouriteCandidate(columnName: $0.name, value: $0.value ?? "", displayValue: $0.displayValue) }
-                let resolved = BenchEntityResolver.resolveMetadataValue(
-                    query: instrumentName,
-                    columnName: targetColumn.name,
-                    favourites: favCandidates,
-                    ontologyCandidates: ontologyOptions
-                )
-                resolvedValue = resolved.value
-            }
-
-            let label = targetColumn.displayName ?? targetColumn.name
-            let mutation = PendingBenchMutation.setMetadata(
-                columnServerID: targetColumn.serverID,
-                columnLabel: label,
-                value: resolvedValue,
-                sourceLabel: "NFC / QR scan",
-                transcript: "Scanned \(instrumentName)"
-            )
-            pendingConfirmation = mutation
-            let spoken = "Scanned \(instrumentName). \(mutation.promptText)"
-            statusBanner = mutation.promptText
-            feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
-            feedback.speak(spoken, verbosity: verbosity)
-            recordAudit(transcript: "NFC / QR scan", summary: "Scanned \(instrumentName), proposed setting \(label) to \(resolvedValue).")
+        var resolvedValue = instrumentName
+        if let instrumentTableID = instrument?.metadataTableServerID,
+           let instrumentSpec = allMetadataColumns.first(where: {
+               $0.metadataTableServerID == instrumentTableID &&
+               $0.name.localizedCaseInsensitiveContains("instrument") &&
+               ($0.value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+           }),
+           let specValue = instrumentSpec.value {
+            resolvedValue = specValue
         } else {
-            let summary = "Scanned instrument: \(instrumentName)."
-            statusBanner = summary
-            feedback.playEarcon(.captured, verbosity: verbosity)
-            feedback.speak(summary, verbosity: verbosity)
-            recordAudit(transcript: "NFC / QR scan", summary: summary)
+            let ontologyOptions = await ontologyCandidates(
+                forColumnName: targetColumn.name,
+                explicitType: targetColumn.ontologyType,
+                query: instrumentName
+            )
+            let favCandidates = allFavourites
+                .filter { !$0.pendingDeletion }
+                .map { BenchFavouriteCandidate(columnName: $0.name, value: $0.value ?? "", displayValue: $0.displayValue) }
+            let resolved = BenchEntityResolver.resolveMetadataValue(
+                query: instrumentName,
+                columnName: targetColumn.name,
+                favourites: favCandidates,
+                ontologyCandidates: ontologyOptions
+            )
+            resolvedValue = resolved.value
         }
+
+        let label = targetColumn.name
+        let mutation = PendingBenchMutation.setMetadata(
+            columnName: targetColumn.name,
+            value: resolvedValue,
+            sourceLabel: "NFC / QR scan",
+            isNewColumn: targetColumn.isNew,
+            transcript: "Scanned \(instrumentName)"
+        )
+        pendingConfirmation = mutation
+        let spoken = "Scanned \(instrumentName). \(mutation.promptText)"
+        statusBanner = mutation.promptText
+        feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
+        feedback.speak(spoken, verbosity: verbosity)
+        recordAudit(transcript: "NFC / QR scan", summary: "Scanned \(instrumentName), proposed setting \(label) to \(resolvedValue).")
     }
 
     private func plainStepText(for step: CachedProtocolStep) -> String {
