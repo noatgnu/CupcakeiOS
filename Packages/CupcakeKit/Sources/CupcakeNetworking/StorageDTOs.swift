@@ -284,4 +284,6 @@ public struct ReagentActionDTO: Decodable, Sendable {
     public let session: Int64?
     public let step: Int64?
     public let stepReagent: Int64?
+    public let user: Int64?
+    public let userUsername: String?
 }

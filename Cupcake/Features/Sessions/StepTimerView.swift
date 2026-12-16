@@ -40,16 +40,23 @@ struct StepTimerView: View {
                         .accessibilityIdentifier("stepTimerRemaining_\(timerIdentifierSuffix)")
                 }
                 Spacer()
-                if timeKeeper?.started == true {
-                    Button("Stop") { Task { await stop() } }
-                        .accessibilityIdentifier("stopStepTimerButton_\(timerIdentifierSuffix)")
+                if !appSession.isEditableInContext(serverID: timeKeeper?.serverID) {
+                    Image(systemName: "lock")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("From backup, read-only")
+                        .accessibilityIdentifier("stepTimerLocked_\(timerIdentifierSuffix)")
                 } else {
-                    Button("Start") { Task { await start(stepDuration: stepDuration) } }
-                        .accessibilityIdentifier("startStepTimerButton_\(timerIdentifierSuffix)")
-                }
-                if timeKeeper != nil {
-                    Button("Reset") { Task { await reset() } }
-                        .accessibilityIdentifier("resetStepTimerButton_\(timerIdentifierSuffix)")
+                    if timeKeeper?.started == true {
+                        Button("Stop") { Task { await stop() } }
+                            .accessibilityIdentifier("stopStepTimerButton_\(timerIdentifierSuffix)")
+                    } else {
+                        Button("Start") { Task { await start(stepDuration: stepDuration) } }
+                            .accessibilityIdentifier("startStepTimerButton_\(timerIdentifierSuffix)")
+                    }
+                    if timeKeeper != nil {
+                        Button("Reset") { Task { await reset() } }
+                            .accessibilityIdentifier("resetStepTimerButton_\(timerIdentifierSuffix)")
+                    }
                 }
             }
             .buttonStyle(.borderless)

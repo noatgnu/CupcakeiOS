@@ -36,7 +36,7 @@ struct LiveBackendIntegrationTests {
         var createdSessionID: Int64?
         var bodyError: (any Error)?
         do {
-            let schema = Schema([CachedProtocol.self, CachedProtocolSection.self, CachedProtocolStep.self, CachedSession.self, CachedStepAnnotation.self])
+            let schema = Schema([CachedRecordAuthor.self, CachedProtocol.self, CachedProtocolSection.self, CachedProtocolStep.self, CachedSession.self, CachedStepAnnotation.self])
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
             let protocolSync = ProtocolSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { deviceToken.token })
             try await protocolSync.refetchAll()
@@ -110,7 +110,7 @@ struct LiveBackendIntegrationTests {
         var createdJobServerID: Int64?
         var bodyError: (any Error)?
         do {
-            let schema = Schema([CachedProject.self, CachedInstrumentJob.self])
+            let schema = Schema([CachedRecordAuthor.self, CachedProject.self, CachedInstrumentJob.self])
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
             let context = ModelContext(container)
             let project = CachedProject(serverID: projectServerID, projectName: "live test project")
@@ -180,7 +180,7 @@ struct LiveBackendIntegrationTests {
         var createdSessionID: Int64?
         var bodyError: (any Error)?
         do {
-            let schema = Schema([CachedSession.self, CachedTimeKeeper.self])
+            let schema = Schema([CachedRecordAuthor.self, CachedSession.self, CachedTimeKeeper.self])
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
             let sessionSync = SessionSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { deviceToken.token })
             try await sessionSync.createSession(name: "iOS TimeKeeper WS Test \(Date().timeIntervalSince1970)")

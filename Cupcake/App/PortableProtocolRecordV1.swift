@@ -7,6 +7,7 @@ nonisolated struct PortableProtocolRecordV1: Codable, Equatable {
         let ownerServerId: String?
         let editorServerIds: [String]?
         let viewerServerIds: [String]?
+        var ownerUsername: String?
     }
 
     struct Section: Codable, Equatable {
@@ -53,7 +54,7 @@ nonisolated struct PortableProtocolRecordV1: Codable, Equatable {
     let isLocallyAuthored: Bool
     let createdAtUnixMs: Int64
     let updatedAtUnixMs: Int64
-    let source: Source
+    var source: Source
     let sections: [Section]
 
     enum ValidationError: Error {

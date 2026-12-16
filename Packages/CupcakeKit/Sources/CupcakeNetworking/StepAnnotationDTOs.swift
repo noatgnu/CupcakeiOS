@@ -12,6 +12,8 @@ public struct StepAnnotationDTO: Decodable, Sendable {
     public let language: String?
     public let translation: String?
     public let createdAt: String
+    public let annotationOwner: Int64?
+    public let annotationOwnerUsername: String?
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -28,11 +30,13 @@ public struct StepAnnotationDTO: Decodable, Sendable {
         language = try container.decodeIfPresent(String.self, forKey: .language)
         translation = try container.decodeIfPresent(String.self, forKey: .translation)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
+        annotationOwner = try container.decodeIfPresent(Int64.self, forKey: .annotationOwner)
+        annotationOwnerUsername = try container.decodeIfPresent(String.self, forKey: .annotationOwnerUsername)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, session, step, annotation, annotationText, annotationType, order, scratched, fileUrl
-        case transcription, language, translation, createdAt
+        case transcription, language, translation, createdAt, annotationOwner, annotationOwnerUsername
     }
 }
 

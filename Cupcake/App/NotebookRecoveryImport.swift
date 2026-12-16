@@ -86,7 +86,7 @@ enum NotebookRecoveryImport {
         var recordCounts: [String: Int] = [:]
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container: ModelContainer
             do {
                 container = try ModelContainer(
@@ -143,7 +143,7 @@ enum NotebookRecoveryImport {
             restoredAt: Date(timeIntervalSince1970: Double(restoredAtMs) / 1_000.0),
             sourcePlatform: .apple,
             sourceAppVersion: appVersion,
-            sourceSchemaVersion: CupcakeNotebookSchemaV1.versionIdentifier.description,
+            sourceSchemaVersion: CupcakeNotebookCurrentSchema.versionIdentifier.description,
             sourceBaseURL: sourceBaseURL,
             sourceUsername: sourceUsername,
             excludedAttachmentIDs: [],

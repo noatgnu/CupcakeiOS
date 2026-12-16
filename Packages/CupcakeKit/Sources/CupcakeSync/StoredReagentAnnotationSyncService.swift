@@ -81,6 +81,7 @@ actor StoredReagentAnnotationStore {
     }
 
     func upsertSingle(_ dto: StoredReagentAnnotationDTO) throws {
+        modelContext.setRecordAuthor(.storedReagentAnnotation, serverID: dto.id, authorServerID: dto.annotationOwner, authorUsername: dto.annotationOwnerUsername)
         let serverID = dto.id
         if let existing = try modelContext.fetch(FetchDescriptor<CachedStoredReagentAnnotation>(predicate: #Predicate { $0.serverID == serverID })).first {
             existing.storedReagentServerID = dto.storedReagent

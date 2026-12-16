@@ -120,7 +120,7 @@ struct ReagentParityTests {
 extension SyncServiceTests {
     @Test func syncsStoredReagentUpdateDeleteAndLinkedAction() async throws {
         let schema = Schema([
-            CachedStorageObject.self,
+            CachedRecordAuthor.self, CachedStorageObject.self,
             CachedReagent.self,
             CachedStoredReagent.self,
             CachedReagentAction.self,

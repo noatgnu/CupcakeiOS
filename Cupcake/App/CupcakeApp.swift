@@ -359,7 +359,7 @@ struct CupcakeApp: App {
         inMemoryOnly: Bool,
         storeDirectory: URL = applicationSupportDirectory
     ) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
 
         func makeContainer(_ configuration: ModelConfiguration) throws -> ModelContainer {
             try ModelContainer(

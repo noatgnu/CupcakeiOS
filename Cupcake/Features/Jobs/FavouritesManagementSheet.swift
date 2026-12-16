@@ -57,6 +57,7 @@ struct FavouritesManagementSheet: View {
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityIdentifier("favouriteRow_\(favourite.serverID.map(String.init) ?? favourite.clientID.uuidString)")
+                    .deleteDisabled(!appSession.isEditableInContext(serverID: favourite.serverID))
                 }
                 .onDelete { offsets in
                     Task { await deleteFavourites(paged, at: offsets) }

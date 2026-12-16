@@ -134,8 +134,12 @@ struct JobDetailView: View {
         job?.canEditStaffOnlyColumns ?? false
     }
 
+    private var isLocked: Bool {
+        !appSession.isEditableInContext(serverID: job?.serverID)
+    }
+
     private func canEditCell(_ column: CachedMetadataColumn) -> Bool {
-        guard let metadataTable, metadataTable.canEdit, !column.readonly else { return false }
+        guard !isLocked, let metadataTable, metadataTable.canEdit, !column.readonly else { return false }
         return !column.staffOnly || canEditStaffOnlyColumns
     }
 
@@ -187,6 +191,9 @@ struct JobDetailView: View {
     var body: some View {
         List {
             if let job {
+                if isLocked {
+                    RestoredReadOnlyNotice(kind: "job")
+                }
                 Section("Info") {
                     LabeledContent("Type", value: job.jobType.capitalized)
                     LabeledContent("Status", value: job.status.capitalized)
@@ -264,10 +271,12 @@ struct JobDetailView: View {
                                     Text(username)
                                 }
                             }
-                            Button("Assign Staff") {
-                                isShowingStaffAssignmentSheet = true
+                            if !isLocked {
+                                Button("Assign Staff") {
+                                    isShowingStaffAssignmentSheet = true
+                                }
+                                .accessibilityIdentifier("assignStaffButton")
                             }
-                            .accessibilityIdentifier("assignStaffButton")
                         }
                     }
                 }
@@ -275,13 +284,13 @@ struct JobDetailView: View {
                     Button("Submit") {
                         Task { await performAction(.submit) }
                     }
-                    .disabled(!canSubmit || isSubmitting)
+                    .disabled(!canSubmit || isSubmitting || isLocked)
                     .accessibilityIdentifier("submitJobButton")
 
                     Button("Cancel Job", role: .destructive) {
                         Task { await performAction(.cancel) }
                     }
-                    .disabled(!canCancel || isSubmitting)
+                    .disabled(!canCancel || isSubmitting || isLocked)
                     .accessibilityIdentifier("cancelJobButton")
                 }
                 Section("Metadata Table") {
@@ -345,27 +354,32 @@ struct JobDetailView: View {
                             .disabled(!canEditCell(column))
                             .accessibilityIdentifier("metadataColumnRow_\(column.name)")
                             .swipeActions(edge: .leading) {
-                                Button {
-                                    columnSettingsTarget = column
-                                } label: {
-                                    Label("Settings", systemImage: "gearshape")
+                                if !isLocked {
+                                    Button {
+                                        columnSettingsTarget = column
+                                    } label: {
+                                        Label("Settings", systemImage: "gearshape")
+                                    }
+                                    .tint(.gray)
+                                    .accessibilityIdentifier("columnSettingsButton_\(column.name)")
                                 }
-                                .tint(.gray)
-                                .accessibilityIdentifier("columnSettingsButton_\(column.name)")
                             }
                             .contextMenu {
-                                Button {
-                                    columnSettingsTarget = column
-                                } label: {
-                                    Label("Settings", systemImage: "gearshape")
+                                if !isLocked {
+                                    Button {
+                                        columnSettingsTarget = column
+                                    } label: {
+                                        Label("Settings", systemImage: "gearshape")
+                                    }
+                                    .accessibilityIdentifier("columnSettingsMenuButton_\(column.name)")
                                 }
-                                .accessibilityIdentifier("columnSettingsMenuButton_\(column.name)")
                             }
+                            .deleteDisabled(isLocked)
                         }
                         .onDelete { offsets in
                             Task { await removeColumns(at: offsets) }
                         }
-                        if metadataTable.canEdit {
+                        if metadataTable.canEdit, !isLocked {
                             Button("Add Column") {
                                 isShowingAddColumnSheet = true
                             }
@@ -407,6 +421,8 @@ struct JobDetailView: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .disabled(isLocked)
+                            .deleteDisabled(isLocked)
                             .accessibilityIdentifier("samplePoolRow_\(pool.poolName)")
                         }
                         .onDelete { offsets in
@@ -415,7 +431,7 @@ struct JobDetailView: View {
                         Button("New Sample Pool") {
                             isShowingNewSamplePoolSheet = true
                         }
-                        .disabled(metadataTable.sampleCount < 1)
+                        .disabled(metadataTable.sampleCount < 1 || isLocked)
                         .accessibilityIdentifier("newSamplePoolButton")
                     }
                 }

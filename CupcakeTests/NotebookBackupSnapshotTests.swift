@@ -421,7 +421,7 @@ struct NotebookBackupSnapshotTests {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let source = directory.appendingPathComponent("Notebook.store")
-        let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
         let configuration = ModelConfiguration(schema: schema, url: source)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         try run(directory, source, ModelContext(container))

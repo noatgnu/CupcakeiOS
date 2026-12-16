@@ -240,6 +240,7 @@ actor SessionStore {
 
     @discardableResult
     private func upsert(_ dto: SessionDTO) -> UUID {
+        modelContext.setRecordAuthor(.session, serverID: dto.id, authorServerID: dto.owner, authorUsername: dto.ownerUsername)
         let sessionServerID = dto.id
         let existing = try? modelContext.fetch(
             FetchDescriptor<CachedSession>(predicate: #Predicate { $0.serverID == sessionServerID })

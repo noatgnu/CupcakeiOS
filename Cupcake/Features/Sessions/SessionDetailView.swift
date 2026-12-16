@@ -349,46 +349,49 @@ struct SessionDetailView: View {
     private var sessionNotes: some View {
         Section("Session Notes") {
             ForEach(sessionAnnotations) { annotation in
-                Group {
-                    if showsNotebook, annotation.annotationType == "text" {
-                        HTMLText(html: annotation.annotationText)
-                    } else if annotation.annotationType == "image" {
-                        PhotoAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) })
-                    } else if annotation.annotationType == "video" {
-                        VideoAnnotationPreview(
-                            annotationClientID: annotation.clientID.uuidString,
-                            annotationServerID: annotation.serverID,
-                            transcription: annotation.transcription,
-                            translation: annotation.translation,
-                            language: annotation.language,
-                            refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
-                            onUpdateTranscription: annotation.serverID.map { id in
-                                { transcription, language, translation in
-                                    try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
-                                }
-                            },
-                            contextualVocabulary: transcriptionVocabulary(for: nil),
-                            loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) }
-                        )
-                    } else if annotation.annotationType == "sketch" {
-                        SketchAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) })
-                    } else {
-                        AudioAnnotationPreview(
-                            annotationClientID: annotation.clientID.uuidString,
-                            annotationServerID: annotation.serverID,
-                            transcription: annotation.transcription,
-                            translation: annotation.translation,
-                            language: annotation.language,
-                            refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
-                            onUpdateTranscription: annotation.serverID.map { id in
-                                { transcription, language, translation in
-                                    try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
-                                }
-                            },
-                            contextualVocabulary: transcriptionVocabulary(for: nil),
-                            loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) }
-                        )
+                VStack(alignment: .leading, spacing: 4) {
+                    Group {
+                        if showsNotebook, annotation.annotationType == "text" {
+                            HTMLText(html: annotation.annotationText)
+                        } else if annotation.annotationType == "image" {
+                            PhotoAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) })
+                        } else if annotation.annotationType == "video" {
+                            VideoAnnotationPreview(
+                                annotationClientID: annotation.clientID.uuidString,
+                                annotationServerID: annotation.serverID,
+                                transcription: annotation.transcription,
+                                translation: annotation.translation,
+                                language: annotation.language,
+                                refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
+                                onUpdateTranscription: annotation.serverID.map { id in
+                                    { transcription, language, translation in
+                                        try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
+                                    }
+                                },
+                                contextualVocabulary: transcriptionVocabulary(for: nil),
+                                loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) }
+                            )
+                        } else if annotation.annotationType == "sketch" {
+                            SketchAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) })
+                        } else {
+                            AudioAnnotationPreview(
+                                annotationClientID: annotation.clientID.uuidString,
+                                annotationServerID: annotation.serverID,
+                                transcription: annotation.transcription,
+                                translation: annotation.translation,
+                                language: annotation.language,
+                                refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
+                                onUpdateTranscription: annotation.serverID.map { id in
+                                    { transcription, language, translation in
+                                        try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
+                                    }
+                                },
+                                contextualVocabulary: transcriptionVocabulary(for: nil),
+                                loadData: { try await sessionAnnotationFile(clientID: annotation.clientID) }
+                            )
+                        }
                     }
+                    RecordAuthorLine(kind: .sessionAnnotation, serverID: annotation.serverID)
                 }
                 .opacity(annotation.scratched ? 0.5 : 1)
                 .listRowBackground(rowHighlightColor(for: annotation.serverID))
@@ -403,19 +406,21 @@ struct SessionDetailView: View {
                     }
                 }
                 .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) {
-                        Task { await deleteSessionAnnotation(annotation) }
-                    } label: {
-                        Label("Delete", systemImage: "trash")
+                    if appSession.isEditableInContext(serverID: annotation.serverID) {
+                        Button(role: .destructive) {
+                            Task { await deleteSessionAnnotation(annotation) }
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        .accessibilityIdentifier("deleteSessionAnnotationButton")
+                        Button {
+                            Task { await toggleSessionAnnotationScratched(annotation) }
+                        } label: {
+                            Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
+                        }
+                        .tint(.orange)
+                        .accessibilityIdentifier("scratchSessionAnnotationButton")
                     }
-                    .accessibilityIdentifier("deleteSessionAnnotationButton")
-                    Button {
-                        Task { await toggleSessionAnnotationScratched(annotation) }
-                    } label: {
-                        Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
-                    }
-                    .tint(.orange)
-                    .accessibilityIdentifier("scratchSessionAnnotationButton")
                 }
                 .contextMenu {
                     if let shareURL = deepLinkURL(annotationServerID: annotation.serverID) {
@@ -423,18 +428,20 @@ struct SessionDetailView: View {
                             Label("Share Link", systemImage: "link")
                         }
                     }
-                    Button {
-                        Task { await toggleSessionAnnotationScratched(annotation) }
-                    } label: {
-                        Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
+                    if appSession.isEditableInContext(serverID: annotation.serverID) {
+                        Button {
+                            Task { await toggleSessionAnnotationScratched(annotation) }
+                        } label: {
+                            Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
+                        }
+                        .accessibilityIdentifier("scratchSessionAnnotationMenuButton")
+                        Button(role: .destructive) {
+                            Task { await deleteSessionAnnotation(annotation) }
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        .accessibilityIdentifier("deleteSessionAnnotationMenuButton")
                     }
-                    .accessibilityIdentifier("scratchSessionAnnotationMenuButton")
-                    Button(role: .destructive) {
-                        Task { await deleteSessionAnnotation(annotation) }
-                    } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                    .accessibilityIdentifier("deleteSessionAnnotationMenuButton")
                 }
             }
             Button("Add Annotation…") {
@@ -454,6 +461,9 @@ struct SessionDetailView: View {
 
     private var sessionPage: some View {
         List {
+            if focusedStepClientID == nil, currentSession?.serverID != nil, appSession.locksServerRecords {
+                RestoredReadOnlyNotice(kind: "session")
+            }
             if focusedStepClientID == nil, missingProtocolCount > 0 {
                 MissingResourceBadge(
                     kind: "Protocol",
@@ -549,52 +559,55 @@ struct SessionDetailView: View {
                         notebookEntryHeading("Annotations", identifier: "notebookAnnotationsHeading")
                     }
                     ForEach(stepAnnotations) { annotation in
-                        Group {
-                            if annotation.annotationType == "audio" {
-                                AudioAnnotationPreview(
-                                    annotationClientID: annotation.clientID.uuidString,
-                                    annotationServerID: annotation.serverID,
-                                    transcription: annotation.transcription,
-                                    translation: annotation.translation,
-                                    language: annotation.language,
-                                    refreshTranscription: annotation.serverID.map { id in { await refreshStepTranscription(serverID: id) } },
-                                    onUpdateTranscription: annotation.serverID.map { id in
-                                        { transcription, language, translation in
-                                            try await appSession.makeSyncServices().stepAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
-                                        }
-                                    },
-                                    contextualVocabulary: transcriptionVocabulary(for: step),
-                                    loadData: { try await stepAnnotationFile(clientID: annotation.clientID) }
-                                )
-                            } else if annotation.annotationType == "image" {
-                                PhotoAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await stepAnnotationFile(clientID: annotation.clientID) })
-                            } else if annotation.annotationType == "video" {
-                                VideoAnnotationPreview(
-                                    annotationClientID: annotation.clientID.uuidString,
-                                    annotationServerID: annotation.serverID,
-                                    transcription: annotation.transcription,
-                                    translation: annotation.translation,
-                                    language: annotation.language,
-                                    refreshTranscription: annotation.serverID.map { id in { await refreshStepTranscription(serverID: id) } },
-                                    onUpdateTranscription: annotation.serverID.map { id in
-                                        { transcription, language, translation in
-                                            try await appSession.makeSyncServices().stepAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
-                                        }
-                                    },
-                                    contextualVocabulary: transcriptionVocabulary(for: step),
-                                    loadData: { try await stepAnnotationFile(clientID: annotation.clientID) }
-                                )
-                            } else if annotation.annotationType == "sketch" {
-                                SketchAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await stepAnnotationFile(clientID: annotation.clientID) })
-                            } else if annotation.annotationType == "calculator" {
-                                CalculatorAnnotationPreview(annotationText: annotation.annotationText)
-                            } else if annotation.annotationType == "mcalculator" {
-                                MolarityCalculatorAnnotationPreview(annotationText: annotation.annotationText)
-                            } else if annotation.annotationType == "booking" {
-                                bookingAnnotationRow(annotation)
-                            } else {
-                                HTMLText(html: annotation.annotationText)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Group {
+                                if annotation.annotationType == "audio" {
+                                    AudioAnnotationPreview(
+                                        annotationClientID: annotation.clientID.uuidString,
+                                        annotationServerID: annotation.serverID,
+                                        transcription: annotation.transcription,
+                                        translation: annotation.translation,
+                                        language: annotation.language,
+                                        refreshTranscription: annotation.serverID.map { id in { await refreshStepTranscription(serverID: id) } },
+                                        onUpdateTranscription: annotation.serverID.map { id in
+                                            { transcription, language, translation in
+                                                try await appSession.makeSyncServices().stepAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
+                                            }
+                                        },
+                                        contextualVocabulary: transcriptionVocabulary(for: step),
+                                        loadData: { try await stepAnnotationFile(clientID: annotation.clientID) }
+                                    )
+                                } else if annotation.annotationType == "image" {
+                                    PhotoAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await stepAnnotationFile(clientID: annotation.clientID) })
+                                } else if annotation.annotationType == "video" {
+                                    VideoAnnotationPreview(
+                                        annotationClientID: annotation.clientID.uuidString,
+                                        annotationServerID: annotation.serverID,
+                                        transcription: annotation.transcription,
+                                        translation: annotation.translation,
+                                        language: annotation.language,
+                                        refreshTranscription: annotation.serverID.map { id in { await refreshStepTranscription(serverID: id) } },
+                                        onUpdateTranscription: annotation.serverID.map { id in
+                                            { transcription, language, translation in
+                                                try await appSession.makeSyncServices().stepAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
+                                            }
+                                        },
+                                        contextualVocabulary: transcriptionVocabulary(for: step),
+                                        loadData: { try await stepAnnotationFile(clientID: annotation.clientID) }
+                                    )
+                                } else if annotation.annotationType == "sketch" {
+                                    SketchAnnotationPreview(annotationClientID: annotation.clientID.uuidString, loadData: { try await stepAnnotationFile(clientID: annotation.clientID) })
+                                } else if annotation.annotationType == "calculator" {
+                                    CalculatorAnnotationPreview(annotationText: annotation.annotationText)
+                                } else if annotation.annotationType == "mcalculator" {
+                                    MolarityCalculatorAnnotationPreview(annotationText: annotation.annotationText)
+                                } else if annotation.annotationType == "booking" {
+                                    bookingAnnotationRow(annotation)
+                                } else {
+                                    HTMLText(html: annotation.annotationText)
+                                }
                             }
+                            RecordAuthorLine(kind: .stepAnnotation, serverID: annotation.serverID)
                         }
                         .opacity(annotation.scratched ? 0.5 : 1)
                         .padding(.leading, showsNotebook ? 14 : 0)
@@ -611,19 +624,21 @@ struct SessionDetailView: View {
                             }
                         }
                         .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                Task { await deleteStepAnnotation(annotation) }
-                            } label: {
-                                Label("Delete", systemImage: "trash")
+                            if appSession.isEditableInContext(serverID: annotation.serverID) {
+                                Button(role: .destructive) {
+                                    Task { await deleteStepAnnotation(annotation) }
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                .accessibilityIdentifier("deleteStepAnnotationButton")
+                                Button {
+                                    Task { await toggleStepAnnotationScratched(annotation) }
+                                } label: {
+                                    Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
+                                }
+                                .tint(.orange)
+                                .accessibilityIdentifier("scratchStepAnnotationButton")
                             }
-                            .accessibilityIdentifier("deleteStepAnnotationButton")
-                            Button {
-                                Task { await toggleStepAnnotationScratched(annotation) }
-                            } label: {
-                                Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
-                            }
-                            .tint(.orange)
-                            .accessibilityIdentifier("scratchStepAnnotationButton")
                         }
                         .contextMenu {
                             if let shareURL = deepLinkURL(annotationServerID: annotation.serverID) {
@@ -631,18 +646,20 @@ struct SessionDetailView: View {
                                     Label("Share Link", systemImage: "link")
                                 }
                             }
-                            Button {
-                                Task { await toggleStepAnnotationScratched(annotation) }
-                            } label: {
-                                Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
+                            if appSession.isEditableInContext(serverID: annotation.serverID) {
+                                Button {
+                                    Task { await toggleStepAnnotationScratched(annotation) }
+                                } label: {
+                                    Label(scratchActionTitle(scratched: annotation.scratched), systemImage: scratchActionIcon(scratched: annotation.scratched))
+                                }
+                                .accessibilityIdentifier("scratchStepAnnotationMenuButton")
+                                Button(role: .destructive) {
+                                    Task { await deleteStepAnnotation(annotation) }
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                .accessibilityIdentifier("deleteStepAnnotationMenuButton")
                             }
-                            .accessibilityIdentifier("scratchStepAnnotationMenuButton")
-                            Button(role: .destructive) {
-                                Task { await deleteStepAnnotation(annotation) }
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                            .accessibilityIdentifier("deleteStepAnnotationMenuButton")
                         }
                     }
                     if showsNotebook, !variations.isEmpty {
@@ -742,7 +759,7 @@ struct SessionDetailView: View {
             if showsNotebook {
                 ToolbarItem {
                     Menu {
-                        if currentSession?.serverID != nil {
+                        if currentSession?.serverID != nil, !appSession.locksServerRecords {
                             Button("Edit Session", systemImage: "pencil") {
                                 isShowingEditSheet = true
                             }
@@ -825,7 +842,7 @@ struct SessionDetailView: View {
                     }
                 }
             #endif
-                if currentSession?.serverID != nil {
+                if currentSession?.serverID != nil, !appSession.locksServerRecords {
                     ToolbarItem {
                         Button {
                             Task { await refreshFromServer() }

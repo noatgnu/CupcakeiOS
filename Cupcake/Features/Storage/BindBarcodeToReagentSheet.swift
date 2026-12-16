@@ -20,6 +20,7 @@ struct BindBarcodeToReagentSheet: View {
     private var filteredReagents: [CachedStoredReagent] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return storedReagents
+            .filter { appSession.isEditableInContext(serverID: $0.serverID) }
             .filter { reagent in
                 guard !query.isEmpty else { return true }
                 return (reagent.reagentName?.localizedCaseInsensitiveContains(query) == true)

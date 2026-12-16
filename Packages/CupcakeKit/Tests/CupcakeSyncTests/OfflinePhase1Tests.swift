@@ -9,7 +9,7 @@ import Testing
 extension SyncServiceTests {
     private func makePhase1FullContainer() throws -> ModelContainer {
         let schema = Schema([
-            CachedProtocol.self,
+            CachedRecordAuthor.self, CachedProtocol.self,
             CachedProtocolSection.self,
             CachedProtocolStep.self,
             CachedSession.self,
@@ -428,6 +428,11 @@ extension SyncServiceTests {
         #expect(sessionPosts == 1)
         #expect(afterFirst.map(\.status) == [OutboxEntryStatus.rejected.rawValue, OutboxEntryStatus.rejected.rawValue])
         #expect(afterFirst.last?.lastError == OutboxService.parentRejectedReason)
+        #expect(afterFirst.first?.lastError == OutboxService.unavailableReason)
+        let outcomes = try await services.outbox.outcomes(for: afterFirst.map(\.id) + [UUID()])
+        #expect(outcomes[afterFirst[0].id] == .rejected(OutboxService.unavailableReason))
+        #expect(outcomes[afterFirst[1].id] == .rejected(OutboxService.parentRejectedReason))
+        #expect(outcomes.values.filter { $0 == .sent }.count == 1)
 
         await services.outbox.replayPending()
         #expect(sessionPosts == 1)
@@ -459,6 +464,8 @@ extension SyncServiceTests {
         #expect(entries.first?.status == OutboxEntryStatus.failed.rawValue)
         #expect(entries.last?.status == OutboxEntryStatus.pending.rawValue)
         #expect(entries.last?.retryCount == 2)
+        let outcomes = try await services.outbox.outcomes(for: entries.map(\.id))
+        #expect(outcomes[entries[1].id] == .waiting("Waiting for its parent to sync first"))
     }
 
     @Test("Retrying a rejected parent re-queues the children it blocked")

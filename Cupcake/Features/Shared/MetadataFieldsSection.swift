@@ -25,6 +25,10 @@ struct MetadataFieldsSection: View {
             .sorted { $0.columnPosition < $1.columnPosition }
     }
 
+    private var isLocked: Bool {
+        !appSession.isEditableInContext(serverID: metadataTableServerID)
+    }
+
     var body: some View {
         Section("Metadata") {
             if let metadataTableServerID {
@@ -49,18 +53,22 @@ struct MetadataFieldsSection: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .disabled(isLocked)
+                        .deleteDisabled(isLocked)
                         .accessibilityIdentifier("metadataColumnRow_\(column.name)")
                     }
                     .onDelete { offsets in
                         Task { await deleteColumns(at: offsets, tableServerID: metadataTableServerID) }
                     }
                 }
-                Button {
-                    isShowingAddColumnSheet = true
-                } label: {
-                    Label("Add Metadata Field", systemImage: "plus")
+                if !isLocked {
+                    Button {
+                        isShowingAddColumnSheet = true
+                    } label: {
+                        Label("Add Metadata Field", systemImage: "plus")
+                    }
+                    .accessibilityIdentifier("addMetadataFieldButton")
                 }
-                .accessibilityIdentifier("addMetadataFieldButton")
             } else {
                 Text("Metadata isn't available yet.")
                     .foregroundStyle(.secondary)

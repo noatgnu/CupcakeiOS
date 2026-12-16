@@ -499,6 +499,7 @@ actor InventoryStore {
             guard let storedReagent = try? modelContext.fetch(
                 FetchDescriptor<CachedStoredReagent>(predicate: #Predicate { $0.serverID == storedReagentServerID })
             ).first else { continue }
+            modelContext.setRecordAuthor(.reagentAction, serverID: dto.id, authorServerID: dto.user, authorUsername: dto.userUsername)
 
             let actionID = dto.id
             let existing = try? modelContext.fetch(

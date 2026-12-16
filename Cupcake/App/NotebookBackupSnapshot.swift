@@ -27,7 +27,7 @@ enum NotebookBackupSnapshot {
         let snapshot = directory.appendingPathComponent("Notebook.store")
         let contents = try PendingAnnotationFileStorage.withStableFiles {
             try NotebookStoreUpdates.snapshot(source: source, destination: snapshot)
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let configuration = ModelConfiguration(schema: schema, url: snapshot)
             let container = try ModelContainer(for: schema, configurations: [configuration])
             return try collect(
@@ -70,7 +70,7 @@ enum NotebookBackupSnapshot {
             records("pending_operations", contents.pendingOperations, in: directory, orderedBy: PortablePendingOperationV1.sequenceOrder)
         ].compactMap { $0 } + contents.attachments
         let metadata = NotebookBackupPayload.Metadata(
-            platform: .apple, appVersion: appVersion, schemaVersion: CupcakeNotebookSchemaV1.versionIdentifier.description,
+            platform: .apple, appVersion: appVersion, schemaVersion: CupcakeNotebookCurrentSchema.versionIdentifier.description,
             excludedAttachments: contents.excluded.sorted()
         )
         try NotebookBackupPayload.write(metadata: metadata, sources: sources, to: destination)
@@ -114,8 +114,13 @@ enum NotebookBackupSnapshot {
             throw Failure.danglingReference
         }
 
+        let protocolAuthors = context.recordAuthors(.protocolModel)
         let models = try context.fetch(FetchDescriptor<CachedProtocol>())
-        let protocols = try models.map { try PortableProtocolRecordV1(exporting: $0) }
+        let protocols = try models.map { model in
+            var record = try PortableProtocolRecordV1(exporting: model)
+            record.source.ownerUsername = model.serverID.flatMap { protocolAuthors[$0]?.authorUsername }
+            return record
+        }
         let protocolIDs = try uniqueIDs(protocols.map(\.id))
         let stepIDs = try uniqueIDs(protocols.flatMap { $0.sections.flatMap { $0.steps.map(\.id) } })
         var protocolsByServerID: [Int64: UUID] = [:]
@@ -141,11 +146,14 @@ enum NotebookBackupSnapshot {
                 sessionIDsByServerID[serverID] = session.clientID.uuidString.lowercased()
             }
         }
+        let sessionAuthors = context.recordAuthors(.session)
         let sessions = try sessionModels.map { session in
-            try PortableSessionRecordV1(
+            var record = try PortableSessionRecordV1(
                 exporting: session,
                 resolvedProtocols: session.protocolServerIDs.compactMap { protocolsByServerID[$0] }
             )
+            record.source.ownerUsername = session.serverID.flatMap { sessionAuthors[$0]?.authorUsername }
+            return record
         }
         let sessionIDs = try uniqueIDs(sessions.map(\.id))
         guard sessions.allSatisfy({ $0.protocolIds.allSatisfy(protocolIDs.contains) }) else { throw Failure.danglingReference }
@@ -158,11 +166,13 @@ enum NotebookBackupSnapshot {
             throw Failure.danglingReference
         }
 
+        let sessionAnnotationAuthors = context.recordAuthors(.sessionAnnotation)
+        let stepAnnotationAuthors = context.recordAuthors(.stepAnnotation)
         let sessionAnnotations = try context.fetch(FetchDescriptor<CachedSessionAnnotation>()).map {
-            (try PortableAnnotationRecordV1(exporting: $0), $0.pendingFileName)
+            (try PortableAnnotationRecordV1(exporting: $0).authored(by: $0.serverID.flatMap { sessionAnnotationAuthors[$0] }), $0.pendingFileName)
         }
         let stepAnnotations = try context.fetch(FetchDescriptor<CachedStepAnnotation>()).map {
-            (try PortableAnnotationRecordV1(exporting: $0), $0.pendingFileName)
+            (try PortableAnnotationRecordV1(exporting: $0).authored(by: $0.serverID.flatMap { stepAnnotationAuthors[$0] }), $0.pendingFileName)
         }
         let annotationPairs = sessionAnnotations + stepAnnotations
         let annotations = annotationPairs.map(\.0)
@@ -212,19 +222,21 @@ enum NotebookBackupSnapshot {
             throw Failure.danglingReference
         }
 
+        let reagentActionAuthors = context.recordAuthors(.reagentAction)
         let reagentActions = try context.fetch(FetchDescriptor<CachedReagentAction>()).map {
-            try PortableReagentActionRecordV1(exporting: $0)
+            try PortableReagentActionRecordV1(exporting: $0).authored(by: $0.serverID.flatMap { reagentActionAuthors[$0] })
         }
         _ = try uniqueIDs(reagentActions.map(\.id))
         guard reagentActions.allSatisfy({ storedReagentIDs.contains($0.storedReagentId) }) else {
             throw Failure.danglingReference
         }
 
+        let storedReagentAnnotationAuthors = context.recordAuthors(.storedReagentAnnotation)
         let storedReagentAnnotations = try context.fetch(FetchDescriptor<CachedStoredReagentAnnotation>()).map { item in
             try PortableStoredReagentAnnotationRecordV1(
                 exporting: item,
                 resolvedStoredReagentID: storedReagentIDsByServerID[item.storedReagentServerID]
-            )
+            ).authored(by: storedReagentAnnotationAuthors[item.serverID])
         }
         _ = try uniqueIDs(storedReagentAnnotations.map(\.id))
 
@@ -255,11 +267,12 @@ enum NotebookBackupSnapshot {
                 throw Failure.duplicateIdentifier
             }
         }
+        let instrumentUsageAuthors = context.recordAuthors(.instrumentUsage)
         let instrumentUsages = try usageModels.map { usage in
             try PortableInstrumentUsageRecordV1(
                 exporting: usage,
                 resolvedInstrumentID: instrumentIDsByServerID[usage.instrumentServerID]
-            )
+            ).authored(by: usage.serverID.flatMap { instrumentUsageAuthors[$0] })
         }
         _ = try uniqueIDs(instrumentUsages.map(\.id))
 
@@ -380,8 +393,9 @@ enum NotebookBackupSnapshot {
         }
         _ = try uniqueIDs(folderAnnotations.map(\.id))
 
+        let timeKeeperAuthors = context.recordAuthors(.timeKeeper)
         let timeKeepers = try context.fetch(FetchDescriptor<CachedTimeKeeper>()).map {
-            try PortableTimeKeeperRecordV1(exporting: $0)
+            try PortableTimeKeeperRecordV1(exporting: $0).authored(by: $0.serverID.flatMap { timeKeeperAuthors[$0] })
         }
         _ = try uniqueIDs(timeKeepers.map(\.id))
         guard timeKeepers.allSatisfy({ sessionIDs.contains($0.sessionId) && $0.stepId.map(stepIDs.contains) != false }) else {

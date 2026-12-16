@@ -26,7 +26,7 @@ struct NotebookRecoveryImportTests {
         )
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
             let context = ModelContext(container)
             context.insert(InstanceMetadata(
@@ -76,7 +76,7 @@ struct NotebookRecoveryImportTests {
         PendingAnnotationFileStorage.removeContext(sourceContextKey)
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: recovered.storeURL)])
             let context = ModelContext(container)
             #expect(try context.fetchCount(FetchDescriptor<OutboxEntry>()) == 0)

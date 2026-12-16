@@ -199,6 +199,7 @@ actor TimeKeeperStore {
 
     func upsertSingle(_ dto: TimeKeeperDTO, sessionClientID: UUID?, stepClientID: UUID?) throws {
         guard let sessionClientID else { return }
+        modelContext.setRecordAuthor(.timeKeeper, serverID: dto.id, authorServerID: dto.user, authorUsername: dto.userUsername)
         let serverID: Int64? = dto.id
         let allForSession = try modelContext.fetch(FetchDescriptor<CachedTimeKeeper>(predicate: #Predicate { $0.sessionClientID == sessionClientID }))
         if let existing = allForSession.first(where: { $0.serverID == serverID })

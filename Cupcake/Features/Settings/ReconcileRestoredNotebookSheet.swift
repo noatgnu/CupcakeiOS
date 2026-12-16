@@ -23,6 +23,26 @@ struct ReconcileRestoredNotebookSheet: View {
     @State private var parentBlocks: [String: NotebookReconciliation.ParentBlock] = [:]
     @State private var relinkOptions: [String: [NotebookReconciliation.RelinkOption]] = [:]
     @State private var relinks: [String: NotebookReconciliation.Relink] = [:]
+    @State private var appliedOperations: [String: PortablePendingOperationV1] = [:]
+    @State private var appliedRelinkIDs: Set<String> = []
+    @State private var sendState: SendState = .idle
+    @State private var sendRows: [SendRow] = []
+    @State private var targetServices: SyncServices?
+
+    enum SendState: Equatable {
+        case idle
+        case sending
+        case done
+        case failed(String)
+    }
+
+    struct SendRow: Identifiable, Equatable {
+        let id: String
+        let entryID: UUID
+        let label: String
+        var outcome: OutboxOutcome
+        var detail: String?
+    }
 
     private var parentBlockReasons: [String: String] {
         parentBlocks.filter { relinks[$0.key] == nil }.mapValues(\.reason)
@@ -237,6 +257,17 @@ struct ReconcileRestoredNotebookSheet: View {
                 }
             case .request(let dto):
                 approvalStatusRows(dto)
+                let coverage = NotebookReconciliation.approvalCoverage(in: plan, requestedOperationIDs: dto.operationIds)
+                let uncovered = coverage.uncovered
+                if dto.replayStatus == .pending || dto.replayStatus == .approved, !uncovered.isEmpty {
+                    Text("\(uncovered.count) more change\(uncovered.count == 1 ? " needs" : "s need") approval that this request does not cover, such as a session chosen for recreation after it was sent.")
+                        .font(.caption)
+                    Button("Request Approval for All Changes") {
+                        Task { await requestApproval(for: coverage.replacement, replacing: dto) }
+                    }
+                    .disabled(isWorking)
+                    .accessibilityIdentifier("requestReplayApprovalForAllButton")
+                }
             }
         } header: {
             Text("Staff Approval")
@@ -398,6 +429,145 @@ struct ReconcileRestoredNotebookSheet: View {
     }
 
     @ViewBuilder
+    private func sendSection(result: NotebookReconciliation.ApplyResult, target: KnownInstance) -> some View {
+        Section {
+            switch sendState {
+            case .idle:
+                Button("Send Now") {
+                    Task { await sendNow(result: result, target: target) }
+                }
+                .accessibilityIdentifier("sendReplayedChangesButton")
+            case .sending:
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Sending…")
+                }
+            case .failed(let message):
+                Text(message)
+                    .foregroundStyle(.secondary)
+                Button("Try Again") {
+                    Task { await sendNow(result: result, target: target) }
+                }
+                .accessibilityIdentifier("sendReplayedChangesButton")
+            case .done:
+                LabeledContent("Sent", value: "\(sendRows.filter { $0.outcome == .sent }.count)")
+                    .accessibilityIdentifier("replayedSentCount")
+                ForEach(sendRows.filter { $0.outcome != .sent }) { row in
+                    sendRowView(row, result: result, target: target)
+                }
+                if sendRows.contains(where: { if case .waiting = $0.outcome { return true } else { return false } }) {
+                    Button("Send Again") {
+                        Task { await sendNow(result: result, target: target) }
+                    }
+                    .accessibilityIdentifier("sendReplayedChangesButton")
+                }
+            }
+        } header: {
+            Text("Send to \(target.label)")
+        } footer: {
+            Text("Sends the queued changes now and shows what the server accepted. Anything not sent stays queued in \(target.label) and is listed under Changes the Server Rejected if the server refuses it.")
+        }
+    }
+
+    @ViewBuilder
+    private func sendRowView(_ row: SendRow, result: NotebookReconciliation.ApplyResult, target: KnownInstance) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            switch row.outcome {
+            case .rejected(let reason):
+                Text("Refused: \(row.label)")
+                    .font(.subheadline.bold())
+                Text(row.detail ?? reason)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                HStack {
+                    Button("Retry") {
+                        Task { await retry(row, result: result, target: target) }
+                    }
+                    .accessibilityIdentifier("retryReplayedChange_\(row.id)")
+                    Button("Discard", role: .destructive) {
+                        Task { await discard(row) }
+                    }
+                    .accessibilityIdentifier("discardReplayedChange_\(row.id)")
+                }
+                .buttonStyle(.borderless)
+            case .waiting(let reason):
+                Text("Not sent yet: \(row.label)")
+                    .font(.subheadline.bold())
+                Text(reason ?? "It stays queued and is sent the next time \(target.label) syncs.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case .sent:
+                EmptyView()
+            }
+        }
+        .accessibilityIdentifier("replayedChangeRow_\(row.id)")
+    }
+
+    private func sendNow(result: NotebookReconciliation.ApplyResult, target: KnownInstance) async {
+        guard let services = targetServices ?? appSession.makeSyncServices(for: target) else {
+            sendState = .failed("Sign in to \(target.label) to send these changes now. They stay queued and are sent the next time \(target.label) syncs.")
+            return
+        }
+        targetServices = services
+        sendState = .sending
+        await services.outboxSync.replayPending()
+        await refreshSendRows(result: result, target: target, services: services)
+    }
+
+    private func refreshSendRows(result: NotebookReconciliation.ApplyResult, target: KnownInstance, services: SyncServices) async {
+        let pairs = result.enqueuedOperationIDs.compactMap { id in UUID(uuidString: id).map { (id, $0) } }
+        let outcomes: [UUID: OutboxOutcome]
+        do {
+            outcomes = try await services.outboxSync.outcomes(for: pairs.map(\.1))
+        } catch {
+            sendState = .failed("Could not read what was sent. The changes stay queued in \(target.label).")
+            return
+        }
+        var rows = pairs.map { id, entryID in
+            SendRow(
+                id: id,
+                entryID: entryID,
+                label: sendLabel(for: id),
+                outcome: outcomes[entryID] ?? .sent,
+                detail: nil
+            )
+        }
+        let unavailable = rows.filter { $0.outcome == .rejected(OutboxService.unavailableReason) && !appliedRelinkIDs.contains($0.id) }
+        let operations = unavailable.compactMap { appliedOperations[$0.id] }
+        if !operations.isEmpty, let service = appSession.backupReplayService(for: target),
+           let parents = try? NotebookReconciliation.serverParents(of: operations, restoredStoreURL: restoredStoreURL) {
+            let items = parents.values.flatMap { $0 }.map { (type: $0.type, id: $0.id) }
+            if let availability = try? await service.checkAvailability(items) {
+                let blocks = NotebookReconciliation.parentBlocks(parents: parents, availability: availability)
+                for index in rows.indices {
+                    rows[index].detail = blocks[rows[index].id]?.reason
+                }
+            }
+        }
+        sendRows = rows
+        sendState = .done
+    }
+
+    private func sendLabel(for id: String) -> String {
+        guard let operation = appliedOperations[id] else { return "change" }
+        guard let type = OutboxOperationType(rawValue: operation.operation) else { return operation.operation }
+        let label = type.pushDisplayLabel
+        return label.prefix(1).uppercased() + label.dropFirst()
+    }
+
+    private func retry(_ row: SendRow, result: NotebookReconciliation.ApplyResult, target: KnownInstance) async {
+        guard let services = targetServices else { return }
+        try? await services.outboxSync.retry(entryID: row.entryID)
+        await sendNow(result: result, target: target)
+    }
+
+    private func discard(_ row: SendRow) async {
+        guard let services = targetServices else { return }
+        try? await services.outboxSync.discard(entryID: row.entryID)
+        sendRows.removeAll { $0.id == row.id }
+    }
+
+    @ViewBuilder
     private func completedSection(result: NotebookReconciliation.ApplyResult, target: KnownInstance) -> some View {
         Section("Reconciliation Applied") {
             LabeledContent("Target Server", value: target.label)
@@ -417,6 +587,9 @@ struct ReconcileRestoredNotebookSheet: View {
                 LabeledContent("Moved to Another Record", value: "\(result.relinkedOperationCount)")
             }
             LabeledContent("Remaining Paused in Restored Copy", value: "\(result.updatedMetadata.pausedPendingOperations.count)")
+        }
+        if !result.enqueuedOperationIDs.isEmpty {
+            sendSection(result: result, target: target)
         }
         Section {
             Button("Switch to \(target.label) & Sync") {
@@ -553,7 +726,7 @@ struct ReconcileRestoredNotebookSheet: View {
         refreshPlan()
     }
 
-    private func requestApproval(for operations: [PortablePendingOperationV1]) async {
+    private func requestApproval(for operations: [PortablePendingOperationV1], replacing previous: BackupReplayRequestDTO? = nil) async {
         guard let target = selectedInstance, let service = appSession.backupReplayService(for: target) else { return }
         isWorking = true
         defer { isWorking = false }
@@ -564,7 +737,10 @@ struct ReconcileRestoredNotebookSheet: View {
                 backupCreatedAt: nil,
                 operationIDs: operations.map(\.id),
                 operationSummary: summary,
-                reason: approvalReason.trimmingCharacters(in: .whitespacesAndNewlines)
+                reason: [
+                    previous.map { "Replaces request #\($0.id), adding changes chosen after it was sent." },
+                    approvalReason.trimmingCharacters(in: .whitespacesAndNewlines),
+                ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
             )
             BackupReplayApprovalStore.save(requestID: created.id, restoredID: metadata.id, instanceID: target.id)
             approval = .request(created)
@@ -594,6 +770,8 @@ struct ReconcileRestoredNotebookSheet: View {
                 }
             }
             let targetStoreURL = CupcakeApp.applicationSupportDirectory.appendingPathComponent(target.storeFileName)
+            appliedOperations = Dictionary((plan?.candidates ?? []).map { ($0.id, $0.operation) }, uniquingKeysWith: { first, _ in first })
+            appliedRelinkIDs = Set(relinks.keys)
             do {
                 let applied = try NotebookReconciliation.apply(
                     restoredMetadata: metadata,

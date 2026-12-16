@@ -114,8 +114,12 @@ struct MetadataTableDetailView: View {
         return column.value ?? ""
     }
 
+    private var isEditable: Bool {
+        canEdit && appSession.isEditableInContext(serverID: metadataTableServerID > 0 ? metadataTableServerID : nil)
+    }
+
     private func canEditCell(_ column: CachedMetadataColumn) -> Bool {
-        canEdit && !column.readonly
+        isEditable && !column.readonly
     }
 
     var body: some View {
@@ -180,7 +184,7 @@ struct MetadataTableDetailView: View {
                 .accessibilityIdentifier("exportMenu")
                 .help("Export Table")
             }
-            if canEdit {
+            if isEditable {
                 ToolbarItem {
                     Button {
                         isShowingShareSheet = true

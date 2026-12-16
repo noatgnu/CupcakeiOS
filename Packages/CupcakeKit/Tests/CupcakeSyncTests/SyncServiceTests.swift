@@ -26,7 +26,7 @@ extension InputStream {
 @Suite("CupcakeSync services", .serialized)
 struct SyncServiceTests {
     private func makeInMemoryContainer(for types: [any PersistentModel.Type]) throws -> ModelContainer {
-        let schema = Schema(types)
+        let schema = Schema(types + [CachedRecordAuthor.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         return try ModelContainer(for: schema, configurations: [configuration])
     }
@@ -158,6 +158,35 @@ struct SyncServiceTests {
         #expect(annotations.count == 1, "sync should attach a serverID to the existing local record, not insert a duplicate")
         #expect(annotations.first?.annotationText == "Gloves are on.")
         #expect(annotations.first?.serverID == 100)
+    }
+
+    @Test("Pulling step notes records who wrote each one, and a note without an author records nothing")
+    func refetchRecordsStepAnnotationAuthors() async throws {
+        StubURLProtocol.handler = { request in
+            let json = Data("""
+            {"count": 2, "next": null, "previous": null, "results": [
+                {"id": 100, "session": 7, "step": 10, "annotation": 55, "annotation_text": "Spun", "annotation_type": "text",
+                 "order": 0, "annotation_owner": 3, "annotation_owner_username": "jane.doe"},
+                {"id": 101, "session": 7, "step": 10, "annotation": 56, "annotation_text": "Old", "annotation_type": "text",
+                 "order": 1, "annotation_owner": null, "annotation_owner_username": null}
+            ]}
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let container = try makeInMemoryContainer(for: [CachedSession.self, CachedProtocolStep.self, CachedStepAnnotation.self])
+        let context = ModelContext(container)
+        context.insert(CachedSession(serverID: 7, name: "Run 1", enabled: true, isRunning: true, status: "running"))
+        context.insert(CachedProtocolStep(serverID: 10, stepDescription: "Spin", order: 0))
+        try context.save()
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        try await StepAnnotationSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" }).refetchAll()
+
+        let authors = ModelContext(container).recordAuthors(.stepAnnotation)
+        #expect(authors.keys.sorted() == [100])
+        #expect(authors[100]?.authorServerID == 3)
+        #expect(authors[100]?.authorUsername == "jane.doe")
     }
 
     @Test("createTextAnnotation is always a local-only insert regardless of serverID/device token")

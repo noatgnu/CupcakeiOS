@@ -74,6 +74,7 @@ struct StepDetailWindowContent: View {
 }
 
 struct StepDetailView: View {
+    @Environment(AppSession.self) private var appSession
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openWindow) private var openWindow
     @Environment(\.namespaceID) private var namespaceID
@@ -120,6 +121,9 @@ struct StepDetailView: View {
         Group {
             if let step {
                 Form {
+                    if step.serverID != nil, appSession.locksServerRecords {
+                        RestoredReadOnlyNotice(kind: "step")
+                    }
                     Section("Description") {
                         HTMLText(html: StepTemplateRenderer.render(stepDescription: step.stepDescription, reagents: reagents))
                         if StepTemplateRenderer.hasUnresolvedTokens(stepDescription: step.stepDescription, reagents: reagents) {
@@ -153,9 +157,10 @@ struct StepDetailView: View {
                                     Text(reagentDisplayText(entry))
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(!appSession.isEditableInContext(serverID: entry.stepReagent.serverID))
                                 .tutorialAnchor("step.reagent.\(entry.stepReagent.clientID.uuidString.lowercased())", setAccessibilityIdentifier: false)
                                 .accessibilityIdentifier("editReagentButton_\(entry.stepReagent.clientID)")
-                                if entry.stepReagent.serverID != nil {
+                                if entry.stepReagent.serverID != nil, appSession.isEditableInContext(serverID: entry.stepReagent.serverID) {
                                     Spacer()
                                     Button(role: .destructive) {
                                         Task { await onDeleteReagent(entry.stepReagent) }
@@ -179,7 +184,7 @@ struct StepDetailView: View {
                 .formStyle(.grouped)
                 .navigationTitle("Step")
                 .toolbar {
-                    if isEditable {
+                    if isEditable, appSession.isEditableInContext(serverID: step.serverID) {
                         ToolbarItem {
                             Button {
                                 editStepTarget = step

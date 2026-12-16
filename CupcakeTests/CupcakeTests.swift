@@ -68,6 +68,12 @@ struct CupcakeTests {
         #expect(pending.map(\.relatedClientID) == [sessionID])
         #expect(pending.map(\.payloadJSON) == [payload])
         #expect(pending.map(\.status) == [OutboxEntryStatus.pending.rawValue])
+
+        context.setRecordAuthor(.session, serverID: 42, authorServerID: 3, authorUsername: "jane.doe")
+        try context.save()
+        let upgraded = ModelContext(try CupcakeApp.makeCupcakeStore(storeFileName: "\(directoryName)/\(fileName)", inMemoryOnly: false))
+        #expect(upgraded.recordAuthor(.session, serverID: 42)?.authorUsername == "jane.doe")
+        #expect(try upgraded.fetch(FetchDescriptor<CachedSession>()).map(\.clientID) == [sessionID])
     }
 
     @Test func example() async throws {}

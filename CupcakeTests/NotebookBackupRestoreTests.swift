@@ -7,6 +7,49 @@ import Testing
 
 @MainActor
 struct NotebookBackupRestoreTests {
+    @Test func restoredNotebookLocksServerRecordsButKeepsNewOnesEditable() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-lock-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = try #require(UserDefaults(suiteName: "cupcake-lock-\(UUID().uuidString)"))
+        let metadata = RestoredNotebookMetadata(
+            id: UUID(),
+            label: "Restored",
+            storeFileName: RestoredNotebookSummary.storeFileName(for: UUID()),
+            restoredAt: Date(),
+            sourcePlatform: .apple,
+            sourceAppVersion: "1.0",
+            sourceSchemaVersion: "1.0.0",
+            sourceBaseURL: "https://lab.example.org",
+            sourceUsername: "jane.doe",
+            excludedAttachmentIDs: [],
+            pausedPendingOperations: [],
+            recordCounts: [:]
+        )
+        func session(_ context: AppSession.ActiveContext) throws -> AppSession {
+            AppSession(
+                modelContainer: try CupcakeApp.makeCupcakeStore(inMemoryOnly: true, storeDirectory: root),
+                activeContext: context,
+                isUITesting: false,
+                storeDirectory: root,
+                defaults: defaults
+            )
+        }
+
+        let restored = try session(.restored(metadata.summary))
+        #expect(restored.locksServerRecords)
+        #expect(!restored.isEditableInContext(serverID: 42))
+        #expect(restored.isEditableInContext(serverID: nil))
+
+        let tutorial = try session(.tutorial)
+        #expect(!tutorial.locksServerRecords)
+        #expect(tutorial.isEditableInContext(serverID: 42))
+
+        let live = try session(.instance(KnownInstance(label: "Lab", baseURLString: "https://lab.example.org", lastUsername: "jane.doe")))
+        #expect(!live.locksServerRecords)
+        #expect(live.isEditableInContext(serverID: 42))
+    }
+
     @Test func restoresCompleteEncryptedBackupOfflineWithIsolatedAttachmentsAndZeroLiveOutbox() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-restore-e2e-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -31,7 +74,7 @@ struct NotebookBackupRestoreTests {
         var expectedStepID = UUID()
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
             let context = ModelContext(container)
 
@@ -241,7 +284,7 @@ struct NotebookBackupRestoreTests {
         PendingAnnotationFileStorage.removeContext(sourceContextKey)
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
             let context = ModelContext(container)
 
@@ -465,10 +508,16 @@ struct NotebookBackupRestoreTests {
         defer { PendingAnnotationFileStorage.removeContext(sourceContextKey) }
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
             let context = ModelContext(container)
-            context.insert(CachedSession(name: "Export Verified Session", enabled: true, isRunning: nil, status: "draft"))
+            let session = CachedSession(serverID: 70, name: "Export Verified Session", enabled: true, isRunning: nil, status: "draft")
+            session.ownerServerID = 3
+            context.insert(session)
+            context.insert(CachedSessionAnnotation(serverID: 700, sessionClientID: session.clientID, annotationText: "Spun at 4C", annotationType: "text", order: 0, createdAt: "2026-12-01T10:00:00Z"))
+            context.insert(CachedSessionAnnotation(serverID: 701, sessionClientID: session.clientID, annotationText: "Unknown author", annotationType: "text", order: 1, createdAt: "2026-12-01T10:01:00Z"))
+            context.setRecordAuthor(.session, serverID: 70, authorServerID: 3, authorUsername: "jane.doe")
+            context.setRecordAuthor(.sessionAnnotation, serverID: 700, authorServerID: 4, authorUsername: "john.doe")
             try context.save()
         }
 
@@ -519,6 +568,17 @@ struct NotebookBackupRestoreTests {
             label: "Persisted Restored Copy"
         )
         defer { PendingAnnotationFileStorage.removeContext(restored.metadata.summary.attachmentContextKey) }
+
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
+            let context = ModelContext(container)
+            #expect(context.recordAuthor(.session, serverID: 70)?.authorUsername == "jane.doe")
+            #expect(context.recordAuthor(.session, serverID: 70)?.authorServerID == 3)
+            #expect(context.recordAuthor(.sessionAnnotation, serverID: 700)?.authorUsername == "john.doe")
+            #expect(context.recordAuthor(.sessionAnnotation, serverID: 700)?.authorServerID == 4)
+            #expect(context.recordAuthor(.sessionAnnotation, serverID: 701) == nil)
+        }
 
         RestoredNotebookRegistry.add(restored.metadata.summary, defaults: defaults)
         defaults.set("restored:\(restored.metadata.id.uuidString)", forKey: "cupcake.activeContextIdentifier")
@@ -590,7 +650,7 @@ struct NotebookBackupRestoreTests {
         #expect(restored.metadata.pausedPendingOperations.count == 2)
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
             let context = ModelContext(container)
             #expect(try context.fetchCount(FetchDescriptor<OutboxEntry>()) == 0)
@@ -624,7 +684,7 @@ struct NotebookBackupRestoreTests {
         let unavailableID = UUID()
         let serverPhotoBytes = Data([0xff, 0xd8, 0xaa, 0xbb, 0xcc, 0xff, 0xd9])
 
-        let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
         let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
         let context = ModelContext(container)
         let session = CachedSession(serverID: 10, name: "Synced Run", enabled: true, isRunning: false, status: "active")
@@ -707,7 +767,7 @@ struct NotebookBackupRestoreTests {
     private func createMinimalEncryptedBackup(in root: URL, passphrase: String) throws -> URL {
         let sourceStoreURL = root.appendingPathComponent("MinimalSource-\(UUID().uuidString).store")
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
             let context = ModelContext(container)
             context.insert(CachedSession(name: "Minimal Session", enabled: true, isRunning: nil, status: "draft"))
@@ -746,7 +806,7 @@ struct NotebookBackupRestoreTests {
         #expect(restored.metadata.excludedAttachmentIDs.isEmpty)
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
             let context = ModelContext(container)
 

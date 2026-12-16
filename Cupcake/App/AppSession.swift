@@ -138,6 +138,12 @@ final class AppSession {
     var isTutorialNotebook: Bool { activeContext.isTutorial }
     var canExportBackup: Bool { activeContext != .none && !isTutorialNotebook }
     var canReconcileBackup: Bool { isRestoredNotebook && !isTutorialNotebook }
+
+    var locksServerRecords: Bool { canReconcileBackup }
+
+    func isEditableInContext(serverID: Int64?) -> Bool {
+        serverID == nil || !locksServerRecords
+    }
     var activeInstance: KnownInstance? { activeContext.knownInstance }
     var activeRestoredNotebook: RestoredNotebookSummary? { activeContext.restoredNotebook }
     var activeStoreURL: URL {
@@ -1063,9 +1069,31 @@ final class AppSession {
         makeSyncServices(using: modelContainer)
     }
 
-    private func makeSyncServices(using container: ModelContainer, attachmentContextKey explicitContextKey: String? = nil) -> SyncServices {
-        let client = apiClient ?? APIClient(baseURL: Self.placeholderBaseURL, session: urlSession)
-        let tokenSnapshot = deviceToken
+    func makeSyncServices(for instance: KnownInstance) -> SyncServices? {
+        guard let url = URL(string: instance.baseURLString) else { return nil }
+        let token: String?
+        if case .instance(let active) = activeContext, active.id == instance.id {
+            token = deviceToken
+        } else {
+            token = KeychainStore(account: instance.keychainAccount).load()
+        }
+        guard let token, let container = try? openStore(instance.storeFileName) else { return nil }
+        return makeSyncServices(
+            using: container,
+            attachmentContextKey: PendingAnnotationFileStorage.contextKey(forStoreFileName: instance.storeFileName),
+            client: APIClient(baseURL: url, session: urlSession),
+            token: token
+        )
+    }
+
+    private func makeSyncServices(
+        using container: ModelContainer,
+        attachmentContextKey explicitContextKey: String? = nil,
+        client explicitClient: APIClient? = nil,
+        token explicitToken: String? = nil
+    ) -> SyncServices {
+        let client = explicitClient ?? apiClient ?? APIClient(baseURL: Self.placeholderBaseURL, session: urlSession)
+        let tokenSnapshot = explicitClient == nil ? deviceToken : explicitToken
         let protocolSync = ProtocolSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let sessionSync = SessionSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let stepReagentSync = StepReagentSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })

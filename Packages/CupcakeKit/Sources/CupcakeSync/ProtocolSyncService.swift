@@ -402,6 +402,7 @@ actor ProtocolStore {
     }
 
     private func upsert(_ dto: ProtocolDTO, existing: CachedProtocol? = nil) {
+        modelContext.setRecordAuthor(.protocolModel, serverID: dto.id, authorServerID: dto.owner, authorUsername: dto.ownerUsername)
         let cachedProtocol = existing ?? {
             let created = CachedProtocol(
                 serverID: dto.id,

@@ -11,7 +11,7 @@ struct NotebookRecoveryArchiveTests {
     func collectsReferencedFilesAndReportsMissingOnes() throws {
         try withDirectory { root in
             let source = root.appendingPathComponent("Notebook.store")
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let configuration = ModelConfiguration(schema: schema, url: source)
             let container = try ModelContainer(for: schema, configurations: [configuration])
             let context = ModelContext(container)

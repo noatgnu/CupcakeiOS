@@ -245,6 +245,10 @@ struct ProtocolDetailView: View {
 
     private func sectionDetailContent(_ section: CachedProtocolSection) -> some View {
         VStack(spacing: 0) {
+            if protocolModel.serverID != nil, appSession.locksServerRecords {
+                RestoredReadOnlyNotice(kind: "protocol")
+                    .padding()
+            }
             ExplorerList(
                 isEmpty: section.steps.isEmpty,
                 emptyTitle: "No Steps",
@@ -269,6 +273,7 @@ struct ProtocolDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("stepRow_\(step.clientID)")
+                    .deleteDisabled(!appSession.isEditableInContext(serverID: step.serverID))
                 }
                 .onDelete { offsets in
                     let sortedSteps = section.steps.sorted { $0.order < $1.order }
@@ -285,14 +290,16 @@ struct ProtocolDetailView: View {
                     }
                     .accessibilityIdentifier("addStepButton")
 
-                    Button {
-                        renameSectionTarget = section
-                    } label: {
-                        Label("Edit Section", systemImage: "pencil")
+                    if appSession.isEditableInContext(serverID: section.serverID) {
+                        Button {
+                            renameSectionTarget = section
+                        } label: {
+                            Label("Edit Section", systemImage: "pencil")
+                        }
+                        .accessibilityIdentifier("renameSectionButton")
                     }
-                    .accessibilityIdentifier("renameSectionButton")
 
-                    if section.serverID != nil {
+                    if section.serverID != nil, appSession.isEditableInContext(serverID: section.serverID) {
                         Button(role: .destructive) {
                             Task { await deleteSection(section) }
                         } label: {
@@ -324,7 +331,7 @@ struct ProtocolDetailView: View {
                 .accessibilityIdentifier("addSectionButton")
             }
         }
-        if protocolModel.serverID != nil {
+        if protocolModel.serverID != nil, !appSession.locksServerRecords {
             ToolbarItem {
                 Button {
                     isShowingEditSheet = true
@@ -381,7 +388,7 @@ struct ProtocolDetailView: View {
                 .accessibilityIdentifier("openProtocolInWindowButton")
             }
         }
-        if protocolModel.serverID != nil {
+        if protocolModel.serverID != nil, !appSession.locksServerRecords {
             ToolbarItem {
                 Button {
                     isShowingRatingSheet = true

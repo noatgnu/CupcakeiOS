@@ -1,7 +1,10 @@
 import CupcakeModels
 import Foundation
 
-nonisolated struct PortableTimeKeeperRecordV1: Codable, Equatable, Identifiable {
+nonisolated struct PortableTimeKeeperRecordV1: Codable, Equatable, Identifiable, PortableAuthoredRecordV1 {
+    var createdByServerId: String?
+    var createdByUsername: String?
+
     let id: String
     let sourceServerId: String?
     let sessionId: String
@@ -36,6 +39,7 @@ nonisolated struct PortableTimeKeeperRecordV1: Codable, Equatable, Identifiable 
     static func decode(line: Data) throws -> Self {
         let record = try JSONDecoder().decode(Self.self, from: line)
         try record.validate()
+        guard record.hasValidAuthor else { throw ValidationError.invalidIdentifier }
         return record
     }
 

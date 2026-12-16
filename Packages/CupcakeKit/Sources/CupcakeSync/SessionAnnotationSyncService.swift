@@ -282,6 +282,7 @@ actor SessionAnnotationStore {
     func upsert(_ dtos: [SessionAnnotationDTO]) throws {
         for dto in dtos {
             guard let sessionClientID = sessionClientID(forServerID: dto.session) else { continue }
+            modelContext.setRecordAuthor(.sessionAnnotation, serverID: dto.id, authorServerID: dto.annotationOwner, authorUsername: dto.annotationOwnerUsername)
 
             let annotationID = dto.id
             let existing = try? modelContext.fetch(

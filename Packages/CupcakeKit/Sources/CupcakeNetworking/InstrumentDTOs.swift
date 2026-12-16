@@ -78,6 +78,8 @@ public struct InstrumentUsageDTO: Decodable, Sendable {
     public let description: String
     public let approved: Bool
     public let maintenance: Bool
+    public let user: Int64?
+    public let userUsername: String?
 }
 
 public struct CreateInstrumentUsageRequest: Encodable, Sendable {

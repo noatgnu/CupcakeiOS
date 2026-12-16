@@ -121,7 +121,7 @@ enum NotebookBackupRestore {
         )
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let configuration = ModelConfiguration(schema: schema, url: stagedStoreURL)
             let container = try ModelContainer(for: schema, configurations: [configuration])
             let context = ModelContext(container)
@@ -133,7 +133,7 @@ enum NotebookBackupRestore {
         try NotebookStoreUpdates.snapshot(source: stagedStoreURL, destination: finalStoreURL)
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let configuration = ModelConfiguration(schema: schema, url: finalStoreURL)
             let container = try ModelContainer(for: schema, configurations: [configuration])
             let verifyContext = ModelContext(container)
@@ -519,6 +519,9 @@ enum NotebookBackupRestore {
         for record in decoded.reagentActions {
             guard let clientID = UUID(uuidString: record.id),
                   let storedID = UUID(uuidString: record.storedReagentId) else { throw Failure.malformedBackup }
+            if let authorRecordID = record.sourceServerId.flatMap(Int64.init) {
+                context.setRecordAuthor(.reagentAction, serverID: authorRecordID, authorServerID: record.createdByServerId.flatMap(Int64.init), authorUsername: record.createdByUsername)
+            }
             context.insert(CachedReagentAction(
                 clientID: clientID,
                 serverID: record.sourceServerId.flatMap(Int64.init),
@@ -537,6 +540,7 @@ enum NotebookBackupRestore {
             guard let serverID = Int64(record.sourceServerId),
                   let storedServerID = Int64(record.storedReagentServerId),
                   let folderServerID = Int64(record.folderServerId) else { throw Failure.malformedBackup }
+            context.setRecordAuthor(.storedReagentAnnotation, serverID: serverID, authorServerID: record.createdByServerId.flatMap(Int64.init), authorUsername: record.createdByUsername)
             context.insert(CachedStoredReagentAnnotation(
                 serverID: serverID,
                 storedReagentServerID: storedServerID,
@@ -580,6 +584,9 @@ enum NotebookBackupRestore {
         for record in decoded.instrumentUsages {
             guard let clientID = UUID(uuidString: record.id),
                   let instrumentServerID = Int64(record.instrumentServerId) else { throw Failure.malformedBackup }
+            if let authorRecordID = record.sourceServerId.flatMap(Int64.init) {
+                context.setRecordAuthor(.instrumentUsage, serverID: authorRecordID, authorServerID: record.createdByServerId.flatMap(Int64.init), authorUsername: record.createdByUsername)
+            }
             let isoFormatter = ISO8601DateFormatter()
             context.insert(CachedInstrumentUsage(
                 clientID: clientID,
@@ -759,6 +766,9 @@ enum NotebookBackupRestore {
 
         for record in decoded.protocols {
             guard let protoID = UUID(uuidString: record.id) else { throw Failure.malformedBackup }
+            if let protocolServerID = record.source.serverId.flatMap(Int64.init) {
+                context.setRecordAuthor(.protocolModel, serverID: protocolServerID, authorServerID: record.source.ownerServerId.flatMap(Int64.init), authorUsername: record.source.ownerUsername)
+            }
             let proto = CachedProtocol(
                 clientID: protoID,
                 serverID: record.source.serverId.flatMap(Int64.init),
@@ -828,6 +838,9 @@ enum NotebookBackupRestore {
 
         for record in decoded.sessions {
             guard let sessionID = UUID(uuidString: record.id) else { throw Failure.malformedBackup }
+            if let sessionServerID = record.source.serverId.flatMap(Int64.init) {
+                context.setRecordAuthor(.session, serverID: sessionServerID, authorServerID: record.source.ownerServerId.flatMap(Int64.init), authorUsername: record.source.ownerUsername)
+            }
             let protocolClientIDs = record.protocolIds.compactMap(UUID.init(uuidString:))
             context.insert(CachedSession(
                 clientID: sessionID,
@@ -870,6 +883,14 @@ enum NotebookBackupRestore {
                   let sessionID = UUID(uuidString: record.sessionId) else { throw Failure.malformedBackup }
             let createdISO = isoFormatter.string(from: date(fromUnixMs: record.createdAtUnixMs))
             let pendingFileName = record.attachment.flatMap { pendingFileMap[$0.id] }
+            if let annotationServerID = record.sourceServerId.flatMap(Int64.init) {
+                context.setRecordAuthor(
+                    record.stepId == nil ? .sessionAnnotation : .stepAnnotation,
+                    serverID: annotationServerID,
+                    authorServerID: record.createdByServerId.flatMap(Int64.init),
+                    authorUsername: record.createdByUsername
+                )
+            }
             if let rawStepID = record.stepId {
                 guard let stepID = UUID(uuidString: rawStepID) else { throw Failure.malformedBackup }
                 context.insert(CachedStepAnnotation(
@@ -938,6 +959,9 @@ enum NotebookBackupRestore {
         for record in decoded.timeKeepers {
             guard let timerID = UUID(uuidString: record.id),
                   let sessionID = UUID(uuidString: record.sessionId) else { throw Failure.malformedBackup }
+            if let authorRecordID = record.sourceServerId.flatMap(Int64.init) {
+                context.setRecordAuthor(.timeKeeper, serverID: authorRecordID, authorServerID: record.createdByServerId.flatMap(Int64.init), authorUsername: record.createdByUsername)
+            }
             context.insert(CachedTimeKeeper(
                 clientID: timerID,
                 serverID: record.sourceServerId.flatMap(Int64.init),

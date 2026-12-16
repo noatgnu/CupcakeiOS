@@ -42,7 +42,7 @@ struct NotebookReconciliationTests {
         var deleteOpID = ""
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)])
             let ctx = ModelContext(container)
             let proto = CachedProtocol(protocolTitle: "Offline Proto", enabled: true)
@@ -121,7 +121,7 @@ struct NotebookReconciliationTests {
         #expect(applied.updatedMetadata.pausedPendingOperations.isEmpty)
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: targetStoreURL)])
             let ctx = ModelContext(container)
             let outbox = try ctx.fetch(FetchDescriptor<OutboxEntry>())
@@ -192,7 +192,7 @@ struct NotebookReconciliationTests {
         let localSession = CachedSession(name: "Local", enabled: true, isRunning: nil, status: "active")
         let localNote = CachedSessionAnnotation(sessionClientID: localSession.clientID, annotationText: "local", annotationType: "image")
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)])
             let ctx = ModelContext(container)
             for model in [sharedSession, newSession, localSession] { ctx.insert(model) }
@@ -269,7 +269,7 @@ struct NotebookReconciliationTests {
             section.steps = [step]
             ctx.insert(proto)
         }
-        let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
         try autoreleasepool {
             let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)]))
             insertProtocol(ctx)
@@ -377,7 +377,7 @@ struct NotebookReconciliationTests {
             section.steps = [step]
             ctx.insert(proto)
         }
-        let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
         try autoreleasepool {
             let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)]))
             ctx.insert(InstanceMetadata(currentUserID: 42, username: "jane.doe"))
@@ -499,6 +499,7 @@ struct NotebookReconciliationTests {
         #expect(result.recreatedSessionCount == 1)
         #expect(result.relinkedOperationCount == 1)
         #expect(result.enqueuedOperationCount == 2)
+        #expect(result.enqueuedOperationIDs == [recreation.operationID, mineOp.id])
         #expect(result.updatedMetadata.pausedPendingOperations.map(\.id) == [sharedOp.id])
         try autoreleasepool {
             let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: targetStoreURL)]))
@@ -524,7 +525,7 @@ struct NotebookReconciliationTests {
         let restoredStoreName = RestoredNotebookSummary.storeFileName(for: restoredID)
         let restoredStoreURL = root.appendingPathComponent(restoredStoreName)
         let sessionID = UUID(), noteID = UUID()
-        let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
         try autoreleasepool {
             let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)]))
             let proto = CachedProtocol(clientID: UUID(), protocolTitle: "Draft", enabled: true)
@@ -604,6 +605,14 @@ struct NotebookReconciliationTests {
             relinks: [noteOp.id: relink]
         )
         #expect(approved.candidates.map(\.disposition) == [.ready, .ready])
+
+        let afterNoteOnlyApproval = NotebookReconciliation.approvalCoverage(in: onlyNote, requestedOperationIDs: [noteOp.id])
+        #expect(afterNoteOnlyApproval.uncovered.map(\.id) == [recreation.operationID])
+        #expect(afterNoteOnlyApproval.replacement.map(\.id) == [recreation.operationID, noteOp.id])
+        let whilePending = NotebookReconciliation.approvalCoverage(in: pending, requestedOperationIDs: [noteOp.id])
+        #expect(whilePending.uncovered.map(\.id) == [recreation.operationID])
+        #expect(whilePending.replacement.map(\.id) == [recreation.operationID, noteOp.id])
+        #expect(NotebookReconciliation.approvalCoverage(in: approved, requestedOperationIDs: [recreation.operationID, noteOp.id]).uncovered.isEmpty)
     }
 
     @Test func copiesInstrumentUsagesAndFavouritesOnlyWhereTheyCanBeSent() throws {
@@ -614,7 +623,7 @@ struct NotebookReconciliationTests {
         let restoredStoreName = RestoredNotebookSummary.storeFileName(for: restoredID)
         let restoredStoreURL = root.appendingPathComponent(restoredStoreName)
         let usageID = UUID(), favouriteID = UUID()
-        let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
         try autoreleasepool {
             let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)]))
             ctx.insert(CachedInstrumentUsage(clientID: usageID, instrumentServerID: 8, instrumentName: "Orbitrap", usageDescription: "Run", approved: false, maintenance: false))
@@ -706,7 +715,7 @@ struct NotebookReconciliationTests {
         let localAnnotation = CachedSessionAnnotation(sessionClientID: localSession.clientID, annotationText: "child of offline", annotationType: "text")
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)])
             let ctx = ModelContext(container)
             ctx.insert(syncedSession)
@@ -766,7 +775,7 @@ struct NotebookReconciliationTests {
         #expect(applied.enqueuedOperationCount == 1)
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: targetStoreURL)])
             let ctx = ModelContext(container)
             let sessions = try ctx.fetch(FetchDescriptor<CachedSession>())
@@ -793,7 +802,7 @@ struct NotebookReconciliationTests {
         let restoredStoreURL = root.appendingPathComponent(restoredStoreName)
 
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)])
             try ModelContext(container).save()
         }

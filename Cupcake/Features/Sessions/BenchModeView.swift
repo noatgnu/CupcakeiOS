@@ -1822,6 +1822,9 @@ struct BenchModeView: View {
             feedback.speak(summary, verbosity: verbosity)
             recordAudit(transcript: transcript, summary: summary)
 
+        case .setMetadata(let columnServerID, _, _, _, let transcript) where isMetadataColumnLocked(columnServerID):
+            reportError(Self.fromBackupMessage, transcript: transcript)
+
         case .setMetadata(let columnServerID, let columnLabel, let value, _, let transcript):
             if let column = allMetadataColumns.first(where: { $0.serverID == columnServerID }) {
                 column.value = value
@@ -1962,8 +1965,15 @@ struct BenchModeView: View {
                     completedSummaries.append("Added note")
 
                 case .timer(let action, _):
-                    await mutateCurrentTimer(action: action, transcript: batch.transcript, announce: false)
-                    completedSummaries.append(item.title)
+                    if currentTimerIsLocked {
+                        completedSummaries.append("skipped \(item.title) (from backup)")
+                    } else {
+                        await mutateCurrentTimer(action: action, transcript: batch.transcript, announce: false)
+                        completedSummaries.append(item.title)
+                    }
+
+                case .setMetadata(let columnServerID, let columnLabel, _, _) where isMetadataColumnLocked(columnServerID):
+                    completedSummaries.append("skipped \(columnLabel) (from backup)")
 
                 case .setMetadata(let columnServerID, let columnLabel, let value, _):
                     if let column = allMetadataColumns.first(where: { $0.serverID == columnServerID }) {
@@ -1984,10 +1994,11 @@ struct BenchModeView: View {
                 }
             }
 
-            let summary = "Applied \(completedSummaries.count) action\(completedSummaries.count == 1 ? "" : "s"): \(completedSummaries.joined(separator: ", "))."
+            let appliedCount = completedSummaries.filter { !$0.hasPrefix("skipped ") }.count
+            let summary = "Applied \(appliedCount) action\(appliedCount == 1 ? "" : "s"): \(completedSummaries.joined(separator: ", "))."
             statusBanner = summary
             feedback.playEarcon(.captured, verbosity: verbosity)
-            feedback.speak("Applied \(completedSummaries.count) action\(completedSummaries.count == 1 ? "" : "s").", verbosity: verbosity)
+            feedback.speak("Applied \(appliedCount) action\(appliedCount == 1 ? "" : "s").", verbosity: verbosity)
             recordAudit(transcript: batch.transcript, summary: "[\(batch.engineLabel)] \(summary)")
         }
     }
@@ -2068,8 +2079,26 @@ struct BenchModeView: View {
         }
     }
 
+    private static let fromBackupMessage = "That came from the server, so it is read-only in this restored copy."
+
+    private var currentTimerIsLocked: Bool {
+        guard let step = currentStep else { return false }
+        let existing = allTimeKeepers.first { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID }
+        return !appSession.isEditableInContext(serverID: existing?.serverID)
+    }
+
+    private func isMetadataColumnLocked(_ columnServerID: Int64) -> Bool {
+        !appSession.isEditableInContext(serverID: columnServerID > 0 ? columnServerID : nil)
+    }
+
     private func mutateCurrentTimer(action: TimeKeeperActionKind, transcript: String, announce: Bool = true) async {
         guard let step = currentStep else { return }
+        guard !currentTimerIsLocked else {
+            if announce {
+                reportError(Self.fromBackupMessage, transcript: transcript)
+            }
+            return
+        }
         guard let stepDuration = step.stepDuration, stepDuration > 0 else {
             if announce {
                 reportError("This step has no preset timer.", transcript: transcript)

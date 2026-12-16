@@ -96,6 +96,9 @@ struct StoredReagentDetailView: View {
                 }
             }
             if let storedReagent {
+                if storedReagent.serverID != nil, appSession.locksServerRecords {
+                    RestoredReadOnlyNotice(kind: "stored reagent")
+                }
                 if let pngBase64 = storedReagent.pngBase64,
                    let data = EditStoredReagentSheet.decodeImageData(pngBase64),
                    let image = PlatformImage(data: data) {
@@ -185,17 +188,21 @@ struct StoredReagentDetailView: View {
                                     Text(annotation.folderName)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
+                                    RecordAuthorLine(kind: .storedReagentAnnotation, serverID: annotation.serverID as Int64?)
                                 }
+                                .deleteDisabled(!appSession.isEditableInContext(serverID: annotation.serverID))
                             }
                             .onDelete(perform: deleteDocuments)
                         }
                     }
-                    Button {
-                        isShowingAddDocumentSheet = true
-                    } label: {
-                        Label("Add Document", systemImage: "doc.badge.plus")
+                    if !appSession.locksServerRecords {
+                        Button {
+                            isShowingAddDocumentSheet = true
+                        } label: {
+                            Label("Add Document", systemImage: "doc.badge.plus")
+                        }
+                        .accessibilityIdentifier("addStoredReagentDocumentButton")
                     }
-                    .accessibilityIdentifier("addStoredReagentDocumentButton")
                 }
                 Section("Notifications") {
                     Toggle(
@@ -215,6 +222,7 @@ struct StoredReagentDetailView: View {
                     )
                     .accessibilityIdentifier("notifyOnExpiryToggle")
                 }
+                .disabled(appSession.locksServerRecords)
             }
         }
         .navigationTitle(storedReagent?.reagentName ?? "Reagent")
@@ -232,19 +240,21 @@ struct StoredReagentDetailView: View {
             if storedReagent != nil {
                 ToolbarItem {
                     Menu {
-                        Button {
-                            isShowingEditSheet = true
-                        } label: {
-                            Label("Edit Reagent", systemImage: "pencil")
-                        }
-                        .accessibilityIdentifier("editStoredReagentButton")
+                        if appSession.isEditableInContext(serverID: storedReagent?.serverID) {
+                            Button {
+                                isShowingEditSheet = true
+                            } label: {
+                                Label("Edit Reagent", systemImage: "pencil")
+                            }
+                            .accessibilityIdentifier("editStoredReagentButton")
 
-                        Button {
-                            isShowingAccessSheet = true
-                        } label: {
-                            Label("Manage Access", systemImage: "lock.shield")
+                            Button {
+                                isShowingAccessSheet = true
+                            } label: {
+                                Label("Manage Access", systemImage: "lock.shield")
+                            }
+                            .accessibilityIdentifier("manageStoredReagentAccessButton")
                         }
-                        .accessibilityIdentifier("manageStoredReagentAccessButton")
 
                         if let serverID = storedReagent?.serverID {
                             if let url = CupcakeScanPayloadParser.shareURL(

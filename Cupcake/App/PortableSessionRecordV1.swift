@@ -10,6 +10,7 @@ nonisolated struct PortableSessionRecordV1: Codable, Equatable {
         let ownerServerId: String?
         let editorServerIds: [String]?
         let viewerServerIds: [String]?
+        var ownerUsername: String?
     }
 
     let id: String
@@ -20,7 +21,7 @@ nonisolated struct PortableSessionRecordV1: Codable, Equatable {
     let status: String
     let createdAtUnixMs: Int64
     let protocolIds: [String]
-    let source: Source
+    var source: Source
 
     enum ValidationError: Error {
         case invalidIdentifier

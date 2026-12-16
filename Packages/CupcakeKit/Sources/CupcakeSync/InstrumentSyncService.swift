@@ -214,6 +214,7 @@ actor InstrumentStore {
 
     func upsertInstrumentUsage(_ dtos: [InstrumentUsageDTO]) throws {
         for dto in dtos {
+            modelContext.setRecordAuthor(.instrumentUsage, serverID: dto.id, authorServerID: dto.user, authorUsername: dto.userUsername)
             let usageID = dto.id
             let existing = try? modelContext.fetch(
                 FetchDescriptor<CachedInstrumentUsage>(predicate: #Predicate { $0.serverID == usageID })

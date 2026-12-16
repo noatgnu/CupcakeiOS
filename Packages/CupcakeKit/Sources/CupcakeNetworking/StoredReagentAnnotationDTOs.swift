@@ -6,6 +6,8 @@ public struct StoredReagentAnnotationDTO: Decodable, Sendable {
     public let annotationText: String
     public let annotationType: String
     public let scratched: Bool
+    public let annotationOwner: Int64?
+    public let annotationOwnerUsername: String?
 }
 
 public struct CreateStoredReagentAnnotationRequest: Encodable, Sendable {

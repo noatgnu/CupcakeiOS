@@ -397,6 +397,7 @@ actor StepAnnotationStore {
         for dto in dtos {
             guard let sessionClientID = sessionClientID(forServerID: dto.session),
                   let stepClientID = stepClientID(forServerID: dto.step) else { continue }
+            modelContext.setRecordAuthor(.stepAnnotation, serverID: dto.id, authorServerID: dto.annotationOwner, authorUsername: dto.annotationOwnerUsername)
 
             let annotationID = dto.id
             let existing = try? modelContext.fetch(

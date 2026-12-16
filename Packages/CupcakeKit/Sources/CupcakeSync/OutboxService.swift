@@ -11,8 +11,16 @@ public struct RejectedOutboxEntry: Sendable, Identifiable, Equatable {
     public let createdAt: Date
 }
 
+public enum OutboxOutcome: Sendable, Equatable {
+    case sent
+    case waiting(String?)
+    case rejected(String)
+}
+
 public actor OutboxService {
     public static let parentRejectedReason = "Parent change was rejected"
+    public static let unavailableReason = "What this change belongs to is no longer available to you. It may have been deleted, or you may no longer have access to it."
+    static let unavailableHTTPStatuses: Set<Int> = [403, 404, 410]
     static let permanentHTTPStatuses: Set<Int> = [400, 403, 404, 410, 422]
 
     private let protocolSync: ProtocolSyncService
@@ -266,11 +274,13 @@ public actor OutboxService {
                 try? await store.delete(entry.id)
             } catch let error as APIError {
                 if case .transport = error {
-                    try? await store.recordRetry(entry.id, error: error.localizedDescription)
+                    try? await store.recordRetry(entry.id, error: error.userFacingMessage)
+                } else if case let .http(status, _) = error, Self.unavailableHTTPStatuses.contains(status) {
+                    try? await store.markRejected(entry.id, error: Self.unavailableReason)
                 } else if case let .http(status, _) = error, Self.permanentHTTPStatuses.contains(status) {
-                    try? await store.markRejected(entry.id, error: error.localizedDescription)
+                    try? await store.markRejected(entry.id, error: error.userFacingMessage)
                 } else {
-                    try? await store.markFailed(entry.id, error: error.localizedDescription)
+                    try? await store.markFailed(entry.id, error: error.userFacingMessage)
                 }
             } catch SyncDependencyError.parentNotSynced {
                 if (try? await store.hasRejectedParent(operationType: entry.operationType, relatedClientID: entry.relatedClientID)) == true {
@@ -279,9 +289,22 @@ public actor OutboxService {
                     try? await store.recordRetry(entry.id, error: "Waiting for its parent to sync first")
                 }
             } catch {
-                try? await store.markFailed(entry.id, error: error.localizedDescription)
+                try? await store.markFailed(entry.id, error: error.userFacingMessage)
             }
         }
+    }
+
+    public func outcomes(for ids: [UUID]) async throws -> [UUID: OutboxOutcome] {
+        let states = try await store.states(for: ids)
+        var result: [UUID: OutboxOutcome] = [:]
+        for id in ids {
+            guard let state = states[id] else {
+                result[id] = .sent
+                continue
+            }
+            result[id] = state.status == OutboxEntryStatus.rejected.rawValue ? .rejected(state.lastError ?? "") : .waiting(state.lastError)
+        }
+        return result
     }
 
     private func replay(_ entry: OutboxEntrySnapshot, remappedColumnIDs: inout [Int64: Int64]) async throws {
@@ -403,6 +426,15 @@ actor OutboxStore {
         entry.status = OutboxEntryStatus.rejected.rawValue
         entry.lastError = error
         try modelContext.save()
+    }
+
+    func states(for ids: [UUID]) throws -> [UUID: (status: String, lastError: String?)] {
+        let wanted = Set(ids)
+        var result: [UUID: (status: String, lastError: String?)] = [:]
+        for entry in try modelContext.fetch(FetchDescriptor<OutboxEntry>()) where wanted.contains(entry.id) {
+            result[entry.id] = (entry.status, entry.lastError)
+        }
+        return result
     }
 
     func fetchRejected() throws -> [RejectedOutboxEntry] {

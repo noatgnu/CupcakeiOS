@@ -404,6 +404,7 @@ final class WatchBenchSyncManager {
         let existing = allKeepers.first {
             $0.sessionClientID == action.sessionClientID && $0.stepClientID == action.stepClientID
         }
+        guard appSession.isEditableInContext(serverID: existing?.serverID) else { return }
         let currentState: WatchBenchTimerState? = existing.map { tk in
             let startMs = tk.startTime
                 .flatMap { ISO8601DateFormatter().date(from: $0) }

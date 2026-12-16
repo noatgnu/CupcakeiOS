@@ -56,6 +56,7 @@ enum NotebookReconciliation {
         let discardedOperationCount: Int
         var relinkedOperationCount: Int = 0
         var recreatedSessionCount: Int = 0
+        var enqueuedOperationIDs: [String] = []
     }
 
     private static let serverBoundOperations: Set<OutboxOperationType> = [
@@ -257,7 +258,7 @@ enum NotebookReconciliation {
         var options: [RelinkOption] = []
         var recreationOptions: [RelinkOption] = []
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let restored = ModelContext(try ModelContainer(
                 for: schema,
                 configurations: [ModelConfiguration(schema: schema, url: NotebookStoreUpdates.liveStoreURL(for: restoredStoreURL))]
@@ -387,7 +388,7 @@ enum NotebookReconciliation {
     ) throws -> [String: [ServerParent]] {
         var result: [String: [ServerParent]] = [:]
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(
                 for: schema,
                 configurations: [ModelConfiguration(schema: schema, url: NotebookStoreUpdates.liveStoreURL(for: restoredStoreURL))]
@@ -512,6 +513,17 @@ enum NotebookReconciliation {
         plan.candidates.filter { $0.disposition == .blockedAccountApproval }.map(\.operation)
     }
 
+    static func approvalCoverage(
+        in plan: Plan,
+        requestedOperationIDs: [String]
+    ) -> (uncovered: [PortablePendingOperationV1], replacement: [PortablePendingOperationV1]) {
+        let requested = Set(requestedOperationIDs)
+        let uncovered = operationsNeedingAccountApproval(in: plan).filter { !requested.contains($0.id) }
+        let uncoveredIDs = Set(uncovered.map(\.id))
+        let replacement = plan.candidates.map(\.operation).filter { requested.contains($0.id) || uncoveredIDs.contains($0.id) }
+        return (uncovered, replacement)
+    }
+
     static func recreations(in relinks: [String: Relink]) -> [Recreation] {
         var seen: Set<String> = []
         return relinks.values.compactMap(\.recreation)
@@ -578,7 +590,7 @@ enum NotebookReconciliation {
         let recreationList = serverMatch.sharesServer ? recreations(in: relinks) : []
         let recreatedIDs = Set(recreationList.map(\.newSessionClientID))
         try autoreleasepool {
-            let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
             let container = try ModelContainer(
                 for: schema,
                 configurations: [ModelConfiguration(schema: schema, url: NotebookStoreUpdates.liveStoreURL(for: restoredStoreURL))]
@@ -675,6 +687,7 @@ enum NotebookReconciliation {
         var copiedRecords = 0
         var copiedAttachments = 0
         var enqueuedCount = 0
+        var enqueuedIDs: [String] = []
 
         var skippedRecords = 0
         var relinkedCount = 0
@@ -682,7 +695,7 @@ enum NotebookReconciliation {
 
         if !toEnqueue.isEmpty || !recreationsToCreate.isEmpty || plan.newLocalRecordCount > 0 {
             try autoreleasepool {
-                let schema = Schema(versionedSchema: CupcakeNotebookSchemaV1.self)
+                let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
                 let sourceContainer = try ModelContainer(
                     for: schema,
                     configurations: [ModelConfiguration(schema: schema, url: NotebookStoreUpdates.liveStoreURL(for: restoredStoreURL))]
@@ -739,6 +752,7 @@ enum NotebookReconciliation {
                     ))
                     nextSequence += 1
                     enqueuedCount += 1
+                    enqueuedIDs.append(recreation.operationID)
                     recreatedCount += 1
                 }
 
@@ -760,6 +774,7 @@ enum NotebookReconciliation {
                     ))
                     nextSequence += 1
                     enqueuedCount += 1
+                    enqueuedIDs.append(op.id)
                 }
                 try targetCtx.save()
             }
@@ -801,7 +816,8 @@ enum NotebookReconciliation {
             enqueuedOperationCount: enqueuedCount,
             discardedOperationCount: actualDiscarded,
             relinkedOperationCount: relinkedCount,
-            recreatedSessionCount: recreatedCount
+            recreatedSessionCount: recreatedCount,
+            enqueuedOperationIDs: enqueuedIDs
         )
     }
 

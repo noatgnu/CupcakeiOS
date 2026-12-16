@@ -6,6 +6,8 @@ public struct TimeKeeperDTO: Decodable, Sendable {
     public let startTime: String?
     public let currentDuration: Int
     public let originalDuration: Int
+    public let user: Int64?
+    public let userUsername: String?
 }
 
 public struct CreateTimeKeeperRequest: Encodable, Sendable {

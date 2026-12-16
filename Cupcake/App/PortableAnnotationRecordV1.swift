@@ -1,7 +1,10 @@
 import CupcakeModels
 import Foundation
 
-nonisolated struct PortableAnnotationRecordV1: Codable, Equatable {
+nonisolated struct PortableAnnotationRecordV1: Codable, Equatable, PortableAuthoredRecordV1 {
+    var createdByServerId: String?
+    var createdByUsername: String?
+
     struct Attachment: Codable, Equatable {
         enum Origin: String, Codable {
             case pendingLocal, server
@@ -98,6 +101,7 @@ nonisolated struct PortableAnnotationRecordV1: Codable, Equatable {
     static func decode(line: Data) throws -> Self {
         let record = try JSONDecoder().decode(Self.self, from: line)
         try record.validate()
+        guard record.hasValidAuthor else { throw ValidationError.invalidIdentifier }
         return record
     }
 
