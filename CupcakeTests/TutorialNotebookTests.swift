@@ -3,6 +3,7 @@ import CupcakeAuth
 import CupcakeModels
 import CupcakeNetworking
 import Foundation
+import SQLite3
 import SwiftData
 import Testing
 
@@ -84,21 +85,44 @@ struct TutorialNotebookTests {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    private func hashStoreFiles(storeURL: URL) throws -> String {
-        let files = FileManager.default
+    private struct StoreReadError: Error {
+        let message: String
+    }
+
+    private func hashStoreContents(storeURL: URL) throws -> String {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(storeURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+            throw StoreReadError(message: String(cString: sqlite3_errmsg(db)))
+        }
+        func rows(_ sql: String, _ body: (OpaquePointer) -> Void) throws {
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
+                throw StoreReadError(message: String(cString: sqlite3_errmsg(db)))
+            }
+            while sqlite3_step(statement) == SQLITE_ROW { body(statement) }
+        }
+        var tables: [String] = []
+        try rows(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('Z_METADATA', 'Z_MODELCACHE') ORDER BY name"
+        ) { tables.append(String(cString: sqlite3_column_text($0, 0))) }
         var hasher = SHA256()
-        let paths = [
-            storeURL.path,
-            storeURL.path + "-wal",
-            storeURL.path + "-shm",
-            storeURL.path + "-journal",
-        ]
-        for path in paths {
-            hasher.update(data: Data(path.utf8))
-            if files.fileExists(atPath: path) {
-                hasher.update(data: try Data(contentsOf: URL(fileURLWithPath: path)))
-            } else {
-                hasher.update(data: Data("NONE".utf8))
+        for table in tables {
+            hasher.update(data: Data("table \(table)\n".utf8))
+            try rows("SELECT * FROM \"\(table)\" ORDER BY 1") { statement in
+                for column in 0..<sqlite3_column_count(statement) {
+                    let count = Int(sqlite3_column_bytes(statement, column))
+                    if sqlite3_column_type(statement, column) == SQLITE_NULL {
+                        hasher.update(data: Data("NULL|".utf8))
+                    } else if let bytes = sqlite3_column_blob(statement, column) {
+                        hasher.update(data: Data(bytes: bytes, count: count))
+                        hasher.update(data: Data("|".utf8))
+                    } else {
+                        hasher.update(data: Data("EMPTY|".utf8))
+                    }
+                }
+                hasher.update(data: Data("\n".utf8))
             }
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
@@ -134,12 +158,14 @@ struct TutorialNotebookTests {
             env.defaults.removePersistentDomain(forName: env.suiteName)
         }
         let seedURL = try bundledSeedURLOrFallback()
-        let first = try TutorialNotebook.prepare(
-            seedURL: seedURL, storeDirectory: env.root, bundle: .main, defaults: env.defaults, seedVersion: 1
-        )
+        let firstRebuilt = try autoreleasepool {
+            try TutorialNotebook.prepare(
+                seedURL: seedURL, storeDirectory: env.root, bundle: .main, defaults: env.defaults, seedVersion: 1
+            ).rebuilt
+        }
         let initialName = TutorialNotebook.selectedStoreFileName(defaults: env.defaults)
         generatedNames.append(initialName)
-        #expect(first.rebuilt)
+        #expect(firstRebuilt)
         let tutorials = try TutorialCatalog.loadBundled()
         let activeTutorial = tutorials[0].id
         let completedTutorial = tutorials[1].id
@@ -321,7 +347,7 @@ struct TutorialNotebookTests {
 
         let userStoreURL = env.root.appendingPathComponent(instanceStoreName)
         let userAttachmentsDir = PendingAnnotationFileStorage.directory(forContextKey: instanceContextKey)
-        let storeHashBefore = try hashStoreFiles(storeURL: userStoreURL)
+        let storeHashBefore = try hashStoreContents(storeURL: userStoreURL)
         let attachmentsHashBefore = try hashDirectory(userAttachmentsDir)
 
         var session: AppSession? = AppSession(
@@ -354,7 +380,7 @@ struct TutorialNotebookTests {
             contextKey: activeSession.activeAttachmentContextKey
         )
 
-        let storeHashDuringTutorial = try hashStoreFiles(storeURL: userStoreURL)
+        let storeHashDuringTutorial = try hashStoreContents(storeURL: userStoreURL)
         let attachmentsHashDuringTutorial = try hashDirectory(userAttachmentsDir)
         #expect(storeHashBefore == storeHashDuringTutorial)
         #expect(attachmentsHashBefore == attachmentsHashDuringTutorial)
@@ -373,7 +399,7 @@ struct TutorialNotebookTests {
         }
         session = nil
 
-        let storeHashAfter = try hashStoreFiles(storeURL: userStoreURL)
+        let storeHashAfter = try hashStoreContents(storeURL: userStoreURL)
         let attachmentsHashAfter = try hashDirectory(userAttachmentsDir)
         #expect(storeHashBefore == storeHashAfter)
         #expect(attachmentsHashBefore == attachmentsHashAfter)
