@@ -62,6 +62,7 @@ private struct TutorialScreenModifier: ViewModifier {
 private struct TutorialOverlayHostModifier: ViewModifier {
     @Environment(AppSession.self) private var appSession
     let showsCompletionDialog: Bool
+    let isBenchModeHost: Bool
     let onRequestExitConfirm: () -> Void
     @State private var localAnchors: [String: CGRect] = [:]
 
@@ -75,6 +76,7 @@ private struct TutorialOverlayHostModifier: ViewModifier {
                 TutorialOverlayView(
                     anchorFrames: localAnchors,
                     showsCompletionDialog: showsCompletionDialog,
+                    isBenchModeHost: isBenchModeHost,
                     onRequestExitConfirm: onRequestExitConfirm
                 )
             }
@@ -92,11 +94,13 @@ extension View {
 
     func tutorialOverlayHost(
         showsCompletionDialog: Bool = true,
+        isBenchModeHost: Bool = false,
         onRequestExitConfirm: @escaping () -> Void = {}
     ) -> some View {
         modifier(
             TutorialOverlayHostModifier(
                 showsCompletionDialog: showsCompletionDialog,
+                isBenchModeHost: isBenchModeHost,
                 onRequestExitConfirm: onRequestExitConfirm
             )
         )
@@ -107,6 +111,7 @@ struct TutorialOverlayView: View {
     @Environment(AppSession.self) private var appSession
     let anchorFrames: [String: CGRect]
     let showsCompletionDialog: Bool
+    let isBenchModeHost: Bool
     let onRequestExitConfirm: () -> Void
     @State private var errorMessage: String?
 
@@ -114,11 +119,16 @@ struct TutorialOverlayView: View {
         appSession.tutorialEngine
     }
 
+    private var isSuppressedByBenchMode: Bool {
+        !isBenchModeHost && engine.visibleScreens.contains { $0.hasPrefix("benchMode:") }
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let overlayOrigin = geometry.frame(in: .global).origin
             ZStack {
-                if appSession.isTutorialNotebook,
+                if !isSuppressedByBenchMode,
+                   appSession.isTutorialNotebook,
                    engine.isShowingOverlay,
                    let tutorial = engine.activeTutorial,
                    let step = engine.currentStep {
@@ -164,7 +174,8 @@ struct TutorialOverlayView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
-                if showsCompletionDialog,
+                if !isSuppressedByBenchMode,
+                   showsCompletionDialog,
                    appSession.isTutorialNotebook,
                    let finished = engine.completedDialogTutorial {
                     completionModal(for: finished)

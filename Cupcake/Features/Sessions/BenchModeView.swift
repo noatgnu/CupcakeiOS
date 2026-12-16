@@ -21,6 +21,7 @@ struct BenchModeWindowContent: View {
     let windowID: BenchModeWindowID?
 
     @Environment(AppSession.self) private var appSession
+    @Environment(\.dismiss) private var dismiss
     @Query private var sessions: [CachedSession]
     @Query private var protocols: [CachedProtocol]
 
@@ -37,41 +38,53 @@ struct BenchModeWindowContent: View {
     }
 
     var body: some View {
-        if let session {
-            BenchModeView(
-                sessionClientID: session.clientID,
-                sessionServerID: session.serverID,
-                sessionName: session.name ?? "Session",
-                protocols: attachedProtocols,
-                onTakePhoto: { _, _ in },
-                onSaveAudio: { step, fileURL, transcription, language, translation in
-                    let services = appSession.makeSyncServices()
-                    let clientID = try await services.stepAnnotationSync.createAudioAnnotation(
-                        sessionClientID: session.clientID,
-                        stepClientID: step.clientID,
-                        recordedFileURL: fileURL,
-                        transcription: transcription,
-                        language: language,
-                        translation: translation
-                    )
-                    if appSession.isForceOffline {
-                        try? await services.outboxSync.enqueueCreateStepAudioAnnotation(clientID: clientID)
-                    } else {
-                        do {
-                            try await services.stepAnnotationSync.syncLocallyCreatedAudioAnnotation(clientID: clientID)
-                        } catch {
+        Group {
+            if let session {
+                BenchModeView(
+                    sessionClientID: session.clientID,
+                    sessionServerID: session.serverID,
+                    sessionName: session.name ?? "Session",
+                    protocols: attachedProtocols,
+                    onTakePhoto: { _, _ in },
+                    onSaveAudio: { step, fileURL, transcription, language, translation in
+                        let services = appSession.makeSyncServices()
+                        let clientID = try await services.stepAnnotationSync.createAudioAnnotation(
+                            sessionClientID: session.clientID,
+                            stepClientID: step.clientID,
+                            recordedFileURL: fileURL,
+                            transcription: transcription,
+                            language: language,
+                            translation: translation
+                        )
+                        if appSession.isForceOffline {
                             try? await services.outboxSync.enqueueCreateStepAudioAnnotation(clientID: clientID)
+                        } else {
+                            do {
+                                try await services.stepAnnotationSync.syncLocallyCreatedAudioAnnotation(clientID: clientID)
+                            } catch {
+                                try? await services.outboxSync.enqueueCreateStepAudioAnnotation(clientID: clientID)
+                            }
                         }
+                    },
+                    onRefreshTimeKeepers: {
+                        guard let serverID = session.serverID else { return }
+                        let services = appSession.makeSyncServices()
+                        _ = try? await services.timeKeeperSync.fetchTimeKeepers(sessionServerID: serverID)
                     }
-                },
-                onRefreshTimeKeepers: {
-                    guard let serverID = session.serverID else { return }
-                    let services = appSession.makeSyncServices()
-                    _ = try? await services.timeKeeperSync.fetchTimeKeepers(sessionServerID: serverID)
-                }
-            )
-        } else {
-            ContentUnavailableView("Session Not Found", systemImage: "questionmark.square.dashed")
+                )
+            } else {
+                ContentUnavailableView("Session Not Found", systemImage: "questionmark.square.dashed")
+            }
+        }
+        .onChange(of: appSession.isTutorialNotebook) { wasTutorial, isTutorial in
+            if wasTutorial && !isTutorial {
+                dismiss()
+            }
+        }
+        .onChange(of: appSession.dismissBenchModeRequested) { _, requested in
+            if requested {
+                dismiss()
+            }
         }
     }
 }
@@ -201,6 +214,7 @@ struct BenchModeView: View {
     @State private var pendingConfirmation: PendingBenchMutation?
     @State private var lastUndoAction: BenchUndoAction?
     @State private var manualCommandText = ""
+    @FocusState private var isCommandFieldFocused: Bool
     @State private var isShowingCamera = false
     @State private var isShowingAudioRecorder = false
     @State private var isShowingOCRCapture = false
@@ -215,6 +229,7 @@ struct BenchModeView: View {
     @State private var unmatchedScanStandBarcode: String?
     @State private var bindBarcodeTarget: String?
     @State private var registerReagentBarcodeTarget: String?
+    @State private var isShowingTutorialExitConfirm = false
     #if os(macOS)
     @State private var isFloatingOnTop = false
     #endif
@@ -440,6 +455,34 @@ struct BenchModeView: View {
     }
 
     var body: some View {
+        benchNavigationBody
+            .tutorialScreen("benchMode:\(sessionClientID.uuidString.lowercased())")
+            .tutorialOverlayHost(showsCompletionDialog: true, isBenchModeHost: true) {
+                isShowingTutorialExitConfirm = true
+            }
+            .onChange(of: appSession.isTutorialNotebook) { _, isTutorial in
+                if !isTutorial {
+                    dismiss()
+                }
+            }
+            .alert("Exit tutorial?", isPresented: $isShowingTutorialExitConfirm) {
+                Button("Leave Tutorial", role: .destructive) {
+                    Task {
+                        await appSession.exitTutorial()
+                        dismiss()
+                    }
+                }
+                .accessibilityIdentifier("confirmExitTutorialButton")
+                Button("Stay", role: .cancel) {}
+            } message: {
+                Text("Your tutorial progress is saved so you can resume anytime. Leaving returns you to your own notebook.")
+            }
+            #if os(macOS)
+            .frame(minWidth: 780, minHeight: 540)
+            #endif
+    }
+
+    private var benchNavigationBody: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if let entry = currentEntry {
@@ -579,30 +622,40 @@ struct BenchModeView: View {
                 }
             }
             .onKeyPress(.rightArrow) {
+                guard !isCommandFieldFocused else { return .ignored }
                 handleHardwareTrigger(.nextStep)
                 return .handled
             }
             .onKeyPress(.leftArrow) {
+                guard !isCommandFieldFocused else { return .ignored }
                 handleHardwareTrigger(.previousStep)
                 return .handled
             }
             .onKeyPress(.space) {
+                guard !isCommandFieldFocused else { return .ignored }
                 handleHardwareTrigger(.pushToTalkToggle)
                 return .handled
             }
             .onKeyPress(.return) {
+                guard !isCommandFieldFocused else { return .ignored }
                 handleHardwareTrigger(.pushToTalkToggle)
                 return .handled
             }
             .onKeyPress(.escape) {
+                if isCommandFieldFocused {
+                    isCommandFieldFocused = false
+                    return .handled
+                }
                 handleHardwareTrigger(.cancel)
                 return .handled
             }
             .onKeyPress(characters: CharacterSet(charactersIn: "tT")) { _ in
+                guard !isCommandFieldFocused else { return .ignored }
                 handleHardwareTrigger(.toggleTimer)
                 return .handled
             }
             .onKeyPress(characters: CharacterSet(charactersIn: "cC")) { _ in
+                guard !isCommandFieldFocused else { return .ignored }
                 handleHardwareTrigger(.confirm)
                 return .handled
             }
@@ -813,9 +866,6 @@ struct BenchModeView: View {
                 }
             }
         }
-        #if os(macOS)
-        .frame(minWidth: 780, minHeight: 540)
-        #endif
     }
 
     @ViewBuilder
@@ -1031,6 +1081,7 @@ struct BenchModeView: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(currentStepIndex >= orderedSteps.count - 1)
+                .tutorialAnchor("bench.nextStep", setAccessibilityIdentifier: false)
                 .accessibilityIdentifier("benchNextStepButton")
             }
         }
@@ -1229,6 +1280,8 @@ struct BenchModeView: View {
                 HStack(spacing: 10) {
                     TextField("Type a command (e.g. \"Start timer\", \"Note: lysed on ice\")", text: $manualCommandText)
                         .textFieldStyle(.roundedBorder)
+                        .focused($isCommandFieldFocused)
+                        .tutorialAnchor("bench.commandField", setAccessibilityIdentifier: false)
                         .accessibilityIdentifier("benchCommandTextField")
                         .onSubmit {
                             submitManualCommand()
@@ -1290,6 +1343,8 @@ struct BenchModeView: View {
                     HStack(spacing: 8) {
                         TextField("Type a command (e.g. \"Start timer\", \"Note: lysed on ice\")", text: $manualCommandText)
                             .textFieldStyle(.roundedBorder)
+                            .focused($isCommandFieldFocused)
+                            .tutorialAnchor("bench.commandField", setAccessibilityIdentifier: false)
                             .accessibilityIdentifier("benchCommandTextField")
                             .onSubmit {
                                 submitManualCommand()
@@ -1367,6 +1422,7 @@ struct BenchModeView: View {
         let trimmed = manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         manualCommandText = ""
+        isCommandFieldFocused = false
         Task { await handleUtterance(trimmed) }
     }
 

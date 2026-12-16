@@ -395,7 +395,7 @@ struct SessionDetailView: View {
                 }
                 .opacity(annotation.scratched ? 0.5 : 1)
                 .listRowBackground(rowHighlightColor(for: annotation.serverID))
-                .id(annotation.serverID ?? -1)
+                .id(annotation.serverID.map(AnyHashable.init) ?? AnyHashable(annotation.clientID))
                 .swipeActions(edge: .leading) {
                     if let shareURL = deepLinkURL(annotationServerID: annotation.serverID) {
                         ShareLink(item: shareURL) {
@@ -613,7 +613,7 @@ struct SessionDetailView: View {
                         .padding(.leading, showsNotebook ? 14 : 0)
                         .listRowSeparator(showsNotebook ? .hidden : .automatic)
                         .listRowBackground(rowHighlightColor(for: annotation.serverID))
-                        .id(annotation.serverID ?? -1)
+                        .id(annotation.serverID.map(AnyHashable.init) ?? AnyHashable(annotation.clientID))
                         .swipeActions(edge: .leading) {
                             if let shareURL = deepLinkURL(annotationServerID: annotation.serverID) {
                                 ShareLink(item: shareURL) {
@@ -805,6 +805,7 @@ struct SessionDetailView: View {
                     } label: {
                         Label("Bench Mode", systemImage: "mic.badge.plus")
                     }
+                    .tutorialAnchor("session.openBenchMode", setAccessibilityIdentifier: false)
                     .accessibilityIdentifier("openBenchModeButton")
                 }
             }
@@ -1044,7 +1045,7 @@ struct SessionDetailView: View {
             guard let highlightAnnotationServerID else { return }
             try? await Task.sleep(for: .milliseconds(300))
             withAnimation {
-                scrollProxy.scrollTo(highlightAnnotationServerID as Int64, anchor: .center)
+                scrollProxy.scrollTo(AnyHashable(highlightAnnotationServerID), anchor: .center)
             }
             highlightedAnnotationServerID = highlightAnnotationServerID
             try? await Task.sleep(for: .seconds(2))
@@ -1412,6 +1413,11 @@ struct SessionDetailView: View {
     }
 
     private func toggleSessionAnnotationScratched(_ annotation: CachedSessionAnnotation) async {
+        if !appSession.isAuthenticated {
+            annotation.scratched.toggle()
+            try? modelContext.save()
+            return
+        }
         do {
             try await appSession.makeSyncServices().sessionAnnotationSync.setScratched(clientID: annotation.clientID, scratched: !annotation.scratched)
         } catch {
@@ -1430,6 +1436,11 @@ struct SessionDetailView: View {
     }
 
     private func toggleStepAnnotationScratched(_ annotation: CachedStepAnnotation) async {
+        if !appSession.isAuthenticated {
+            annotation.scratched.toggle()
+            try? modelContext.save()
+            return
+        }
         do {
             try await appSession.makeSyncServices().stepAnnotationSync.setScratched(clientID: annotation.clientID, scratched: !annotation.scratched)
         } catch {

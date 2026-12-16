@@ -288,6 +288,7 @@ struct ProtocolDetailView: View {
                     } label: {
                         Label("Add Step", systemImage: "plus")
                     }
+                    .tutorialAnchor("section.addStep", setAccessibilityIdentifier: false)
                     .accessibilityIdentifier("addStepButton")
 
                     if appSession.isEditableInContext(serverID: section.serverID) {
@@ -328,6 +329,7 @@ struct ProtocolDetailView: View {
                 } label: {
                     Label("Add Section", systemImage: "text.badge.plus")
                 }
+                .tutorialAnchor("protocol.addSection", setAccessibilityIdentifier: false)
                 .accessibilityIdentifier("addSectionButton")
             }
         }

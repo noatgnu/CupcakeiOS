@@ -343,6 +343,7 @@ struct StorageListView<SectionPicker: View>: View {
                         Label("Add", systemImage: "plus")
                             .labelStyle(.iconOnly)
                     }
+                    .tutorialAnchor("storage.addReagent", setAccessibilityIdentifier: false)
                     .accessibilityIdentifier("storageAddMenu")
                 }
             }

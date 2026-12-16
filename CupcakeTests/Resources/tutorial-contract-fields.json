@@ -36,7 +36,8 @@
     "quantity": "number",
     "currentQuantity": "number",
     "reagentName": "string",
-    "reagentUnit": "string"
+    "reagentUnit": "string",
+    "storageLocationServerId": "storage_objects"
   },
   "projects": {
     "id": "projects",
@@ -50,6 +51,16 @@
     "jobName": "string",
     "projectId": "projects"
   },
+  "protocols": {
+    "id": "protocols",
+    "title": "string",
+    "isLocallyAuthored": "boolean"
+  },
+  "sections": {
+    "id": "sections",
+    "protocolId": "protocols",
+    "description": "string"
+  },
   "step_reagents": {
     "id": "step_reagents",
     "stepId": "steps",
@@ -60,6 +71,7 @@
   "steps": {
     "id": "steps",
     "sectionId": "sections",
+    "durationSeconds": "number",
     "hasReagentToken": "boolean"
   }
 }

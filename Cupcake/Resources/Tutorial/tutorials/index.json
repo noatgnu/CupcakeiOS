@@ -4,8 +4,12 @@
     "run-a-session",
     "use-a-reagent",
     "project-and-job",
-    "template-reagents"
+    "template-reagents",
+    "author-a-protocol",
+    "bench-mode",
+    "lab-annotations",
+    "manage-inventory"
   ],
   "seedVersion": 2,
-  "seedSHA256": "a568347eb026012521972756cd5358cda6d7dd99e0162ecb429baa1803273bbc"
+  "seedSHA256": "e522634ba280e6d869f600f605472e8f107231b98d18ad8c9c47693e6780519f"
 }

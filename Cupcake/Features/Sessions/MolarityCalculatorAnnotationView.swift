@@ -511,7 +511,23 @@ private struct NumberField: View {
     var units: [(unit: String, baseConversion: Double)] = []
     var identifier: String?
 
-    @State private var text: String = ""
+    @State private var text: String
+    @FocusState private var isFocused: Bool
+
+    init(
+        label: String,
+        value: Binding<Double?>,
+        unit: Binding<String>? = nil,
+        units: [(unit: String, baseConversion: Double)] = [],
+        identifier: String? = nil
+    ) {
+        self.label = label
+        self._value = value
+        self.unit = unit
+        self.units = units
+        self.identifier = identifier
+        self._text = State(initialValue: Self.format(value.wrappedValue))
+    }
 
     var body: some View {
         HStack {
@@ -521,12 +537,18 @@ private struct NumberField: View {
                 #if os(iOS)
                 .keyboardType(.decimalPad)
                 #endif
+                .focused($isFocused)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 100)
                 .accessibilityIdentifier(identifier ?? "")
-                .onAppear { text = Self.format(value) }
-                .onChange(of: text) { _, newValue in value = Double(newValue) }
+                .onChange(of: text) { _, newValue in
+                    let parsed = Double(newValue)
+                    if value != parsed {
+                        value = parsed
+                    }
+                }
                 .onChange(of: value) { _, newValue in
+                    guard !isFocused || newValue == nil else { return }
                     guard Double(text) != newValue else { return }
                     text = Self.format(newValue)
                 }

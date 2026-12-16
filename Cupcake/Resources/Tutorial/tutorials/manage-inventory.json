@@ -1,0 +1,85 @@
+{
+  "id": "manage-inventory",
+  "version": 1,
+  "title": "Manage lab stock and restocking",
+  "summary": "Add a new reagent to a storage location, restock LB Broth Medium with an Add action, and review barcode and QR label tools.",
+  "estimatedMinutes": 4,
+  "steps": [
+    {
+      "id": "open-storage",
+      "title": "Open storage",
+      "body": "Open the Inventory tab (Storage on Android) to browse your lab's storage locations.",
+      "anchor": "tab.inventory",
+      "anchorOverrides": {
+        "android": "tab.storage"
+      },
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "storageList"
+      }
+    },
+    {
+      "id": "open-cold-room",
+      "title": "Open Cold Room Shelf A",
+      "body": "Select \"Cold Room Shelf A\" to view the reagents stored on this shelf.",
+      "anchor": "storage.location.900000001",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "storageLocation:900000001"
+      }
+    },
+    {
+      "id": "add-stored-reagent",
+      "title": "Add a new stored reagent",
+      "body": "Tap Add Reagent (the + menu on Apple, or the flask icon on Android), enter a name, unit, and quantity (for example \"Imidazole\", g, 250), and save.",
+      "anchor": "storage.addReagent",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "stored_reagents",
+        "where": {
+          "storageLocationServerId": {
+            "equals": "900000001"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "open-lb-broth",
+      "title": "Open LB Broth Medium",
+      "body": "Select \"LB Broth Medium\" to inspect its stock history, including the 50 mL Reserve action from Batch 12.",
+      "anchor": "storage.reagent.22222222-0001-4000-8000-000000000001",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "storedReagentDetail:22222222-0001-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "restock-lb-broth",
+      "title": "Record an Add restock action",
+      "body": "Tap Record Action, choose Add, enter a restock amount such as 100, and save to increase the current stock.",
+      "anchor": "reagent.recordAction",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "reagent_actions",
+        "where": {
+          "storedReagentId": {
+            "equals": "22222222-0001-4000-8000-000000000001"
+          },
+          "actionType": {
+            "equals": "add"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "labels-and-scanning",
+      "title": "Barcodes, QR labels, and alerts",
+      "body": "You can bind manufacturer barcodes or NFC tags to stored reagents, export printable QR labels from any reagent page, and set low-stock thresholds to flag items before they run out.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

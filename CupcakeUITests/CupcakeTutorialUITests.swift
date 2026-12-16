@@ -328,6 +328,313 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     @MainActor
+    func testAuthorAProtocolTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("author-a-protocol", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Create a new protocol", in: app))
+        tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
+        let titleField = app.textFields["newProtocolTitleField"].firstMatch
+        XCTAssertTrue(titleField.waitForExistence(timeout: 5))
+        titleField.press()
+        titleField.typeText("Buffer Preparation")
+        app.buttons["createProtocolButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Add a section", in: app))
+        let newProtoRow = elementContainingExcludingTutorialCard("Buffer Preparation", in: app)
+        XCTAssertTrue(newProtoRow.waitForExistence(timeout: 10))
+        newProtoRow.press()
+
+        tapToolbarButton("addSectionButton", label: "Add Section", in: app)
+        XCTAssertTrue(waitForStepTitle("Add a timed step", in: app))
+
+        let addStepButton = app.buttons["addStepButton"].firstMatch
+        if !addStepButton.waitForExistence(timeout: 2) {
+            let newSectionRow = elementContainingExcludingTutorialCard("New Section 1", in: app)
+            XCTAssertTrue(newSectionRow.waitForExistence(timeout: 5))
+            newSectionRow.press()
+        }
+        XCTAssertTrue(addStepButton.waitForExistence(timeout: 5))
+        addStepButton.press()
+
+        let stepDescField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
+        XCTAssertTrue(stepDescField.waitForExistence(timeout: 5))
+        stepDescField.press()
+        stepDescField.typeText("Dissolve Tris in water")
+
+        let durationField = app.textFields["stepDurationField"].firstMatch
+        XCTAssertTrue(durationField.waitForExistence(timeout: 5))
+        durationField.press()
+        durationField.typeText("15")
+        app.buttons["addStepSaveButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Attach a reagent to the step", in: app))
+        let newStepRow = elementContainingExcludingTutorialCard("Dissolve Tris in water", in: app)
+        XCTAssertTrue(newStepRow.waitForExistence(timeout: 10))
+        newStepRow.press()
+
+        let attachButton = app.buttons["attachReagentButton"].firstMatch
+        scrollUntilHittable(attachButton, in: app)
+        XCTAssertTrue(attachButton.waitForExistence(timeout: 10))
+        attachButton.press()
+
+        let nameField = app.textFields["reagentNameField"].firstMatch
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.press()
+        nameField.typeText("Tris")
+
+        let unitPicker = firstExisting(
+            app.popUpButtons["reagentUnitPicker"].firstMatch,
+            app.buttons["reagentUnitPicker"].firstMatch
+        )
+        XCTAssertTrue(unitPicker.waitForExistence(timeout: 5))
+        unitPicker.press()
+        let gOption = firstExisting(
+            app.menuItems["g"].firstMatch,
+            app.buttons["g"].firstMatch,
+            app.staticTexts["g"].firstMatch
+        )
+        XCTAssertTrue(gOption.waitForExistence(timeout: 5))
+        gOption.press()
+
+        let qtyField = app.textFields["reagentQuantityField"].firstMatch
+        XCTAssertTrue(qtyField.waitForExistence(timeout: 5))
+        qtyField.press()
+        qtyField.typeText("12")
+        app.buttons["saveReagentButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "author-a-protocol", in: app)
+    }
+
+    @MainActor
+    func testBenchModeTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("bench-mode", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Rab10 Prep, Batch 12", in: app))
+        tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+
+        let seededSessionRow = elementContainingExcludingTutorialCard(Self.seededSessionName, in: app)
+        XCTAssertTrue(seededSessionRow.waitForExistence(timeout: 10))
+        seededSessionRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Open Bench Mode", in: app))
+        tapToolbarButton("openBenchModeButton", label: "Bench Mode", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Log a note by command", in: app))
+        let commandField = app.textFields["benchCommandTextField"].firstMatch
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        commandField.press()
+        commandField.typeText("note Culture looks clear")
+        app.buttons["benchRunCommandButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Advance and start the timer", in: app))
+        let nextStepButton = app.buttons["benchNextStepButton"].firstMatch
+        XCTAssertTrue(nextStepButton.waitForExistence(timeout: 5))
+        nextStepButton.press()
+
+        let startTimerButton = app.buttons["startStepTimerButton_\(Self.timedStepID)"].firstMatch
+        XCTAssertTrue(startTimerButton.waitForExistence(timeout: 5))
+        startTimerButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Sensors, OCR, and wearables", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "bench-mode", in: app)
+    }
+
+    @MainActor
+    func testLabAnnotationsTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("lab-annotations", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Rab10 Prep, Batch 12", in: app))
+        tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+
+        let seededSessionRow = elementContainingExcludingTutorialCard(Self.seededSessionName, in: app)
+        XCTAssertTrue(seededSessionRow.waitForExistence(timeout: 10))
+        seededSessionRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Save a Calculator annotation", in: app))
+        let addAnnotationButton = app.buttons["addStepAnnotationButton"].firstMatch
+        XCTAssertTrue(addAnnotationButton.waitForExistence(timeout: 10))
+        addAnnotationButton.press()
+
+        let calcKind = app.buttons["annotationKind_calculator"].firstMatch
+        XCTAssertTrue(calcKind.waitForExistence(timeout: 5))
+        calcKind.press()
+
+        app.buttons["calcButton_3"].firstMatch.press()
+        app.buttons["calcButton_×"].firstMatch.press()
+        app.buttons["calcButton_2"].firstMatch.press()
+        app.buttons["calcButton_="].firstMatch.press()
+        app.buttons["saveCalculatorButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Save a Molarity calculation", in: app))
+        XCTAssertTrue(addAnnotationButton.waitForExistence(timeout: 5))
+        addAnnotationButton.press()
+
+        let molarityKind = app.buttons["annotationKind_molarityCalculator"].firstMatch
+        XCTAssertTrue(molarityKind.waitForExistence(timeout: 5))
+        molarityKind.press()
+
+        let concField = app.textFields["molarityConcentrationField"].firstMatch
+        XCTAssertTrue(concField.waitForExistence(timeout: 5))
+        concField.press()
+        concField.typeText("50")
+
+        let volField = app.textFields["molarityVolumeField"].firstMatch
+        volField.press()
+        volField.typeText("100")
+
+        let mwField = app.textFields["molarityMolecularWeightField"].firstMatch
+        mwField.press()
+        mwField.typeText("121.14")
+
+        app.buttons["calculateMolarityButton"].firstMatch.press()
+        app.buttons["saveMolarityButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Scratch a note for the audit trail", in: app))
+        let seededNote = elementContainingExcludingTutorialCard("Inoculated 300 mL", in: app)
+        scrollUntilHittable(seededNote, in: app)
+        XCTAssertTrue(seededNote.waitForExistence(timeout: 10))
+        #if os(macOS)
+        seededNote.rightClick()
+        let scratchItem = firstExisting(
+            app.menuItems["Scratch"].firstMatch,
+            app.buttons["scratchStepAnnotationMenuButton"].firstMatch
+        )
+        XCTAssertTrue(scratchItem.waitForExistence(timeout: 5))
+        scratchItem.press()
+        #else
+        seededNote.swipeLeft()
+        let scratchButton = firstExisting(
+            app.buttons["scratchStepAnnotationButton"].firstMatch,
+            app.buttons["Scratch"].firstMatch
+        )
+        XCTAssertTrue(scratchButton.waitForExistence(timeout: 5))
+        scratchButton.press()
+        #endif
+
+        XCTAssertTrue(waitForStepTitle("Complete experimental records", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "lab-annotations", in: app)
+    }
+
+    @MainActor
+    func testManageInventoryTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("manage-inventory", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open storage", in: app))
+        tapTab("tab_Inventory", fallbackLabel: "Inventory", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Cold Room Shelf A", in: app))
+        let shelfRow = firstExisting(
+            app.buttons["storageLocationRow_Cold Room Shelf A"].firstMatch,
+            elementContainingExcludingTutorialCard("Cold Room Shelf A", in: app)
+        )
+        XCTAssertTrue(shelfRow.waitForExistence(timeout: 10))
+        shelfRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Add a new stored reagent", in: app))
+        let addMenu = firstExisting(
+            app.menuButtons["storageAddMenu"].firstMatch,
+            app.popUpButtons["storageAddMenu"].firstMatch,
+            app.buttons["storageAddMenu"].firstMatch
+        )
+        XCTAssertTrue(addMenu.waitForExistence(timeout: 5))
+        addMenu.press()
+        let addReagentItem = firstExisting(
+            app.menuItems["Add Reagent"].firstMatch,
+            app.buttons["addStoredReagentButton"].firstMatch,
+            app.buttons["Add Reagent"].firstMatch
+        )
+        XCTAssertTrue(addReagentItem.waitForExistence(timeout: 5))
+        addReagentItem.press()
+
+        let nameField = app.textFields["newStoredReagentNameField"].firstMatch
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.press()
+        nameField.typeText("Imidazole")
+
+        let unitPicker = firstExisting(
+            app.popUpButtons["newStoredReagentUnitPicker"].firstMatch,
+            app.buttons["newStoredReagentUnitPicker"].firstMatch
+        )
+        XCTAssertTrue(unitPicker.waitForExistence(timeout: 5))
+        unitPicker.press()
+        let gOption = firstExisting(
+            app.menuItems["g"].firstMatch,
+            app.buttons["g"].firstMatch,
+            app.staticTexts["g"].firstMatch
+        )
+        XCTAssertTrue(gOption.waitForExistence(timeout: 5))
+        gOption.press()
+
+        let qtyField = app.textFields["newStoredReagentQuantityField"].firstMatch
+        XCTAssertTrue(qtyField.waitForExistence(timeout: 5))
+        qtyField.press()
+        qtyField.typeText("250")
+        app.buttons["saveStoredReagentButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Open LB Broth Medium", in: app))
+        let lbRow = firstExisting(
+            app.buttons["storedReagentRow_LB Broth Medium"].firstMatch,
+            elementContainingExcludingTutorialCard("LB Broth Medium", in: app)
+        )
+        scrollUntilHittable(lbRow, in: app)
+        XCTAssertTrue(lbRow.waitForExistence(timeout: 10))
+        lbRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Record an Add restock action", in: app))
+        tapToolbarButton("recordActionButton", label: "Record Action", in: app)
+        tapSegment("Add", in: app)
+
+        let actionQtyField = app.textFields["reagentActionQuantityField"].firstMatch
+        XCTAssertTrue(actionQtyField.waitForExistence(timeout: 5))
+        actionQtyField.press()
+        actionQtyField.typeText("100")
+        app.buttons["saveReagentActionButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Barcodes, QR labels, and alerts", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "manage-inventory", in: app)
+    }
+
+    @MainActor
     func testKeepExploringKeepsTutorialBannerVisible() throws {
         let app = launchInUserOfflineNotebook()
         openTutorialsFromSettings(in: app)
@@ -476,8 +783,43 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     @MainActor
+    private func startTutorial(_ tutorialID: String, in app: XCUIApplication) {
+        let root = settingsWindowRoot(in: app)
+        let startButton = root.buttons["tutorialStartButton_\(tutorialID)"].firstMatch
+        scrollSettingsUntilHittable(startButton, in: root, app: app)
+        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
+        startButton.press()
+    }
+
+    @MainActor
+    private func settingsWindowRoot(in app: XCUIApplication) -> XCUIElement {
+        #if os(macOS)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings")).firstMatch
+        return settingsWindow.exists ? settingsWindow : app
+        #else
+        return app
+        #endif
+    }
+
+    @MainActor
+    private func scrollSettingsUntilHittable(_ element: XCUIElement, in root: XCUIElement, app: XCUIApplication) {
+        for _ in 0..<8 {
+            if element.exists && element.isHittable {
+                return
+            }
+            #if os(macOS)
+            root.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -220)
+            #else
+            app.swipeUp(velocity: .slow)
+            #endif
+        }
+    }
+
+    @MainActor
     private func assertTutorialStatus(_ expected: String, for tutorialID: String, in app: XCUIApplication) {
-        let statusElement = app.staticTexts["tutorialStatus_\(tutorialID)"].firstMatch
+        let root = settingsWindowRoot(in: app)
+        let statusElement = root.staticTexts["tutorialStatus_\(tutorialID)"].firstMatch
+        scrollSettingsUntilHittable(statusElement, in: root, app: app)
         XCTAssertTrue(statusElement.waitForExistence(timeout: 5))
         let actual = (statusElement.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? statusElement.label
         XCTAssertEqual(actual, expected)

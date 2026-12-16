@@ -183,6 +183,9 @@ enum TutorialCompletionEvaluator {
                 }
                 if let name = row.reagentName { map["reagentName"] = .scalar(.string(name)) }
                 if let unit = row.reagentUnit { map["reagentUnit"] = .scalar(.string(unit)) }
+                if let locID = row.storageObjectServerID {
+                    map["storageLocationServerId"] = .scalar(.string(String(locID)))
+                }
                 return map
             }
         case "projects":
@@ -206,6 +209,29 @@ enum TutorialCompletionEvaluator {
                 if let name = row.jobName { map["jobName"] = .scalar(.string(name)) }
                 if let projectID = row.projectClientID {
                     map["projectId"] = .scalar(.string(projectID.uuidString.lowercased()))
+                }
+                return map
+            }
+        case "protocols":
+            let rows = (try? context.fetch(FetchDescriptor<CachedProtocol>())) ?? []
+            return rows.map { row in
+                [
+                    "id": .scalar(.string(row.clientID.uuidString.lowercased())),
+                    "title": .scalar(.string(row.protocolTitle)),
+                    "isLocallyAuthored": .scalar(.bool(row.isLocallyAuthored)),
+                ]
+            }
+        case "sections":
+            let rows = (try? context.fetch(FetchDescriptor<CachedProtocolSection>())) ?? []
+            return rows.map { row in
+                var map: [String: FieldLookupResult] = [
+                    "id": .scalar(.string(row.clientID.uuidString.lowercased())),
+                ]
+                if let protoID = row.protocolModel?.clientID {
+                    map["protocolId"] = .scalar(.string(protoID.uuidString.lowercased()))
+                }
+                if let desc = row.sectionDescription {
+                    map["description"] = .scalar(.string(desc))
                 }
                 return map
             }
@@ -234,6 +260,9 @@ enum TutorialCompletionEvaluator {
                 ]
                 if let sectionID = row.section?.clientID {
                     map["sectionId"] = .scalar(.string(sectionID.uuidString.lowercased()))
+                }
+                if let duration = row.stepDuration, duration > 0 {
+                    map["durationSeconds"] = .scalar(.number(Double(duration)))
                 }
                 return map
             }

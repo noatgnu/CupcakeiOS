@@ -1,0 +1,77 @@
+{
+  "id": "bench-mode",
+  "version": 1,
+  "title": "Use hands-free Bench Mode",
+  "summary": "Launch Bench Mode on a session, log a bench note by command, start a step timer, and explore sensors and wearables.",
+  "estimatedMinutes": 5,
+  "steps": [
+    {
+      "id": "open-seeded-session",
+      "title": "Open Rab10 Prep, Batch 12",
+      "body": "Open the Sessions tab and select \"Rab10 Prep, Batch 12\" to launch hands-free Bench Mode.",
+      "anchor": "tab.sessions",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "sessionDetail:33333333-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "launch-bench-mode",
+      "title": "Open Bench Mode",
+      "body": "Tap Bench Mode in the toolbar for a large-text, step-by-step workspace built for gloved hands at the bench.",
+      "anchor": "session.openBenchMode",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "benchMode:33333333-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "log-bench-note",
+      "title": "Log a note by command",
+      "body": "Type a command such as \"note Culture looks clear\" in the command box and run it. At the bench you can speak the same command with push-to-talk or wake word.",
+      "anchor": "bench.commandField",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "annotations",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "annotationType": {
+            "equals": "text"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "start-bench-timer",
+      "title": "Advance and start the timer",
+      "body": "Move to step 2 with Next step and start the 4-hour incubation timer (tap Start or run the command \"start timer\"). Timer alerts are simulated in the tutorial.",
+      "anchor": "bench.nextStep",
+      "completion": {
+        "kind": "recordExists",
+        "entity": "time_keepers",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "stepId": {
+            "equals": "11111111-0002-4000-8000-000000010002"
+          },
+          "started": {
+            "equals": true
+          }
+        }
+      }
+    },
+    {
+      "id": "bench-sensors-and-wearables",
+      "title": "Sensors, OCR, and wearables",
+      "body": "From Bench Mode you can connect BLE lab sensors (scans are simulated in the tutorial), capture instrument readouts with OCR, scan reagent barcodes continuously, and sync the active step to an Apple Watch or Wear OS companion.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

@@ -96,6 +96,7 @@ struct ProtocolListView: View {
                         Label("New Protocol", systemImage: "plus")
                     }
                     .labelStyle(.iconOnly)
+                    .tutorialAnchor("protocols.newProtocol", setAccessibilityIdentifier: false)
                     .accessibilityIdentifier("newProtocolButton")
                 }
                 if appSession.isAuthenticated {

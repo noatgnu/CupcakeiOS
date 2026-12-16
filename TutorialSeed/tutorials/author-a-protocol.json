@@ -1,0 +1,70 @@
+{
+  "id": "author-a-protocol",
+  "version": 1,
+  "title": "Author a protocol from scratch",
+  "summary": "Create a new protocol, add a section, write a timed step, and attach a reagent offline.",
+  "estimatedMinutes": 5,
+  "steps": [
+    {
+      "id": "open-protocols",
+      "title": "Open Protocols",
+      "body": "Open the Protocols tab to create a new protocol alongside the sample Rab10 protocol.",
+      "anchor": "tab.protocols",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "protocolList"
+      }
+    },
+    {
+      "id": "create-protocol",
+      "title": "Create a new protocol",
+      "body": "Tap New Protocol, enter a title such as \"Buffer Preparation\", and create it.",
+      "anchor": "protocols.newProtocol",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "protocols",
+        "where": {},
+        "delta": 1
+      }
+    },
+    {
+      "id": "add-section",
+      "title": "Add a section",
+      "body": "Open your new protocol and tap Add Section to organize related steps together.",
+      "anchor": "protocol.addSection",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "sections",
+        "where": {},
+        "delta": 1
+      }
+    },
+    {
+      "id": "add-timed-step",
+      "title": "Add a timed step",
+      "body": "Open your new section, tap Add Step, enter instructions and a duration in minutes (for example 15), and save. Timed steps provide interactive timers during sessions.",
+      "anchor": "section.addStep",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "steps",
+        "where": {
+          "durationSeconds": {
+            "notNull": true
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "attach-reagent-to-step",
+      "title": "Attach a reagent to the step",
+      "body": "Open your new step (or its step actions menu on Android) and attach a reagent with a unit and quantity. Once attached, you can reference it with dynamic tokens.",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "step_reagents",
+        "where": {},
+        "delta": 1
+      }
+    }
+  ]
+}

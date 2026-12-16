@@ -1,0 +1,77 @@
+{
+  "id": "lab-annotations",
+  "version": 1,
+  "title": "Calculations and audit trail",
+  "summary": "Record Calculator and Molarity Calculator results on a step, scratch an entry without erasing history, and inspect audio transcripts.",
+  "estimatedMinutes": 5,
+  "steps": [
+    {
+      "id": "open-seeded-session",
+      "title": "Open Rab10 Prep, Batch 12",
+      "body": "Open the Sessions tab and select \"Rab10 Prep, Batch 12\". Step 1 includes a text note and colony photo, and step 2 includes an audio clip with a transcript.",
+      "anchor": "tab.sessions",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "sessionDetail:33333333-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "add-calculator-note",
+      "title": "Save a Calculator annotation",
+      "body": "On step 1 in \"Overnight culture\", tap Add Annotation, choose Calculator, evaluate a calculation (for example 300 x 2 =), and tap Save.",
+      "anchor": "session.addTextNote",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "annotations",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "annotationType": {
+            "equals": "calculator"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "add-molarity-note",
+      "title": "Save a Molarity calculation",
+      "body": "Tap Add Annotation again and choose Molarity Calculator. Enter any three values (such as 50 mM, 100 mL, and molecular weight 121.14), tap Calculate, and save.",
+      "anchor": "session.addTextNote",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "annotations",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "annotationType": {
+            "equals": "mcalculator"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "scratch-note",
+      "title": "Scratch a note for the audit trail",
+      "body": "Lab notebooks strike through superseded notes instead of deleting them. Scratch the seeded inoculation note on step 1 (swipe or context-click on Apple, or use the note actions menu on Android).",
+      "completion": {
+        "kind": "fieldEquals",
+        "entity": "annotations",
+        "id": "33333333-0001-4000-8000-000000000001",
+        "field": "scratched",
+        "value": true
+      }
+    },
+    {
+      "id": "audit-trail-review",
+      "title": "Complete experimental records",
+      "body": "Scratched annotations stay dimmed in the step log and can be hidden or unscratched at any time. Calculation histories, sketches, photos, and transcribed audio clips all stay linked to their step and travel inside offline backups.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

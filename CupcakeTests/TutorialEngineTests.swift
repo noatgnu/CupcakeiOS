@@ -21,13 +21,19 @@ struct TutorialEngineTests {
         return (root, defaults, suiteName)
     }
 
-    @Test func parsesAllFourBundledTutorialJSONFiles() throws {
+    @Test func parsesAllEightBundledTutorialJSONFiles() throws {
         let tutorials = try TutorialCatalog.loadBundled()
-        #expect(tutorials.map(\.id) == ["run-a-session", "use-a-reagent", "project-and-job", "template-reagents"])
-        #expect(tutorials[0].steps.count == 8)
-        #expect(tutorials[1].steps.count == 5)
-        #expect(tutorials[2].steps.count == 5)
-        #expect(tutorials[3].steps.count == 6)
+        #expect(tutorials.map(\.id) == [
+            "run-a-session",
+            "use-a-reagent",
+            "project-and-job",
+            "template-reagents",
+            "author-a-protocol",
+            "bench-mode",
+            "lab-annotations",
+            "manage-inventory",
+        ])
+        #expect(tutorials.map { $0.steps.count } == [8, 5, 5, 6, 5, 5, 5, 6])
         #expect(tutorials[1].steps[0].resolvedAnchor == "tab.inventory")
     }
 
@@ -191,6 +197,44 @@ struct TutorialEngineTests {
         step.stepDescription = "<p>Add %\(stepReagent.clientID.uuidString.lowercased()).scaled_quantity% mg</p>"
         try context.save()
         #expect(TutorialCompletionEvaluator.isComplete(tokenCondition, visibleScreens: [], baselineCount: nil, in: container))
+
+        #expect(TutorialCompletionEvaluator.isComplete(
+            .recordExists(entity: "protocols", whereConditions: ["isLocallyAuthored": .equals(.bool(true))]),
+            visibleScreens: [],
+            baselineCount: nil,
+            in: container
+        ))
+        #expect(TutorialCompletionEvaluator.isComplete(
+            .recordExists(entity: "sections", whereConditions: ["protocolId": .equals(.string(proto.clientID.uuidString.lowercased()))]),
+            visibleScreens: [],
+            baselineCount: nil,
+            in: container
+        ))
+        let timedStepCondition = TutorialCompletion.recordExists(
+            entity: "steps",
+            whereConditions: ["durationSeconds": .notNull(true)]
+        )
+        #expect(!TutorialCompletionEvaluator.isComplete(timedStepCondition, visibleScreens: [], baselineCount: nil, in: container))
+        step.stepDuration = 900
+        try context.save()
+        #expect(TutorialCompletionEvaluator.isComplete(timedStepCondition, visibleScreens: [], baselineCount: nil, in: container))
+
+        let shelfReagent = CachedStoredReagent(
+            reagentClientID: reagent.clientID,
+            reagentName: "Imidazole",
+            reagentUnit: "g",
+            storageObjectServerID: 900000001,
+            quantity: 250,
+            currentQuantity: 250
+        )
+        context.insert(shelfReagent)
+        try context.save()
+        #expect(TutorialCompletionEvaluator.isComplete(
+            .recordExists(entity: "stored_reagents", whereConditions: ["storageLocationServerId": .equals(.string("900000001"))]),
+            visibleScreens: [],
+            baselineCount: nil,
+            in: container
+        ))
 
         #expect(!TutorialCompletionEvaluator.isComplete(.manual, visibleScreens: ["protocolList"], baselineCount: nil, in: container))
     }
