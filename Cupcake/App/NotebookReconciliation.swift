@@ -782,26 +782,7 @@ enum NotebookReconciliation {
 
         let removedIDs = Set(toEnqueue.map(\.id)).union(discardedOperationIDs)
         let remainingOps = restoredMetadata.pausedPendingOperations.filter { !removedIDs.contains($0.id) }
-        var updatedCounts = restoredMetadata.recordCounts
-        if remainingOps.isEmpty {
-            updatedCounts.removeValue(forKey: "pending_operations")
-        } else {
-            updatedCounts["pending_operations"] = remainingOps.count
-        }
-        let updatedMetadata = RestoredNotebookMetadata(
-            id: restoredMetadata.id,
-            label: restoredMetadata.label,
-            storeFileName: restoredMetadata.storeFileName,
-            restoredAt: restoredMetadata.restoredAt,
-            sourcePlatform: restoredMetadata.sourcePlatform,
-            sourceAppVersion: restoredMetadata.sourceAppVersion,
-            sourceSchemaVersion: restoredMetadata.sourceSchemaVersion,
-            sourceBaseURL: restoredMetadata.sourceBaseURL,
-            sourceUsername: restoredMetadata.sourceUsername,
-            excludedAttachmentIDs: restoredMetadata.excludedAttachmentIDs,
-            pausedPendingOperations: remainingOps,
-            recordCounts: updatedCounts
-        )
+        let updatedMetadata = withPausedOperations(remainingOps, from: restoredMetadata)
         try updatedMetadata.save(forStoreURL: restoredStoreURL)
 
         let actualDiscarded = discardedOperationIDs.subtracting(Set(toEnqueue.map(\.id))).filter { id in
@@ -909,6 +890,49 @@ enum NotebookReconciliation {
             operation: op,
             disposition: .ready,
             reason: "Ready to enqueue into the target server outbox."
+        )
+    }
+
+    static func moveBack(
+        _ operations: [PortablePendingOperationV1],
+        restoredMetadata: RestoredNotebookMetadata,
+        restoredStoreURL: URL
+    ) throws -> RestoredNotebookMetadata {
+        let current = RestoredNotebookMetadata.load(forStoreURL: restoredStoreURL) ?? restoredMetadata
+        let existingIDs = Set(current.pausedPendingOperations.map(\.id))
+        let returning = operations.filter { !existingIDs.contains($0.id) }
+        guard !returning.isEmpty else { return current }
+        let merged = (current.pausedPendingOperations + returning).enumerated().sorted { lhs, rhs in
+            (lhs.element.createdAtUnixMs, lhs.offset) < (rhs.element.createdAtUnixMs, rhs.offset)
+        }.map(\.element)
+        let updated = withPausedOperations(merged, from: current)
+        try updated.save(forStoreURL: restoredStoreURL)
+        return updated
+    }
+
+    private static func withPausedOperations(
+        _ operations: [PortablePendingOperationV1],
+        from metadata: RestoredNotebookMetadata
+    ) -> RestoredNotebookMetadata {
+        var counts = metadata.recordCounts
+        if operations.isEmpty {
+            counts.removeValue(forKey: "pending_operations")
+        } else {
+            counts["pending_operations"] = operations.count
+        }
+        return RestoredNotebookMetadata(
+            id: metadata.id,
+            label: metadata.label,
+            storeFileName: metadata.storeFileName,
+            restoredAt: metadata.restoredAt,
+            sourcePlatform: metadata.sourcePlatform,
+            sourceAppVersion: metadata.sourceAppVersion,
+            sourceSchemaVersion: metadata.sourceSchemaVersion,
+            sourceBaseURL: metadata.sourceBaseURL,
+            sourceUsername: metadata.sourceUsername,
+            excludedAttachmentIDs: metadata.excludedAttachmentIDs,
+            pausedPendingOperations: operations,
+            recordCounts: counts
         )
     }
 

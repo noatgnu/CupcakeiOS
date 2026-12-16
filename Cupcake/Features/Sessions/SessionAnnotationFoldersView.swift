@@ -1,3 +1,4 @@
+import CupcakeModels
 import CupcakeNetworking
 import CupcakeSync
 import CupcakeTranscription
@@ -43,7 +44,10 @@ struct SessionAnnotationFoldersView: View {
                     Button {
                         enterFolder(folder)
                     } label: {
-                        Label(folder.folderName, systemImage: "folder")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(folder.folderName, systemImage: "folder")
+                            RecordAuthorLine(kind: .annotationFolder, serverID: folder.id)
+                        }
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("annotationFolderRow_\(folder.folderName)")
@@ -75,10 +79,13 @@ struct SessionAnnotationFoldersView: View {
                 }
             } rows: {
                 ForEach(annotations) { annotation in
-                    if annotation.annotationType == "audio" {
-                        Label(annotation.transcription.map(WebVTTFormatter.extractPlainText) ?? "Audio note", systemImage: "waveform")
-                    } else {
-                        Text(annotation.annotation)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if annotation.annotationType == "audio" {
+                            Label(annotation.transcription.map(WebVTTFormatter.extractPlainText) ?? "Audio note", systemImage: "waveform")
+                        } else {
+                            Text(annotation.annotation)
+                        }
+                        RecordAuthorLine(kind: .folderAnnotation, serverID: annotation.id)
                     }
                 }
             }

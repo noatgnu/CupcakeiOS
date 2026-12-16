@@ -4064,6 +4064,33 @@ struct SyncServiceTests {
         #expect(folders.first?.folderName == "Root Folder")
     }
 
+    @Test("Folder sync records the owner of each folder and folder note")
+    func fetchChildrenRecordsFolderAndNoteOwners() async throws {
+        StubURLProtocol.handler = { request in
+            let json = Data("""
+            {"folders": [{"id": 5, "folder_name": "Child Folder", "parent_folder": 4, "full_path": "Root/Child",
+                          "child_folders_count": 0, "annotations_count": 0, "can_edit": true, "can_delete": true,
+                          "owner": 3, "owner_name": "Jane Doe"}],
+             "annotations": [{"id": 9, "annotation": "Folder note", "annotation_type": "text", "folder": 5,
+                              "transcribed": false, "transcription": null, "language": null, "translation": null,
+                              "owner": 4, "owner_name": "john.doe"},
+                             {"id": 10, "annotation": "Ownerless", "annotation_type": "text", "folder": 5,
+                              "transcribed": false, "transcription": null, "language": null, "translation": null}]}
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let container = try makeInMemoryContainer(for: [CachedAnnotationFolder.self, CachedFolderAnnotation.self])
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        _ = try await AnnotationFolderSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
+            .fetchChildren(folderServerID: 4)
+
+        let context = ModelContext(container)
+        #expect(context.recordAuthor(.annotationFolder, serverID: 5)?.authorUsername == "Jane Doe")
+        #expect(context.recordAuthor(.folderAnnotation, serverID: 9)?.authorServerID == 4)
+        #expect(context.recordAuthor(.folderAnnotation, serverID: 10) == nil)
+    }
+
     @Test("AnnotationFolderSyncService.fetchChildren decodes both nested folders and annotations")
     func fetchChildrenDecodesFoldersAndAnnotations() async throws {
         StubURLProtocol.handler = { request in

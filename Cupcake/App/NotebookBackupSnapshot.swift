@@ -376,20 +376,22 @@ enum NotebookBackupSnapshot {
                 throw Failure.duplicateIdentifier
             }
         }
+        let annotationFolderAuthors = context.recordAuthors(.annotationFolder)
         let annotationFolders = try folderModels.map { folder in
             try PortableAnnotationFolderRecordV1(
                 exporting: folder,
                 resolvedParentID: folder.parentFolderServerID.flatMap { folderIDsByServerID[$0] },
                 resolvedSessionID: folder.sessionServerID.flatMap { sessionIDsByServerID[$0] }
-            )
+            ).authored(by: annotationFolderAuthors[folder.serverID])
         }
         _ = try uniqueIDs(annotationFolders.map(\.id))
 
+        let folderAnnotationAuthors = context.recordAuthors(.folderAnnotation)
         let folderAnnotations = try context.fetch(FetchDescriptor<CachedFolderAnnotation>()).map { item in
             try PortableFolderAnnotationRecordV1(
                 exporting: item,
                 resolvedFolderID: folderIDsByServerID[item.folderServerID]
-            )
+            ).authored(by: folderAnnotationAuthors[item.serverID])
         }
         _ = try uniqueIDs(folderAnnotations.map(\.id))
 

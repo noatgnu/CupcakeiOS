@@ -247,6 +247,114 @@ struct NotebookReconciliationTests {
         #expect(NotebookReconciliation.operationsNeedingAccountApproval(in: gated).isEmpty)
     }
 
+    @Test func aRefusedChangeMovedBackCanBeRelinkedAndAppliedAgain() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-reconcile-move-back-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let targetInstance = KnownInstance(label: "Lab", baseURLString: "https://lab.example.org", lastUsername: "jane.doe")
+        let targetStoreURL = root.appendingPathComponent(targetInstance.storeFileName)
+        let restoredID = UUID()
+        let restoredStoreName = RestoredNotebookSummary.storeFileName(for: restoredID)
+        let restoredStoreURL = root.appendingPathComponent(restoredStoreName)
+
+        let protocolID = UUID(), sectionID = UUID(), stepID = UUID()
+        let goneSessionID = UUID(), sameProtocolSessionID = UUID(), otherSessionID = UUID()
+        let noteID = UUID()
+        func insertProtocol(_ ctx: ModelContext) {
+            let proto = CachedProtocol(clientID: protocolID, serverID: 9, protocolTitle: "Lysis", enabled: true)
+            let section = CachedProtocolSection(clientID: sectionID, serverID: 19, order: 0, protocolModel: proto)
+            let step = CachedProtocolStep(clientID: stepID, serverID: 29, stepDescription: "Spin", order: 0, section: section)
+            proto.sections = [section]
+            section.steps = [step]
+            ctx.insert(proto)
+        }
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+        try autoreleasepool {
+            let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)]))
+            insertProtocol(ctx)
+            ctx.insert(CachedSession(clientID: goneSessionID, serverID: 501, name: "Gone", enabled: true, isRunning: nil, status: "active", protocolServerIDs: [9]))
+            ctx.insert(CachedStepAnnotation(clientID: noteID, sessionClientID: goneSessionID, stepClientID: stepID, annotationText: "Pellet looked small", annotationType: "text"))
+            try ctx.save()
+        }
+        try autoreleasepool {
+            let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: targetStoreURL)]))
+            insertProtocol(ctx)
+            ctx.insert(CachedSession(clientID: sameProtocolSessionID, serverID: 600, name: "Run 2", enabled: true, isRunning: nil, status: "active", protocolServerIDs: [9]))
+            ctx.insert(CachedSession(clientID: otherSessionID, serverID: 700, name: "Unrelated", enabled: true, isRunning: nil, status: "active", protocolServerIDs: [3]))
+            ctx.insert(CachedSession(clientID: goneSessionID, serverID: 501, name: "Gone", enabled: true, isRunning: nil, status: "active", protocolServerIDs: [9]))
+            try ctx.save()
+        }
+
+        let noteOp = try PortablePendingOperationV1(exporting: OutboxEntry(
+            operationType: OutboxOperationType.createTextAnnotation.rawValue,
+            payloadJSON: Data("{}".utf8),
+            relatedClientID: noteID,
+            sequence: 1
+        ))
+        let metadata = RestoredNotebookMetadata(
+            id: restoredID,
+            label: "Restored",
+            storeFileName: restoredStoreName,
+            restoredAt: Date(),
+            sourcePlatform: .apple,
+            sourceAppVersion: "1.0",
+            sourceSchemaVersion: "1.0.0",
+            sourceBaseURL: "https://lab.example.org",
+            sourceUsername: "jane.doe",
+            excludedAttachmentIDs: [],
+            pausedPendingOperations: [noteOp],
+            recordCounts: [:]
+        )
+        try metadata.save(forStoreURL: restoredStoreURL)
+
+        let first = try NotebookReconciliation.apply(
+            restoredMetadata: metadata,
+            restoredStoreURL: restoredStoreURL,
+            targetInstance: targetInstance,
+            targetStoreURL: targetStoreURL,
+            approvedOperationIDs: [noteOp.id]
+        )
+        #expect(first.enqueuedOperationIDs == [noteOp.id])
+        #expect(first.updatedMetadata.pausedPendingOperations.isEmpty)
+        try autoreleasepool {
+            let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: targetStoreURL)]))
+            for entry in try ctx.fetch(FetchDescriptor<OutboxEntry>()) {
+                ctx.delete(entry)
+            }
+            try ctx.save()
+        }
+
+        let movedBack = try NotebookReconciliation.moveBack([noteOp], restoredMetadata: metadata, restoredStoreURL: restoredStoreURL)
+        #expect(movedBack.pausedPendingOperations.map(\.id) == [noteOp.id])
+        #expect(movedBack.recordCounts["pending_operations"] == 1)
+        #expect(RestoredNotebookMetadata.load(forStoreURL: restoredStoreURL)?.pausedPendingOperations.map(\.id) == [noteOp.id])
+        let again = try NotebookReconciliation.moveBack([noteOp], restoredMetadata: metadata, restoredStoreURL: restoredStoreURL)
+        #expect(again.pausedPendingOperations.count == 1)
+
+        let gone = NotebookReconciliation.ServerParent(type: "session", id: 501, needsChange: true)
+        let options = try NotebookReconciliation.relinkOptions(for: noteOp, blockedBy: gone, restoredStoreURL: restoredStoreURL, targetStoreURL: targetStoreURL)
+        #expect(options.map(\.parent.id) == [600])
+        let relink = NotebookReconciliation.Relink(parentClientID: sameProtocolSessionID, parent: options[0].parent, label: "Run 2", replacedParent: gone)
+        let second = try NotebookReconciliation.apply(
+            restoredMetadata: movedBack,
+            restoredStoreURL: restoredStoreURL,
+            targetInstance: targetInstance,
+            targetStoreURL: targetStoreURL,
+            approvedOperationIDs: [noteOp.id],
+            relinks: [noteOp.id: relink]
+        )
+        #expect(second.enqueuedOperationIDs == [noteOp.id])
+        #expect(second.updatedMetadata.pausedPendingOperations.isEmpty)
+        try autoreleasepool {
+            let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: targetStoreURL)]))
+            let notes = try ctx.fetch(FetchDescriptor<CachedStepAnnotation>(predicate: #Predicate { $0.clientID == noteID }))
+            #expect(notes.count == 1)
+            #expect(notes.first?.sessionClientID == sameProtocolSessionID)
+            #expect(try ctx.fetch(FetchDescriptor<OutboxEntry>()).map { $0.id.uuidString.lowercased() } == [noteOp.id.lowercased()])
+        }
+    }
+
     @Test func relinksANoteFromAGoneSessionToAnotherSessionOfTheSameProtocol() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-reconcile-relink-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

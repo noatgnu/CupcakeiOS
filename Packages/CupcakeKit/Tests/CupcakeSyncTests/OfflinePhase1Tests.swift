@@ -439,6 +439,34 @@ extension SyncServiceTests {
         #expect(try outboxEntries(in: container).count == 2)
     }
 
+    @Test("An idempotency 409 keeps the change waiting, and any other 409 still fails")
+    func idempotencyConflictWaitsOtherConflictFails() async throws {
+        nonisolated(unsafe) var body = #"{"detail": "A request with this Idempotency-Key is still being processed. Retry shortly."}"#
+        StubURLProtocol.handler = { request in
+            let path = request.url!.path
+            if (path.hasSuffix("/sessions") || path.hasSuffix("/sessions/")) && request.httpMethod == "POST" {
+                return (HTTPURLResponse(url: request.url!, statusCode: 409, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+            }
+            throw URLError(.badURL)
+        }
+        let container = try makePhase1FullContainer()
+        let (session, _) = try makeSessionWithTimer(in: container)
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let services = makeOutbox(container: container, apiClient: apiClient)
+        try await services.outbox.enqueueCreateSession(clientID: session.clientID)
+
+        await services.outbox.replayPending()
+        var entry = try #require(try outboxEntries(in: container).first)
+        #expect(entry.status == OutboxEntryStatus.pending.rawValue)
+        #expect(try await services.outbox.outcomes(for: [entry.id])[entry.id] == .waiting(OutboxService.stillProcessingReason))
+
+        body = #"{"detail": "A session with this name already exists."}"#
+        await services.outbox.replayPending()
+        entry = try #require(try outboxEntries(in: container).first)
+        #expect(entry.status == OutboxEntryStatus.failed.rawValue)
+        #expect(entry.lastError == "A session with this name already exists.")
+    }
+
     @Test("A server error keeps the parent retrying and the child waiting")
     func serverErrorKeepsParentRetrying() async throws {
         nonisolated(unsafe) var sessionPosts = 0

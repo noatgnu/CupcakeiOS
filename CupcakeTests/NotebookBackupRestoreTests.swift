@@ -518,6 +518,10 @@ struct NotebookBackupRestoreTests {
             context.insert(CachedSessionAnnotation(serverID: 701, sessionClientID: session.clientID, annotationText: "Unknown author", annotationType: "text", order: 1, createdAt: "2026-12-01T10:01:00Z"))
             context.setRecordAuthor(.session, serverID: 70, authorServerID: 3, authorUsername: "jane.doe")
             context.setRecordAuthor(.sessionAnnotation, serverID: 700, authorServerID: 4, authorUsername: "john.doe")
+            context.insert(CachedAnnotationFolder(serverID: 800, folderName: "Gel images"))
+            context.insert(CachedFolderAnnotation(serverID: 801, folderServerID: 800, annotationText: "Lane 3 smeared"))
+            context.setRecordAuthor(.annotationFolder, serverID: 800, authorServerID: 3, authorUsername: "Jane Doe")
+            context.setRecordAuthor(.folderAnnotation, serverID: 801, authorServerID: 4, authorUsername: "john.doe")
             try context.save()
         }
 
@@ -578,6 +582,8 @@ struct NotebookBackupRestoreTests {
             #expect(context.recordAuthor(.sessionAnnotation, serverID: 700)?.authorUsername == "john.doe")
             #expect(context.recordAuthor(.sessionAnnotation, serverID: 700)?.authorServerID == 4)
             #expect(context.recordAuthor(.sessionAnnotation, serverID: 701) == nil)
+            #expect(context.recordAuthor(.annotationFolder, serverID: 800)?.authorUsername == "Jane Doe")
+            #expect(context.recordAuthor(.folderAnnotation, serverID: 801)?.authorServerID == 4)
         }
 
         RestoredNotebookRegistry.add(restored.metadata.summary, defaults: defaults)

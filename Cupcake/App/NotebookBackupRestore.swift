@@ -209,6 +209,7 @@ enum NotebookBackupRestore {
         var counts: [String: Int] {
             var dict: [String: Int] = [:]
             let pairs: [(String, Int)] = [
+                ("notebook_provenance", provenance.count),
                 ("projects", projects.count),
                 ("lab_groups", labGroups.count),
                 ("storage_objects", storageObjects.count),
@@ -929,6 +930,7 @@ enum NotebookBackupRestore {
 
         for record in decoded.annotationFolders {
             guard let serverID = Int64(record.sourceServerId) else { throw Failure.malformedBackup }
+            context.setRecordAuthor(.annotationFolder, serverID: serverID, authorServerID: record.createdByServerId.flatMap(Int64.init), authorUsername: record.createdByUsername)
             context.insert(CachedAnnotationFolder(
                 serverID: serverID,
                 folderName: record.folderName,
@@ -944,6 +946,7 @@ enum NotebookBackupRestore {
         for record in decoded.folderAnnotations {
             guard let serverID = Int64(record.sourceServerId),
                   let folderServerID = Int64(record.folderServerId) else { throw Failure.malformedBackup }
+            context.setRecordAuthor(.folderAnnotation, serverID: serverID, authorServerID: record.createdByServerId.flatMap(Int64.init), authorUsername: record.createdByUsername)
             context.insert(CachedFolderAnnotation(
                 serverID: serverID,
                 folderServerID: folderServerID,

@@ -28,6 +28,7 @@ struct ReconcileRestoredNotebookSheet: View {
     @State private var sendState: SendState = .idle
     @State private var sendRows: [SendRow] = []
     @State private var targetServices: SyncServices?
+    @State private var movedBackCount = 0
 
     enum SendState: Equatable {
         case idle
@@ -455,6 +456,12 @@ struct ReconcileRestoredNotebookSheet: View {
                 ForEach(sendRows.filter { $0.outcome != .sent }) { row in
                     sendRowView(row, result: result, target: target)
                 }
+                if movedBackCount > 0 {
+                    Text("\(movedBackCount == 1 ? "1 change was" : "\(movedBackCount) changes were") moved back to \(metadata.label). Open Review again from \(metadata.label) to relink it to another record or discard it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("movedBackReplayedChanges")
+                }
                 if sendRows.contains(where: { if case .waiting = $0.outcome { return true } else { return false } }) {
                     Button("Send Again") {
                         Task { await sendNow(result: result, target: target) }
@@ -484,6 +491,12 @@ struct ReconcileRestoredNotebookSheet: View {
                         Task { await retry(row, result: result, target: target) }
                     }
                     .accessibilityIdentifier("retryReplayedChange_\(row.id)")
+                    if canMoveBack(row) {
+                        Button("Move Back") {
+                            Task { await moveBack(row) }
+                        }
+                        .accessibilityIdentifier("moveBackReplayedChange_\(row.id)")
+                    }
                     Button("Discard", role: .destructive) {
                         Task { await discard(row) }
                     }
@@ -559,6 +572,24 @@ struct ReconcileRestoredNotebookSheet: View {
         guard let services = targetServices else { return }
         try? await services.outboxSync.retry(entryID: row.entryID)
         await sendNow(result: result, target: target)
+    }
+
+    private func canMoveBack(_ row: SendRow) -> Bool {
+        metadata.pausedPendingOperations.contains { $0.id == row.id }
+    }
+
+    private func moveBack(_ row: SendRow) async {
+        guard let services = targetServices,
+              let operation = metadata.pausedPendingOperations.first(where: { $0.id == row.id }) else { return }
+        do {
+            let updated = try NotebookReconciliation.moveBack([operation], restoredMetadata: metadata, restoredStoreURL: restoredStoreURL)
+            appSession.refreshRestoredNotebookMetadata(updated)
+            try await services.outboxSync.discard(entryID: row.entryID)
+            sendRows.removeAll { $0.id == row.id }
+            movedBackCount += 1
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func discard(_ row: SendRow) async {

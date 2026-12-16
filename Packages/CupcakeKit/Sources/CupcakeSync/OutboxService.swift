@@ -19,6 +19,7 @@ public enum OutboxOutcome: Sendable, Equatable {
 
 public actor OutboxService {
     public static let parentRejectedReason = "Parent change was rejected"
+    public static let stillProcessingReason = "The server is still saving an earlier copy of this change. It is checked again on the next sync."
     public static let unavailableReason = "What this change belongs to is no longer available to you. It may have been deleted, or you may no longer have access to it."
     static let unavailableHTTPStatuses: Set<Int> = [403, 404, 410]
     static let permanentHTTPStatuses: Set<Int> = [400, 403, 404, 410, 422]
@@ -275,6 +276,8 @@ public actor OutboxService {
             } catch let error as APIError {
                 if case .transport = error {
                     try? await store.recordRetry(entry.id, error: error.userFacingMessage)
+                } else if error.isIdempotentRequestInProgress {
+                    try? await store.recordRetry(entry.id, error: Self.stillProcessingReason)
                 } else if case let .http(status, _) = error, Self.unavailableHTTPStatuses.contains(status) {
                     try? await store.markRejected(entry.id, error: Self.unavailableReason)
                 } else if case let .http(status, _) = error, Self.permanentHTTPStatuses.contains(status) {
