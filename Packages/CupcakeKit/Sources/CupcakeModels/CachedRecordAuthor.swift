@@ -10,6 +10,8 @@ public enum RecordAuthorKind: String, CaseIterable, Sendable {
     case instrumentUsage = "instrument_usage"
     case session
     case protocolModel = "protocol"
+    case annotationFolder = "annotation_folder"
+    case folderAnnotation = "folder_annotation"
 }
 
 @Model

@@ -221,6 +221,7 @@ actor AnnotationFolderStore {
     }
 
     private func upsertFolderRow(_ dto: AnnotationFolderDTO, parentFolderServerID: Int64?, sessionServerID: Int64?) throws {
+        modelContext.setRecordAuthor(.annotationFolder, serverID: dto.id, authorServerID: dto.owner, authorUsername: dto.ownerName)
         let folderServerID = dto.id
         let existing = try modelContext.fetch(
             FetchDescriptor<CachedAnnotationFolder>(predicate: #Predicate { $0.serverID == folderServerID })
@@ -243,6 +244,7 @@ actor AnnotationFolderStore {
 
     private func upsertAnnotationRows(folderServerID: Int64, annotations: [AnnotationSummaryDTO]) throws {
         for dto in annotations {
+            modelContext.setRecordAuthor(.folderAnnotation, serverID: dto.id, authorServerID: dto.owner, authorUsername: dto.ownerName)
             let annotationServerID = dto.id
             let existing = try modelContext.fetch(
                 FetchDescriptor<CachedFolderAnnotation>(predicate: #Predicate { $0.serverID == annotationServerID })

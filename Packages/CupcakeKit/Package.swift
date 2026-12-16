@@ -19,7 +19,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/yangzichao/argmax-oss-swift", revision: "9e59d8d39ab95a69b886584b74d811bff1789882"),
-        .package(url: "https://github.com/k2-fsa/sherpa-onnx", exact: "2.0.3"),
+        .package(path: "../Vendor/sherpa-onnx"),
     ],
     targets: [
         // Foundation + SwiftData only. No networking, no UI.

@@ -7,6 +7,8 @@ public struct AnnotationFolderDTO: Decodable, Sendable, Identifiable {
     public let annotationsCount: Int?
     public let canEdit: Bool
     public let canDelete: Bool
+    public let owner: Int64?
+    public let ownerName: String?
 
     public init(
         id: Int64,
@@ -16,7 +18,9 @@ public struct AnnotationFolderDTO: Decodable, Sendable, Identifiable {
         childFoldersCount: Int?,
         annotationsCount: Int?,
         canEdit: Bool,
-        canDelete: Bool
+        canDelete: Bool,
+        owner: Int64? = nil,
+        ownerName: String? = nil
     ) {
         self.id = id
         self.folderName = folderName
@@ -26,6 +30,8 @@ public struct AnnotationFolderDTO: Decodable, Sendable, Identifiable {
         self.annotationsCount = annotationsCount
         self.canEdit = canEdit
         self.canDelete = canDelete
+        self.owner = owner
+        self.ownerName = ownerName
     }
 }
 
@@ -38,6 +44,8 @@ public struct AnnotationSummaryDTO: Decodable, Sendable, Identifiable {
     public let transcription: String?
     public let language: String?
     public let translation: String?
+    public let owner: Int64?
+    public let ownerName: String?
 
     public init(
         id: Int64,
@@ -47,7 +55,9 @@ public struct AnnotationSummaryDTO: Decodable, Sendable, Identifiable {
         transcribed: Bool,
         transcription: String?,
         language: String?,
-        translation: String?
+        translation: String?,
+        owner: Int64? = nil,
+        ownerName: String? = nil
     ) {
         self.id = id
         self.annotation = annotation
@@ -57,6 +67,8 @@ public struct AnnotationSummaryDTO: Decodable, Sendable, Identifiable {
         self.transcription = transcription
         self.language = language
         self.translation = translation
+        self.owner = owner
+        self.ownerName = ownerName
     }
 }
 
