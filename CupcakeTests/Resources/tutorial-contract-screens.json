@@ -9,5 +9,7 @@
   "storedReagentDetail": "stored_reagents",
   "projectList": null,
   "projectDetail": "projects",
-  "jobList": null
+  "jobList": null,
+  "instrumentList": null,
+  "instrumentDetail": "instruments"
 }

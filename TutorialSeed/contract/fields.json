@@ -14,6 +14,14 @@
     "stepId": "steps",
     "annotationType": "string",
     "text": "string",
+    "scratched": "boolean",
+    "isVariation": "boolean"
+  },
+  "session_annotations": {
+    "id": "string",
+    "sessionId": "sessions",
+    "annotationType": "string",
+    "text": "string",
     "scratched": "boolean"
   },
   "time_keepers": {

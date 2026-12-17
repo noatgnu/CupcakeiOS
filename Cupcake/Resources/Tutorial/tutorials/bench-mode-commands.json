@@ -1,0 +1,97 @@
+{
+  "id": "bench-mode-commands",
+  "version": 1,
+  "title": "Bench Mode commands for stock and measurements",
+  "summary": "Log structured measurements to Bench Values, reserve reagent stock, and record a protocol variation directly from the Bench Mode command bar.",
+  "estimatedMinutes": 5,
+  "steps": [
+    {
+      "id": "open-seeded-session",
+      "title": "Open Rab10 Prep, Batch 12",
+      "body": "Open the Sessions tab and select \"Rab10 Prep, Batch 12\" to launch Bench Mode with the full Rab10 protocol and cached lab stock.",
+      "anchor": "tab.sessions",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "sessionDetail:33333333-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "open-bench-mode",
+      "title": "Open Bench Mode",
+      "body": "Tap Bench Mode in the session toolbar to enter the hands-free command view.",
+      "anchor": "session.openBenchMode",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "benchMode:33333333-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "record-bench-value",
+      "title": "Log a measurement to Bench Values",
+      "body": "Type \"set pH to 7.4\" in the command field, tap Run, and tap Confirm to record a structured measurement in the session's Bench Values note.",
+      "anchor": "bench.commandField",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "session_annotations",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "annotationType": {
+            "equals": "text"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "reserve-by-command",
+      "title": "Reserve reagent stock by command",
+      "body": "Type \"reserve 10 mL LB Broth\" in the command field, tap Run, and tap Confirm to deduct stock from Cold Room Shelf A without leaving Bench Mode.",
+      "anchor": "bench.commandField",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "reagent_actions",
+        "where": {
+          "storedReagentId": {
+            "equals": "22222222-0001-4000-8000-000000000001"
+          },
+          "actionType": {
+            "equals": "reserve"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "log-variation-by-command",
+      "title": "Log a protocol variation",
+      "body": "Type \"variation Incubated at 30 C\" in the command field, tap Run, and tap Confirm to record a run-specific deviation on the current step.",
+      "anchor": "bench.commandField",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "annotations",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "annotationType": {
+            "equals": "text"
+          },
+          "isVariation": {
+            "equals": true
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "bench-safety-overview",
+      "title": "Undo, wake word, and narration",
+      "body": "Every stock or measurement mutation asks for confirmation first, and you can say or type \"undo\" or \"cancel\" anytime. You can also enable push-to-talk, offline wake word, and experimental on-device multi-action narration in Settings.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

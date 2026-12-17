@@ -8,8 +8,12 @@
     "author-a-protocol",
     "bench-mode",
     "lab-annotations",
-    "manage-inventory"
+    "manage-inventory",
+    "bench-mode-commands",
+    "explore-instruments",
+    "rich-media-notes",
+    "active-timers"
   ],
   "seedVersion": 2,
-  "seedSHA256": "e522634ba280e6d869f600f605472e8f107231b98d18ad8c9c47693e6780519f"
+  "seedSHA256": "586a823934400e1e0cc3bb62c54bdb708519d7d36feda60544095b560e841357"
 }

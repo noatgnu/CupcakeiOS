@@ -131,6 +131,7 @@ enum TutorialCompletionEvaluator {
                     "annotationType": .scalar(.string(row.annotationType)),
                     "text": .scalar(.string(row.annotationText)),
                     "scratched": .scalar(.bool(row.scratched)),
+                    "isVariation": .scalar(.bool(row.annotationText.hasPrefix("Variation:"))),
                 ]
             }
             let mappedSession: [[String: FieldLookupResult]] = sessionRows.map { row in
@@ -140,9 +141,21 @@ enum TutorialCompletionEvaluator {
                     "annotationType": .scalar(.string(row.annotationType)),
                     "text": .scalar(.string(row.annotationText)),
                     "scratched": .scalar(.bool(row.scratched)),
+                    "isVariation": .scalar(.bool(row.annotationText.hasPrefix("Variation:"))),
                 ]
             }
             return mappedStep + mappedSession
+        case "session_annotations":
+            let sessionRows = (try? context.fetch(FetchDescriptor<CachedSessionAnnotation>())) ?? []
+            return sessionRows.map { row in
+                [
+                    "id": .scalar(.string(row.clientID.uuidString.lowercased())),
+                    "sessionId": .scalar(.string(row.sessionClientID.uuidString.lowercased())),
+                    "annotationType": .scalar(.string(row.annotationType)),
+                    "text": .scalar(.string(row.annotationText)),
+                    "scratched": .scalar(.bool(row.scratched)),
+                ]
+            }
         case "time_keepers":
             let rows = (try? context.fetch(FetchDescriptor<CachedTimeKeeper>())) ?? []
             return rows.map { row in

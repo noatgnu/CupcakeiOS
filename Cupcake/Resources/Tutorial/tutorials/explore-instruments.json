@@ -1,0 +1,50 @@
+{
+  "id": "explore-instruments",
+  "version": 1,
+  "title": "Explore lab instruments",
+  "summary": "Browse your lab's cached instruments, inspect equipment details and status, and learn how bookings, maintenance, and labels work.",
+  "estimatedMinutes": 3,
+  "steps": [
+    {
+      "id": "open-instruments",
+      "title": "Open Instruments",
+      "body": "Open the Inventory tab and switch to Instruments (or open More > Instruments on Android) to browse your lab's equipment.",
+      "anchor": "tab.inventory",
+      "anchorOverrides": {
+        "android": "more.instruments"
+      },
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "instrumentList"
+      }
+    },
+    {
+      "id": "open-probe-sonicator",
+      "title": "Inspect Probe Sonicator (Cell Disruptor)",
+      "body": "Select \"Probe Sonicator (Cell Disruptor)\" to review its description, booking availability, and maintenance sections.",
+      "anchor": "instrument.row.900000101",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "instrumentDetail:900000101"
+      }
+    },
+    {
+      "id": "open-centrifuge",
+      "title": "Inspect Beckman Avanti Centrifuge",
+      "body": "Return to the Instruments list (if needed) and open \"Beckman Avanti Centrifuge\" to check another seeded lab instrument.",
+      "anchor": "instrument.row.900000102",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "instrumentDetail:900000102"
+      }
+    },
+    {
+      "id": "instrument-server-features",
+      "title": "Bookings, maintenance, and labels",
+      "body": "When connected to a Cupcake server, you can book instrument slots directly from an instrument or session step, log maintenance events, edit SDRF metadata fields, and export printable QR labels or bind NFC tags.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

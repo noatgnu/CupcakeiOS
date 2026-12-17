@@ -131,6 +131,7 @@ struct InstrumentDetailView: View {
             }
         }
         .navigationTitle(instrument?.instrumentName ?? "Instrument")
+        .tutorialScreen("instrumentDetail:\(instrumentServerID)")
         .toolbar {
             ToolbarItem {
                 Button {

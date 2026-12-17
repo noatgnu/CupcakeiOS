@@ -6,5 +6,9 @@
   "author-a-protocol",
   "bench-mode",
   "lab-annotations",
-  "manage-inventory"
+  "manage-inventory",
+  "bench-mode-commands",
+  "explore-instruments",
+  "rich-media-notes",
+  "active-timers"
 ]

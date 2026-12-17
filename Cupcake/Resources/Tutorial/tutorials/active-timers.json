@@ -1,0 +1,74 @@
+{
+  "id": "active-timers",
+  "version": 1,
+  "title": "Control multiple step timers",
+  "summary": "Resume a paused incubation timer, run a second step timer concurrently, reset a timer to its full duration, and learn how alerts work.",
+  "estimatedMinutes": 4,
+  "steps": [
+    {
+      "id": "open-seeded-session",
+      "title": "Open Rab10 Prep, Batch 12",
+      "body": "Open the Sessions tab and select \"Rab10 Prep, Batch 12\" to work with its timed protocol steps.",
+      "anchor": "tab.sessions",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "sessionDetail:33333333-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "resume-overnight-timer",
+      "title": "Resume the paused incubation timer",
+      "body": "On Overnight culture step 2 (currently paused at 3 hours remaining out of 4), tap Start (or Resume on Android) to continue the countdown.",
+      "anchor": "session.stepTimer.11111111-0002-4000-8000-000000010002",
+      "completion": {
+        "kind": "fieldEquals",
+        "entity": "time_keepers",
+        "id": "33333333-0002-4000-8000-000000000001",
+        "field": "started",
+        "value": true
+      }
+    },
+    {
+      "id": "start-phosphorylation-timer",
+      "title": "Start a second timer concurrently",
+      "body": "Scroll to Phosphorylation step 1 and tap Start to run a second countdown timer alongside Overnight culture step 2.",
+      "anchor": "session.stepTimer.11111111-0002-4000-8000-000000020001",
+      "completion": {
+        "kind": "recordExists",
+        "entity": "time_keepers",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "stepId": {
+            "equals": "11111111-0002-4000-8000-000000020001"
+          },
+          "started": {
+            "equals": true
+          }
+        }
+      }
+    },
+    {
+      "id": "reset-overnight-timer",
+      "title": "Reset the Overnight culture timer",
+      "body": "Return to Overnight culture step 2 and tap Reset to stop the timer and restore its full 4-hour duration.",
+      "anchor": "session.stepTimer.11111111-0002-4000-8000-000000010002",
+      "completion": {
+        "kind": "fieldEquals",
+        "entity": "time_keepers",
+        "id": "33333333-0002-4000-8000-000000000001",
+        "field": "currentDurationSeconds",
+        "value": 14400
+      }
+    },
+    {
+      "id": "timers-alerts-overview",
+      "title": "Alerts and live timer sync",
+      "body": "Each running timer schedules a local completion notification on your device even while offline. When connected to a server, starting, pausing, or resetting a timer updates live across every device viewing the session.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

@@ -21,7 +21,7 @@ struct TutorialEngineTests {
         return (root, defaults, suiteName)
     }
 
-    @Test func parsesAllEightBundledTutorialJSONFiles() throws {
+    @Test func parsesAllTwelveBundledTutorialJSONFiles() throws {
         let tutorials = try TutorialCatalog.loadBundled()
         #expect(tutorials.map(\.id) == [
             "run-a-session",
@@ -32,8 +32,12 @@ struct TutorialEngineTests {
             "bench-mode",
             "lab-annotations",
             "manage-inventory",
+            "bench-mode-commands",
+            "explore-instruments",
+            "rich-media-notes",
+            "active-timers",
         ])
-        #expect(tutorials.map { $0.steps.count } == [8, 5, 5, 6, 5, 5, 5, 6])
+        #expect(tutorials.map { $0.steps.count } == [8, 5, 5, 6, 5, 5, 5, 6, 6, 4, 5, 5])
         #expect(tutorials[1].steps[0].resolvedAnchor == "tab.inventory")
     }
 
@@ -231,6 +235,39 @@ struct TutorialEngineTests {
         try context.save()
         #expect(TutorialCompletionEvaluator.isComplete(
             .recordExists(entity: "stored_reagents", whereConditions: ["storageLocationServerId": .equals(.string("900000001"))]),
+            visibleScreens: [],
+            baselineCount: nil,
+            in: container
+        ))
+
+        let variationNote = CachedStepAnnotation(
+            sessionClientID: session1.clientID,
+            stepClientID: step.clientID,
+            annotationText: "Variation: Incubated at 30 C",
+            annotationType: "text"
+        )
+        let benchValuesNote = CachedSessionAnnotation(
+            sessionClientID: session1.clientID,
+            annotationText: "Bench Values",
+            annotationType: "text"
+        )
+        context.insert(variationNote)
+        context.insert(benchValuesNote)
+        try context.save()
+        #expect(TutorialCompletionEvaluator.isComplete(
+            .recordExists(entity: "annotations", whereConditions: ["isVariation": .equals(.bool(true))]),
+            visibleScreens: [],
+            baselineCount: nil,
+            in: container
+        ))
+        #expect(TutorialCompletionEvaluator.isComplete(
+            .recordExists(
+                entity: "session_annotations",
+                whereConditions: [
+                    "sessionId": .equals(.string(session1.clientID.uuidString.lowercased())),
+                    "annotationType": .equals(.string("text")),
+                ]
+            ),
             visibleScreens: [],
             baselineCount: nil,
             in: container

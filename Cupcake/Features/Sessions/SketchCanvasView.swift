@@ -77,6 +77,7 @@ struct SketchCanvasView: View {
                         }
                     }
                     .background(Color.white)
+                    .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in model.appendPoint(value.location) }

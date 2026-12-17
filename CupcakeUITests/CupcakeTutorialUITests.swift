@@ -635,6 +635,199 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     @MainActor
+    func testBenchModeCommandsTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("bench-mode-commands", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Rab10 Prep, Batch 12", in: app))
+        tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+
+        let seededSessionRow = elementContainingExcludingTutorialCard(Self.seededSessionName, in: app)
+        XCTAssertTrue(seededSessionRow.waitForExistence(timeout: 10))
+        seededSessionRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Open Bench Mode", in: app))
+        tapToolbarButton("openBenchModeButton", label: "Bench Mode", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Log a measurement to Bench Values", in: app))
+        runBenchCommandAndConfirm("set pH to 7.4", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Reserve reagent stock by command", in: app))
+        runBenchCommandAndConfirm("reserve 10 mL LB Broth", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Log a protocol variation", in: app))
+        runBenchCommandAndConfirm("variation Incubated at 30 C", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Undo, wake word, and narration", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "bench-mode-commands", in: app)
+    }
+
+    @MainActor
+    func testExploreInstrumentsTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("explore-instruments", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Instruments", in: app))
+        tapTab("tab_Inventory", fallbackLabel: "Inventory", in: app)
+        tapSegment("Instruments", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Inspect Probe Sonicator (Cell Disruptor)", in: app))
+        let sonicatorRow = app.staticTexts["instrument.row.900000101"].firstMatch
+        scrollInstrumentListUntilHittable(sonicatorRow, in: app)
+        XCTAssertTrue(sonicatorRow.waitForExistence(timeout: 10))
+        sonicatorRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Inspect Beckman Avanti Centrifuge", in: app))
+        let centrifugeRow = app.staticTexts["instrument.row.900000102"].firstMatch
+        if !centrifugeRow.waitForExistence(timeout: 2) {
+            #if os(iOS)
+            navigateBack(in: app)
+            #endif
+        }
+        scrollInstrumentListUntilHittable(centrifugeRow, in: app)
+        XCTAssertTrue(centrifugeRow.waitForExistence(timeout: 10))
+        centrifugeRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Bookings, maintenance, and labels", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "explore-instruments", in: app)
+    }
+
+    @MainActor
+    func testRichMediaNotesTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("rich-media-notes", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Rab10 Prep, Batch 12", in: app))
+        tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+
+        let seededSessionRow = elementContainingExcludingTutorialCard(Self.seededSessionName, in: app)
+        XCTAssertTrue(seededSessionRow.waitForExistence(timeout: 10))
+        seededSessionRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Review the photo and audio transcript", in: app))
+        let nextButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 5))
+        nextButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Draw and save a Sketch", in: app))
+        let step1AddButton = app.buttons.matching(identifier: "addStepAnnotationButton").element(boundBy: 0)
+        scrollUntilHittable(step1AddButton, in: app)
+        XCTAssertTrue(step1AddButton.waitForExistence(timeout: 10))
+        step1AddButton.press()
+
+        let sketchKind = app.buttons["annotationKind_sketch"].firstMatch
+        XCTAssertTrue(sketchKind.waitForExistence(timeout: 5))
+        sketchKind.press()
+
+        let sketchCanvas = firstExisting(app.otherElements["sketchCanvas"].firstMatch, app.images["sketchCanvas"].firstMatch)
+        XCTAssertTrue(sketchCanvas.waitForExistence(timeout: 5))
+        let start = sketchCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.4))
+        let end = sketchCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.6))
+        #if os(macOS)
+        start.click(forDuration: 0.15, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
+        #else
+        start.press(forDuration: 0.1, thenDragTo: end)
+        #endif
+
+        let saveSketchButton = app.buttons["saveSketchButton"].firstMatch
+        XCTAssertTrue(saveSketchButton.waitForExistence(timeout: 5))
+        saveSketchButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Log an observation on step 2", in: app))
+        let step2AddButton = app.buttons.matching(identifier: "addStepAnnotationButton").element(boundBy: 1)
+        scrollUntilHittable(step2AddButton, in: app)
+        XCTAssertTrue(step2AddButton.waitForExistence(timeout: 10))
+        step2AddButton.press()
+
+        let textKind = app.buttons["annotationKind_text"].firstMatch
+        XCTAssertTrue(textKind.waitForExistence(timeout: 5))
+        textKind.press()
+
+        let textEditor = firstExisting(app.textViews["noteTextField"].firstMatch, app.textFields["noteTextField"].firstMatch)
+        XCTAssertTrue(textEditor.waitForExistence(timeout: 5))
+        textEditor.press()
+        textEditor.typeText("Shaker speed verified at 200 rpm")
+        app.buttons["saveNoteButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Audio, video, and offline transcription", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "rich-media-notes", in: app)
+    }
+
+    @MainActor
+    func testActiveTimersTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("active-timers", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Rab10 Prep, Batch 12", in: app))
+        tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+
+        let seededSessionRow = elementContainingExcludingTutorialCard(Self.seededSessionName, in: app)
+        XCTAssertTrue(seededSessionRow.waitForExistence(timeout: 10))
+        seededSessionRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Resume the paused incubation timer", in: app))
+        let overnightStart = app.buttons["startStepTimerButton_\(Self.timedStepID)"].firstMatch
+        scrollUntilHittable(overnightStart, in: app)
+        XCTAssertTrue(overnightStart.waitForExistence(timeout: 10))
+        overnightStart.press()
+
+        XCTAssertTrue(waitForStepTitle("Start a second timer concurrently", in: app))
+        let phosStart = app.buttons["startStepTimerButton_\(Self.phosphorylationStep1ID)"].firstMatch
+        scrollUntilHittable(phosStart, in: app)
+        XCTAssertTrue(phosStart.waitForExistence(timeout: 10))
+        phosStart.press()
+
+        XCTAssertTrue(waitForStepTitle("Reset the Overnight culture timer", in: app))
+        let overnightReset = app.buttons["resetStepTimerButton_\(Self.timedStepID)"].firstMatch
+        scrollUpUntilHittable(overnightReset, in: app)
+        XCTAssertTrue(overnightReset.waitForExistence(timeout: 10))
+        overnightReset.press()
+
+        XCTAssertTrue(waitForStepTitle("Alerts and live timer sync", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "active-timers", in: app)
+    }
+
+    @MainActor
     func testKeepExploringKeepsTutorialBannerVisible() throws {
         let app = launchInUserOfflineNotebook()
         openTutorialsFromSettings(in: app)
@@ -803,9 +996,17 @@ final class CupcakeTutorialUITests: XCTestCase {
 
     @MainActor
     private func scrollSettingsUntilHittable(_ element: XCUIElement, in root: XCUIElement, app: XCUIApplication) {
-        for _ in 0..<8 {
+        for _ in 0..<14 {
             if element.exists && element.isHittable {
+                #if os(macOS)
+                let rootFrame = root.frame
+                let frame = element.frame
+                if rootFrame.isEmpty || (frame.minY >= rootFrame.minY + 40 && frame.maxY <= rootFrame.maxY - 32) {
+                    return
+                }
+                #else
                 return
+                #endif
             }
             #if os(macOS)
             root.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -220)
@@ -813,6 +1014,22 @@ final class CupcakeTutorialUITests: XCTestCase {
             app.swipeUp(velocity: .slow)
             #endif
         }
+    }
+
+    @MainActor
+    private func runBenchCommandAndConfirm(_ command: String, in app: XCUIApplication) {
+        let commandField = app.textFields["benchCommandTextField"].firstMatch
+        XCTAssertTrue(commandField.waitForExistence(timeout: 10))
+        commandField.press()
+        commandField.typeText(command)
+        app.buttons["benchRunCommandButton"].firstMatch.press()
+
+        let confirmButton = app.buttons["benchConfirmButton"].firstMatch
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 5))
+        if !confirmButton.isHittable {
+            scrollUntilHittable(confirmButton, in: app)
+        }
+        confirmButton.press()
     }
 
     @MainActor
@@ -904,8 +1121,8 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     @MainActor
-    private func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<6 {
+    private func scrollInstrumentListUntilHittable(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 {
             if element.exists && element.isHittable {
                 let frame = element.frame
                 let card = app.otherElements["tutorialCalloutCard"].firstMatch
@@ -914,9 +1131,50 @@ final class CupcakeTutorialUITests: XCTestCase {
                 }
             }
             #if os(macOS)
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -180)
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -180)
+            #else
+            let list = app.collectionViews.firstMatch
+            if list.exists {
+                list.swipeUp(velocity: .slow)
+            } else {
+                app.swipeUp(velocity: .slow)
+            }
+            #endif
+        }
+    }
+
+    @MainActor
+    private func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<10 {
+            if element.exists && element.isHittable {
+                let frame = element.frame
+                let card = app.otherElements["tutorialCalloutCard"].firstMatch
+                if !card.exists || !card.frame.intersects(frame) {
+                    return
+                }
+            }
+            #if os(macOS)
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -180)
             #else
             app.swipeUp(velocity: .slow)
+            #endif
+        }
+    }
+
+    @MainActor
+    private func scrollUpUntilHittable(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<10 {
+            if element.exists && element.isHittable {
+                let frame = element.frame
+                let card = app.otherElements["tutorialCalloutCard"].firstMatch
+                if !card.exists || !card.frame.intersects(frame) {
+                    return
+                }
+            }
+            #if os(macOS)
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).scroll(byDeltaX: 0, deltaY: 180)
+            #else
+            app.swipeDown(velocity: .slow)
             #endif
         }
     }

@@ -1,0 +1,76 @@
+{
+  "id": "rich-media-notes",
+  "version": 1,
+  "title": "Sketches and media notes",
+  "summary": "Review bundled photo and audio transcripts, draw and save a Sketch annotation, log step observations, and learn about offline transcription.",
+  "estimatedMinutes": 4,
+  "steps": [
+    {
+      "id": "open-seeded-session",
+      "title": "Open Rab10 Prep, Batch 12",
+      "body": "Open the Sessions tab and select \"Rab10 Prep, Batch 12\" to view its bundled rich-media annotations.",
+      "anchor": "tab.sessions",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "sessionDetail:33333333-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "review-seeded-media",
+      "title": "Review the photo and audio transcript",
+      "body": "Notice the bundled photo and audio recording (\"Culture reached OD600 of 0.62...\") attached to Overnight culture step 1. Tap Next when you are ready to draw a sketch.",
+      "completion": {
+        "kind": "manual"
+      }
+    },
+    {
+      "id": "save-sketch-annotation",
+      "title": "Draw and save a Sketch",
+      "body": "Tap Add Annotation on step 1, choose Sketch, draw a quick diagram or plate layout on the canvas, and tap Save.",
+      "anchor": "session.addTextNote",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "annotations",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "annotationType": {
+            "equals": "sketch"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "add-step2-note",
+      "title": "Log an observation on step 2",
+      "body": "Find Overnight culture step 2 (\"Incubate at 37 C...\"), tap Add Annotation, choose Text, enter an observation, and save it.",
+      "anchor": "session.stepTimer.11111111-0002-4000-8000-000000010002",
+      "completion": {
+        "kind": "recordCount",
+        "entity": "annotations",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "stepId": {
+            "equals": "11111111-0002-4000-8000-000000010002"
+          },
+          "annotationType": {
+            "equals": "text"
+          }
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "media-transcription-overview",
+      "title": "Audio, video, and offline transcription",
+      "body": "Cupcake also lets you record audio and video notes directly on any step. With an on-device Whisper model downloaded in Settings, recordings are transcribed (and optionally translated) locally without sending audio to the cloud.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

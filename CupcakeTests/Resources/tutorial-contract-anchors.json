@@ -25,7 +25,8 @@
     "project.row.{projectId}": "projects",
     "storage.location.{storageServerId}": "storage_objects",
     "storage.reagent.{storedReagentId}": "stored_reagents",
-    "session.stepTimer.{stepId}": "steps"
+    "session.stepTimer.{stepId}": "steps",
+    "instrument.row.{instrumentServerId}": "instruments"
   },
   "android": {
     "tab.protocols": null,
@@ -46,6 +47,7 @@
     "jobs.list": null,
     "tab.storage": null,
     "more.projects": null,
+    "more.instruments": null,
     "protocol.row.{protocolId}": "protocols",
     "protocol.section.{sectionId}": "sections",
     "step.reagent.{stepReagentId}": "step_reagents",
@@ -53,6 +55,7 @@
     "project.row.{projectId}": "projects",
     "storage.location.{storageServerId}": "storage_objects",
     "storage.reagent.{storedReagentId}": "stored_reagents",
-    "session.stepTimer.{stepId}": "steps"
+    "session.stepTimer.{stepId}": "steps",
+    "instrument.row.{instrumentServerId}": "instruments"
   }
 }

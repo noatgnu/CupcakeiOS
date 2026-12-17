@@ -59,6 +59,7 @@ struct InstrumentListView<SectionPicker: View>: View {
                         }
                     }
                     .tag(instrument.serverID)
+                    .tutorialAnchor("instrument.row.\(instrument.serverID)")
                     .contextMenu {
                         Button {
                             editInstrumentTarget = instrument
@@ -126,6 +127,7 @@ struct InstrumentListView<SectionPicker: View>: View {
             appSession.isShowingPushedDetail = pathStack.count > 1 && horizontalSizeClass == .compact
             consumeInstrumentDeepLinkIfNeeded()
         }
+        .tutorialScreen("instrumentList")
         .onChange(of: appSession.pendingInventoryDeepLink) { _, _ in
             consumeInstrumentDeepLinkIfNeeded()
         }
