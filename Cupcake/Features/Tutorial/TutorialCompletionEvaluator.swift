@@ -196,6 +196,7 @@ enum TutorialCompletionEvaluator {
                 }
                 if let name = row.reagentName { map["reagentName"] = .scalar(.string(name)) }
                 if let unit = row.reagentUnit { map["reagentUnit"] = .scalar(.string(unit)) }
+                if let barcode = row.barcode, !barcode.isEmpty { map["barcode"] = .scalar(.string(barcode)) }
                 if let locID = row.storageObjectServerID {
                     map["storageLocationServerId"] = .scalar(.string(String(locID)))
                 }

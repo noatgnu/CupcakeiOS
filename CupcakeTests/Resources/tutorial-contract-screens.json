@@ -13,5 +13,7 @@
   "jobList": null,
   "jobDetail": "instrument_jobs",
   "instrumentList": null,
-  "instrumentDetail": "instruments"
+  "instrumentDetail": "instruments",
+  "backupSettings": null,
+  "backupExported": null
 }

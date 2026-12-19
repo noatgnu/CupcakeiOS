@@ -24,6 +24,8 @@ struct StorageListView<SectionPicker: View>: View {
     @State private var nfcLocationTarget: CachedStorageObject?
     @State private var nfcService = CupcakeNFCService()
     @State private var isShowingBarcodeScanner = false
+    @State private var isShowingSimulatedScanner = false
+    @State private var simulatedScanBarcode: String?
     @State private var isShowingScanStand = false
     @State private var scanStandStatusText: String?
     @State private var scanStandUnmatchedBarcode: String?
@@ -245,9 +247,13 @@ struct StorageListView<SectionPicker: View>: View {
             .toolbar {
                 ToolbarItem {
                     Menu {
-                        if BarcodeScannerAvailability.isSupported {
+                        if BarcodeScannerAvailability.isSupported || appSession.isTutorialNotebook {
                             Button {
-                                isShowingBarcodeScanner = true
+                                if appSession.isTutorialNotebook {
+                                    isShowingSimulatedScanner = true
+                                } else {
+                                    isShowingBarcodeScanner = true
+                                }
                             } label: {
                                 Label("Scan Single Barcode", systemImage: "barcode.viewfinder")
                             }
@@ -275,6 +281,7 @@ struct StorageListView<SectionPicker: View>: View {
                         Label("Scan Barcode", systemImage: "barcode.viewfinder")
                     }
                     .accessibilityIdentifier("scanStorageBarcodeButton")
+                    .tutorialAnchor("storage.scanBarcode", setAccessibilityIdentifier: false)
                     .help("Scan Barcode, QR Label, or Open Scan Stand")
                 }
                 if let currentLocationObject {
@@ -415,6 +422,16 @@ struct StorageListView<SectionPicker: View>: View {
                 Task { await handleScannedPayload(payload) }
             }
         }
+        .sheet(isPresented: $isShowingSimulatedScanner, onDismiss: {
+            guard let code = simulatedScanBarcode else { return }
+            simulatedScanBarcode = nil
+            appSession.reportSimulatedTutorialAction("scanned barcode \(code)")
+            Task { await handleScannedPayload(code) }
+        }) {
+            TutorialSimulatedScannerSheet(labels: TutorialSimulatedLabel.labels(for: allStoredReagents)) { code in
+                simulatedScanBarcode = code
+            }
+        }
         .sheet(isPresented: $isShowingScanStand) {
             ContinuousScanStandSheet(
                 title: "Inventory Scan Stand",
@@ -530,12 +547,18 @@ struct StorageListView<SectionPicker: View>: View {
                 FetchDescriptor<CachedStoredReagent>(predicate: #Predicate { $0.serverID == serverID })
             ).first
         }
-        if let targetStorageID = matched?.storageObjectServerID ?? storageHint {
-            navigateToStorageServerID(targetStorageID)
-        }
         if let matched {
-            deepLinkedReagentClientID = matched.clientID
+            openStoredReagent(matched, storageServerID: matched.storageObjectServerID ?? storageHint)
+        } else if let storageHint {
+            navigateToStorageServerID(storageHint)
         }
+    }
+
+    private func openStoredReagent(_ reagent: CachedStoredReagent, storageServerID: Int64?) {
+        if horizontalSizeClass != .compact, let storageServerID {
+            navigateToStorageServerID(storageServerID)
+        }
+        deepLinkedReagentClientID = reagent.clientID
     }
 
     private func handlePendingDeepLinkIfNeeded() async {
@@ -566,10 +589,7 @@ struct StorageListView<SectionPicker: View>: View {
                 $0.barcode?.caseInsensitiveCompare(code) == .orderedSame
             }
             if exactMatches.count == 1, let only = exactMatches.first {
-                if let locID = only.storageObjectServerID {
-                    navigateToStorageServerID(locID)
-                }
-                deepLinkedReagentClientID = only.clientID
+                openStoredReagent(only, storageServerID: only.storageObjectServerID)
             } else if exactMatches.count > 1 {
                 reagentSearchText = code
                 includeSubStorage = true
@@ -603,10 +623,7 @@ struct StorageListView<SectionPicker: View>: View {
             if exactMatches.count == 1, let only = exactMatches.first {
                 scanStandStatusText = "Matched: \(only.reagentName ?? "Reagent") (\(only.currentQuantity.formatted()) \(only.reagentUnit ?? ""))"
                 isShowingScanStand = false
-                if let locID = only.storageObjectServerID {
-                    navigateToStorageServerID(locID)
-                }
-                deepLinkedReagentClientID = only.clientID
+                openStoredReagent(only, storageServerID: only.storageObjectServerID)
             } else if exactMatches.count > 1 {
                 scanStandStatusText = "Found \(exactMatches.count) reagents with barcode \(code)"
                 isShowingScanStand = false

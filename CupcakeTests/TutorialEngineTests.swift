@@ -25,6 +25,7 @@ struct TutorialEngineTests {
         let tutorials = try TutorialCatalog.loadBundled()
         #expect(tutorials.map(\.id) == [
             "find-your-way-around",
+            "back-up-your-notebook",
             "run-a-session",
             "active-timers",
             "lab-annotations",
@@ -34,15 +35,16 @@ struct TutorialEngineTests {
             "edit-a-protocol",
             "use-a-reagent",
             "manage-inventory",
+            "scan-a-reagent",
             "bench-mode",
             "bench-mode-commands",
             "explore-instruments",
             "project-and-job",
             "describe-job-samples",
         ])
-        #expect(tutorials.map { $0.steps.count } == [6, 8, 5, 5, 5, 5, 6, 5, 5, 6, 5, 6, 4, 5, 4])
-        #expect(tutorials[8].steps[0].resolvedAnchor == "tab.inventory")
-        #expect(tutorials[8].steps[0].resolvedBody == "Open the Inventory tab to browse your lab's storage locations.")
+        #expect(tutorials.map { $0.steps.count } == [6, 4, 8, 5, 5, 5, 5, 6, 5, 5, 6, 5, 5, 6, 4, 5, 4])
+        #expect(tutorials[9].steps[0].resolvedAnchor == "tab.inventory")
+        #expect(tutorials[9].steps[0].resolvedBody == "Open the Inventory tab to browse your lab's storage locations.")
     }
 
     @Test func groupsBundledTutorialsByTopicInCatalogOrder() throws {
@@ -50,7 +52,7 @@ struct TutorialEngineTests {
         let groups = TutorialTopicGroup.grouping(tutorials)
         #expect(groups.map(\.topic) == ["Getting started", "Sessions", "Protocols", "Stock", "Bench Mode", "Lab"])
         #expect(groups.flatMap(\.tutorials).map(\.id) == tutorials.map(\.id))
-        #expect(groups[3].tutorials.map(\.id) == ["use-a-reagent", "manage-inventory"])
+        #expect(groups[3].tutorials.map(\.id) == ["use-a-reagent", "manage-inventory", "scan-a-reagent"])
     }
 
     @Test func searchMatchesTitleSummaryTopicAndStepTitlesForEveryTerm() throws {

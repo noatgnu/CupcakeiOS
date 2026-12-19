@@ -1,0 +1,51 @@
+{
+  "id": "back-up-your-notebook",
+  "version": 1,
+  "title": "Back up your notebook",
+  "summary": "Export an encrypted backup of your notebook and learn how restoring one works.",
+  "topic": "Getting started",
+  "estimatedMinutes": 3,
+  "steps": [
+    {
+      "id": "open-backup",
+      "title": "Where backups live",
+      "body": "Open Settings and choose Backup & Restore. Everything about backups for the notebook you're in is on this one screen.",
+      "bodyOverrides": {
+        "android": "Open the More tab and choose Backup & Restore. Everything about backups for the notebook you're in is on this one screen."
+      },
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "backupSettings"
+      }
+    },
+    {
+      "id": "export-backup",
+      "title": "Export an encrypted backup",
+      "body": "Choose Export Encrypted Backup, enter a passphrase of at least 8 characters twice, then choose Create & Verify Backup. In the tutorial the export is simulated, so no file is saved.",
+      "bodyOverrides": {
+        "android": "Tap Export Encrypted Backup, enter a passphrase of at least 8 characters twice, then tap Create & Verify. In the tutorial the export is simulated, so no file is saved."
+      },
+      "anchor": "backup.export",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "backupExported"
+      }
+    },
+    {
+      "id": "keep-the-passphrase",
+      "title": "Keep the passphrase safe",
+      "body": "Cupcake never stores your passphrase, and nobody can open the backup without it. Save the .cupcakebackup file somewhere off this device, such as cloud storage or an external drive, so it survives losing the device.",
+      "completion": {
+        "kind": "manual"
+      }
+    },
+    {
+      "id": "restore-backup",
+      "title": "Restoring a backup",
+      "body": "Restore from .cupcakebackup File opens the backup as its own separate notebook. It never overwrites the notebook you're in, so you can look through it first and switch back at any time.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

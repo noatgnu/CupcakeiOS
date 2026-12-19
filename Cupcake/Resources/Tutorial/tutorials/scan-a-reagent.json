@@ -1,0 +1,73 @@
+{
+  "id": "scan-a-reagent",
+  "version": 1,
+  "title": "Scan a reagent",
+  "summary": "Find a stored reagent by scanning its barcode, and link a new label to a reagent that has none.",
+  "topic": "Stock",
+  "estimatedMinutes": 4,
+  "steps": [
+    {
+      "id": "open-storage",
+      "title": "Open storage",
+      "body": "Open the Inventory tab to browse your lab's storage locations.",
+      "bodyOverrides": {
+        "android": "Open the Storage tab to browse your lab's storage locations."
+      },
+      "anchor": "tab.inventory",
+      "anchorOverrides": {
+        "android": "tab.storage"
+      },
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "storageList"
+      }
+    },
+    {
+      "id": "scan-kanamycin",
+      "title": "Scan a labelled bottle",
+      "body": "Choose Scan Barcode, then Scan Single Barcode. The tutorial uses a simulated scanner instead of the camera: pick the CUP-KAN-0001 label on the Kanamycin bottle. Cupcake opens the reagent it belongs to.",
+      "bodyOverrides": {
+        "android": "Tap the scan button, then Scan Single Barcode. The tutorial uses a simulated scanner instead of the camera: pick the CUP-KAN-0001 label on the Kanamycin bottle. Cupcake opens the reagent it belongs to."
+      },
+      "anchor": "storage.scanBarcode",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "storedReagentDetail:22222222-0001-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "search-by-barcode",
+      "title": "Search by barcode",
+      "body": "No scanner nearby? Type a barcode into the storage search instead. It matches barcodes as well as reagent names.",
+      "completion": {
+        "kind": "manual"
+      }
+    },
+    {
+      "id": "link-new-label",
+      "title": "Link a new label",
+      "body": "Go back to storage and scan again, this time picking CUP-NEW-0001. No reagent has that label yet, so choose Bind to Existing Reagent and pick SOC Medium.",
+      "bodyOverrides": {
+        "android": "Go back to storage and scan again, this time picking CUP-NEW-0001. No reagent has that label yet, so choose Bind Existing and pick SOC Medium."
+      },
+      "anchor": "storage.scanBarcode",
+      "completion": {
+        "kind": "recordExists",
+        "entity": "stored_reagents",
+        "where": {
+          "barcode": {
+            "equals": "CUP-NEW-0001"
+          }
+        }
+      }
+    },
+    {
+      "id": "scan-stand",
+      "title": "Scanning many bottles",
+      "body": "For stocktakes, Continuous Scan Stand in the same menu keeps the camera open, so you can scan bottle after bottle. A label that matches no reagent can be added as a new reagent or bound to an existing one.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

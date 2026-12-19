@@ -136,5 +136,6 @@ struct SettingsView: View {
             .toolbar { closeToolbarItem }
         }
         .navigationSplitViewStyle(.balanced)
+        .tutorialOverlayHost(showsCompletionDialog: false)
     }
 }

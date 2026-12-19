@@ -50,10 +50,11 @@ struct BackupSettingsView: View {
                 Button("Export Encrypted Backup…") {
                     isShowingExportSheet = true
                 }
-                .disabled(!appSession.canExportBackup)
+                .disabled(!appSession.canExportBackup && !appSession.isTutorialNotebook)
+                .tutorialAnchor("backup.export", setAccessibilityIdentifier: false)
                 .accessibilityIdentifier("exportBackupButton")
                 if appSession.isTutorialNotebook {
-                    Text("Backup export and reconciliation are disabled in the tutorial notebook.")
+                    Text("Export is simulated in the tutorial notebook, so no file is saved. Reconciliation is disabled.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -137,6 +138,7 @@ struct BackupSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .tutorialScreen("backupSettings")
         .navigationTitle("Backup & Restore")
         .onAppear {
             lastVerifiedDate = appSession.lastVerifiedBackupDate()
@@ -338,6 +340,7 @@ private struct ExportBackupSheet: View {
                         Button("Done") { dismiss() }
                             .accessibilityIdentifier("exportBackupDoneButton")
                     }
+                    .tutorialScreen("backupExported")
                 } else {
                     Section {
                         HStack {
@@ -481,6 +484,10 @@ private struct ExportBackupSheet: View {
 
     private func beginPrepare() {
         guard canStartExport else { return }
+        if appSession.isTutorialNotebook {
+            beginSimulatedExport()
+            return
+        }
         guard appSession.canExportBackup else {
             errorMessage = "Backup export is disabled in the tutorial notebook."
             return
@@ -537,6 +544,19 @@ private struct ExportBackupSheet: View {
                     errorMessage = error.localizedDescription
                 }
             }
+        }
+    }
+
+    private func beginSimulatedExport() {
+        errorMessage = nil
+        passphrase = ""
+        confirmPassphrase = ""
+        prepareTask = Task {
+            defer { prepareTask = nil }
+            try? await Task.sleep(for: .milliseconds(600))
+            if Task.isCancelled { return }
+            appSession.reportSimulatedTutorialAction("exported an encrypted backup")
+            completionMessage = "Simulated in tutorial: the notebook was encrypted with your passphrase and verified. In your own notebook, Cupcake now asks where to save the .cupcakebackup file."
         }
     }
 

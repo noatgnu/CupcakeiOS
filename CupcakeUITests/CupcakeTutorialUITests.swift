@@ -631,6 +631,126 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     @MainActor
+    func testScanAReagentTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("scan-a-reagent", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open storage", in: app))
+        tapTab("tab_Inventory", fallbackLabel: "Inventory", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Scan a labelled bottle", in: app))
+        scanSimulatedLabel("CUP-KAN-0001", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Search by barcode", in: app))
+        let nextButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 5))
+        nextButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Link a new label", in: app))
+        navigateBack(in: app)
+        scanSimulatedLabel(TutorialLabels.unlinked, in: app)
+        let bindButton = app.buttons["Bind to Existing Reagent"].firstMatch
+        XCTAssertTrue(bindButton.waitForExistence(timeout: 10))
+        bindButton.press()
+        let bindSearch = firstExisting(app.textFields["bindBarcodeSearchField"].firstMatch, app.searchFields["bindBarcodeSearchField"].firstMatch)
+        XCTAssertTrue(bindSearch.waitForExistence(timeout: 10))
+        bindSearch.press()
+        bindSearch.typeText("SOC")
+        let socRow = app.buttons["bindBarcodeRow_SOC Medium"].firstMatch
+        XCTAssertTrue(socRow.waitForExistence(timeout: 10))
+        socRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Scanning many bottles", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "scan-a-reagent", in: app)
+    }
+
+    @MainActor
+    func testBackUpYourNotebookTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("back-up-your-notebook", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Where backups live", in: app))
+        let settingsRoot = openSettingsSection("backup", label: "Backup & Restore", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Export an encrypted backup", in: app))
+        let exportButton = settingsRoot.buttons["exportBackupButton"].firstMatch
+        XCTAssertTrue(exportButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(exportButton.isEnabled)
+        exportButton.press()
+        for identifier in ["exportPassphraseField", "exportConfirmPassphraseField"] {
+            let field = firstExisting(
+                app.secureTextFields[identifier].firstMatch,
+                app.textFields[identifier].firstMatch
+            )
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.press()
+            field.typeText("tutorial-pass")
+        }
+        let createButton = app.buttons["beginExportBackupButton"].firstMatch
+        XCTAssertTrue(createButton.waitForExistence(timeout: 5))
+        createButton.press()
+        let doneButton = app.buttons["exportBackupDoneButton"].firstMatch
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(elementContaining("Simulated in tutorial", in: app).exists)
+        doneButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Keep the passphrase safe", in: app))
+        let nextButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 5))
+        nextButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Restoring a backup", in: app))
+        closeSettings(in: app)
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "back-up-your-notebook", in: app)
+    }
+
+    private enum TutorialLabels {
+        static let unlinked = "CUP-NEW-0001"
+    }
+
+    @MainActor
+    private func scanSimulatedLabel(_ barcode: String, in app: XCUIApplication) {
+        let scanMenu = firstExisting(
+            app.menuButtons["scanStorageBarcodeButton"].firstMatch,
+            app.popUpButtons["scanStorageBarcodeButton"].firstMatch,
+            app.buttons["scanStorageBarcodeButton"].firstMatch
+        )
+        XCTAssertTrue(scanMenu.waitForExistence(timeout: 10))
+        scanMenu.press()
+        let singleScan = firstExisting(
+            app.menuItems["scanStorageBarcodeMenuItem"].firstMatch,
+            app.buttons["scanStorageBarcodeMenuItem"].firstMatch,
+            app.menuItems["Scan Single Barcode"].firstMatch,
+            app.buttons["Scan Single Barcode"].firstMatch
+        )
+        XCTAssertTrue(singleScan.waitForExistence(timeout: 5))
+        singleScan.press()
+        let label = app.buttons["tutorialSimulatedLabel_\(barcode)"].firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 10))
+        label.press()
+    }
+
+    @MainActor
     func testManageInventoryTutorialEndToEnd() throws {
         let app = launchInUserOfflineNotebook()
         openTutorialsFromSettings(in: app)
@@ -1180,6 +1300,11 @@ final class CupcakeTutorialUITests: XCTestCase {
 
     @MainActor
     private func openHelpFromSettings(in app: XCUIApplication) -> XCUIElement {
+        openSettingsSection("help", label: "Help", in: app)
+    }
+
+    @MainActor
+    private func openSettingsSection(_ section: String, label: String, in app: XCUIApplication) -> XCUIElement {
         ensureTabBarVisible(in: app)
         #if os(macOS)
         app.typeKey(",", modifierFlags: .command)
@@ -1191,14 +1316,30 @@ final class CupcakeTutorialUITests: XCTestCase {
         let settingsRoot: XCUIElement = app
         #endif
 
-        let helpItem = firstExisting(
-            settingsRoot.staticTexts["settingsSidebarItem_help"].firstMatch,
-            settingsRoot.buttons["settingsSidebarItem_help"].firstMatch,
-            elementContaining("Help", in: settingsRoot)
+        let sectionItem = firstExisting(
+            settingsRoot.staticTexts["settingsSidebarItem_\(section)"].firstMatch,
+            settingsRoot.buttons["settingsSidebarItem_\(section)"].firstMatch,
+            elementContaining(label, in: settingsRoot)
         )
-        XCTAssertTrue(helpItem.waitForExistence(timeout: 10))
-        helpItem.press()
+        XCTAssertTrue(sectionItem.waitForExistence(timeout: 10))
+        sectionItem.press()
         return settingsRoot
+    }
+
+    @MainActor
+    private func closeSettings(in app: XCUIApplication) {
+        #if os(macOS)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings")).firstMatch
+        if settingsWindow.exists {
+            settingsWindow.click()
+            app.typeKey("w", modifierFlags: .command)
+            XCTAssertTrue(waitForDisappearance(settingsWindow, timeout: 5))
+        }
+        #else
+        let doneButton = app.buttons["doneButton"].firstMatch
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 5))
+        doneButton.press()
+        #endif
     }
 
     @MainActor

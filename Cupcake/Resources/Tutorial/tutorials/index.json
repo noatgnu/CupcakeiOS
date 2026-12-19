@@ -2,6 +2,7 @@
   "version": 1,
   "tutorials": [
     "find-your-way-around",
+    "back-up-your-notebook",
     "run-a-session",
     "active-timers",
     "lab-annotations",
@@ -11,12 +12,13 @@
     "edit-a-protocol",
     "use-a-reagent",
     "manage-inventory",
+    "scan-a-reagent",
     "bench-mode",
     "bench-mode-commands",
     "explore-instruments",
     "project-and-job",
     "describe-job-samples"
   ],
-  "seedVersion": 3,
-  "seedSHA256": "7717f875cbc075613e2c20795eec2f6d6bec2917b9f57593a34585c2324f2594"
+  "seedVersion": 4,
+  "seedSHA256": "4d04b37fea4eb0077da93d15b538344ad9191031238e9a371a5e455c37ba12ef"
 }

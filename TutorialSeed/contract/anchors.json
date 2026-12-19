@@ -27,7 +27,9 @@
     "storage.location.{storageServerId}": "storage_objects",
     "storage.reagent.{storedReagentId}": "stored_reagents",
     "session.stepTimer.{stepId}": "steps",
-    "instrument.row.{instrumentServerId}": "instruments"
+    "instrument.row.{instrumentServerId}": "instruments",
+    "storage.scanBarcode": null,
+    "backup.export": null
   },
   "android": {
     "tab.protocols": null,
@@ -58,6 +60,8 @@
     "storage.location.{storageServerId}": "storage_objects",
     "storage.reagent.{storedReagentId}": "stored_reagents",
     "session.stepTimer.{stepId}": "steps",
-    "instrument.row.{instrumentServerId}": "instruments"
+    "instrument.row.{instrumentServerId}": "instruments",
+    "storage.scanBarcode": null,
+    "backup.export": null
   }
 }

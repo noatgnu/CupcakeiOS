@@ -24,6 +24,8 @@ const JOB_ID = "55555555-0000-4000-8000-000000000001";
 const METADATA_TABLE_ID = "66666666-0000-4000-8000-000000000001";
 const METADATA_TABLE_SERVER_ID = "900000201";
 const METADATA_TABLE_NAME = "Rab10 QC Samples";
+const KANAMYCIN_STORED_INDEX = 1;
+const KANAMYCIN_BARCODE = "CUP-KAN-0001";
 const TEXT_ANNOTATION_ID = "33333333-0001-4000-8000-000000000001";
 const IMAGE_ANNOTATION_ID = "33333333-0001-4000-8000-000000000002";
 const AUDIO_ANNOTATION_ID = "33333333-0001-4000-8000-000000000003";
@@ -218,7 +220,7 @@ function buildTables(demo, templateSteps, deterministicUuidV3) {
       storageObjectName: storage.name,
       quantity: reagent.quantity,
       currentQuantity,
-      barcode: null,
+      barcode: index === KANAMYCIN_STORED_INDEX ? KANAMYCIN_BARCODE : null,
       expirationDate: null,
       lowStockThreshold: null,
       molecularWeight: null,

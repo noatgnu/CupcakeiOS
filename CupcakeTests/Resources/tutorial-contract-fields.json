@@ -45,7 +45,8 @@
     "currentQuantity": "number",
     "reagentName": "string",
     "reagentUnit": "string",
-    "storageLocationServerId": "storage_objects"
+    "storageLocationServerId": "storage_objects",
+    "barcode": "string"
   },
   "projects": {
     "id": "projects",
