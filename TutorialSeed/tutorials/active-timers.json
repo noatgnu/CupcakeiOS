@@ -3,6 +3,7 @@
   "version": 1,
   "title": "Control multiple step timers",
   "summary": "Resume a paused incubation timer, run a second step timer concurrently, reset a timer to its full duration, and learn how alerts work.",
+  "topic": "Sessions",
   "estimatedMinutes": 4,
   "steps": [
     {
@@ -18,7 +19,10 @@
     {
       "id": "resume-overnight-timer",
       "title": "Resume the paused incubation timer",
-      "body": "On Overnight culture step 2 (currently paused at 3 hours remaining out of 4), tap Start (or Resume on Android) to continue the countdown.",
+      "body": "On Overnight culture step 2 (currently paused at 3 hours remaining out of 4), choose Start to continue the countdown.",
+      "bodyOverrides": {
+        "android": "On Overnight culture step 2 (currently paused at 3 hours remaining out of 4), tap Resume to continue the countdown."
+      },
       "anchor": "session.stepTimer.11111111-0002-4000-8000-000000010002",
       "completion": {
         "kind": "fieldEquals",
@@ -31,7 +35,7 @@
     {
       "id": "start-phosphorylation-timer",
       "title": "Start a second timer concurrently",
-      "body": "Scroll to Phosphorylation step 1 and tap Start to run a second countdown timer alongside Overnight culture step 2.",
+      "body": "Scroll to Phosphorylation step 1 and choose Start to run a second countdown timer alongside Overnight culture step 2.",
       "anchor": "session.stepTimer.11111111-0002-4000-8000-000000020001",
       "completion": {
         "kind": "recordExists",
@@ -52,7 +56,7 @@
     {
       "id": "reset-overnight-timer",
       "title": "Reset the Overnight culture timer",
-      "body": "Return to Overnight culture step 2 and tap Reset to stop the timer and restore its full 4-hour duration.",
+      "body": "Return to Overnight culture step 2 and choose Reset to stop the timer and restore its full 4-hour duration.",
       "anchor": "session.stepTimer.11111111-0002-4000-8000-000000010002",
       "completion": {
         "kind": "fieldEquals",
@@ -65,7 +69,7 @@
     {
       "id": "timers-alerts-overview",
       "title": "Alerts and live timer sync",
-      "body": "Each running timer schedules a local completion notification on your device even while offline. When connected to a server, starting, pausing, or resetting a timer updates live across every device viewing the session.",
+      "body": "Each running timer schedules a completion notification on your device, even offline; in the tutorial, notifications are simulated. When connected to a server, starting, pausing, or resetting a timer updates live across every device viewing the session.",
       "completion": {
         "kind": "manual"
       }

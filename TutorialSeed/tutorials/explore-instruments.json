@@ -3,12 +3,16 @@
   "version": 1,
   "title": "Explore lab instruments",
   "summary": "Browse your lab's cached instruments, inspect equipment details and status, and learn how bookings, maintenance, and labels work.",
+  "topic": "Lab",
   "estimatedMinutes": 3,
   "steps": [
     {
       "id": "open-instruments",
       "title": "Open Instruments",
-      "body": "Open the Inventory tab and switch to Instruments (or open More > Instruments on Android) to browse your lab's equipment.",
+      "body": "Open the Inventory tab and switch to Instruments to browse your lab's equipment.",
+      "bodyOverrides": {
+        "android": "Open More > Instruments to browse your lab's equipment."
+      },
       "anchor": "tab.inventory",
       "anchorOverrides": {
         "android": "more.instruments"

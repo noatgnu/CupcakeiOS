@@ -1,19 +1,21 @@
 {
   "version": 1,
   "tutorials": [
+    "find-your-way-around",
     "run-a-session",
-    "use-a-reagent",
-    "project-and-job",
-    "template-reagents",
-    "author-a-protocol",
-    "bench-mode",
+    "active-timers",
     "lab-annotations",
+    "rich-media-notes",
+    "author-a-protocol",
+    "template-reagents",
+    "use-a-reagent",
     "manage-inventory",
+    "bench-mode",
     "bench-mode-commands",
     "explore-instruments",
-    "rich-media-notes",
-    "active-timers"
+    "project-and-job",
+    "describe-job-samples"
   ],
-  "seedVersion": 2,
-  "seedSHA256": "586a823934400e1e0cc3bb62c54bdb708519d7d36feda60544095b560e841357"
+  "seedVersion": 3,
+  "seedSHA256": "586e201cccb671ee914d512456dc44ff265350429334e9fba5f407af62a87954"
 }

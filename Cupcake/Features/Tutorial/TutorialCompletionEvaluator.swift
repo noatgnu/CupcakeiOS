@@ -279,6 +279,17 @@ enum TutorialCompletionEvaluator {
                 }
                 return map
             }
+        case "metadata_columns":
+            let rows = (try? context.fetch(FetchDescriptor<CachedMetadataColumn>())) ?? []
+            return rows.map { row in
+                var map: [String: FieldLookupResult] = [
+                    "name": .scalar(.string(row.name)),
+                ]
+                if let value = row.value, !value.isEmpty {
+                    map["value"] = .scalar(.string(value))
+                }
+                return map
+            }
         default:
             return []
         }

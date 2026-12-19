@@ -26,6 +26,8 @@ const cases = [
   }],
   ["recordCount delta", { kind: "recordCount", entity: "sessions", delta: 0 }],
   ["unknown anchor platform", { kind: "manual" }, { anchorOverrides: { desktop: "tab.protocols" } }],
+  ["unknown body platform", { kind: "manual" }, { bodyOverrides: { desktop: "Click it." } }],
+  ["invalid android body override", { kind: "manual" }, { bodyOverrides: { android: "" } }],
   ["unknown android anchor", { kind: "manual" }, { anchor: "tab.inventory" }],
   ["unknown protocols reference", { kind: "manual" }, { anchor: "protocol.row.missing" }]
 ];

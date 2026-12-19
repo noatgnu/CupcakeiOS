@@ -1,0 +1,55 @@
+{
+  "id": "describe-job-samples",
+  "version": 1,
+  "title": "Describe a job's samples",
+  "summary": "Open a draft job's sample metadata table, fill in a column offline, and learn how favourites and SDRF export fit in.",
+  "topic": "Lab",
+  "estimatedMinutes": 4,
+  "steps": [
+    {
+      "id": "open-jobs",
+      "title": "Open Jobs",
+      "body": "Open the Jobs tab to see the seeded \"QC Metadata Review\" draft job.",
+      "anchor": "tab.jobs",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "jobList"
+      }
+    },
+    {
+      "id": "open-qc-job",
+      "title": "Open QC Metadata Review",
+      "body": "Select \"QC Metadata Review\". Its sample metadata table, \"Rab10 QC Samples\", describes three samples.",
+      "anchor": "job.row.55555555-0000-4000-8000-000000000001",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "jobDetail:55555555-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "set-organism",
+      "title": "Fill in the organism",
+      "body": "The characteristics[organism] column is still empty. Select it, enter Homo sapiens, and save.",
+      "completion": {
+        "kind": "recordExists",
+        "entity": "metadata_columns",
+        "where": {
+          "name": {
+            "equals": "characteristics[organism]"
+          },
+          "value": {
+            "notNull": true
+          }
+        }
+      }
+    },
+    {
+      "id": "favourites-and-export",
+      "title": "Favourites and SDRF export",
+      "body": "Save values you use often as favourites to pick them again in any table. Exporting SDRF, submitting the job, and ontology search against the server need a connection.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

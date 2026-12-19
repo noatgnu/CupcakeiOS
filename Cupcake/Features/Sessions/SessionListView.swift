@@ -92,6 +92,7 @@ struct SessionListView: View {
                     .accessibilityIdentifier("sessionRow")
                 }
             }
+            .tutorialScreen("sessionList")
             .navigationTitle("Sessions")
             .toolbar {
                 ToolbarItem {

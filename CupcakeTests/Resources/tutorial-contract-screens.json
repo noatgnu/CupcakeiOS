@@ -4,12 +4,14 @@
   "protocolSection": "sections",
   "sessionDetail": "sessions",
   "benchMode": "sessions",
+  "sessionList": null,
   "storageList": null,
   "storageLocation": "storage_objects",
   "storedReagentDetail": "stored_reagents",
   "projectList": null,
   "projectDetail": "projects",
   "jobList": null,
+  "jobDetail": "instrument_jobs",
   "instrumentList": null,
   "instrumentDetail": "instruments"
 }

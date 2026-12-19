@@ -3,6 +3,7 @@
   "version": 1,
   "title": "Author a protocol from scratch",
   "summary": "Create a new protocol, add a section, write a timed step, and attach a reagent offline.",
+  "topic": "Protocols",
   "estimatedMinutes": 5,
   "steps": [
     {
@@ -18,7 +19,7 @@
     {
       "id": "create-protocol",
       "title": "Create a new protocol",
-      "body": "Tap New Protocol, enter a title such as \"Buffer Preparation\", and create it.",
+      "body": "Choose New Protocol, enter a title such as \"Buffer Preparation\", and create it.",
       "anchor": "protocols.newProtocol",
       "completion": {
         "kind": "recordCount",
@@ -30,7 +31,7 @@
     {
       "id": "add-section",
       "title": "Add a section",
-      "body": "Open your new protocol and tap Add Section to organize related steps together.",
+      "body": "Open your new protocol and choose Add Section to organize related steps together.",
       "anchor": "protocol.addSection",
       "completion": {
         "kind": "recordCount",
@@ -42,7 +43,7 @@
     {
       "id": "add-timed-step",
       "title": "Add a timed step",
-      "body": "Open your new section, tap Add Step, enter instructions and a duration in minutes (for example 15), and save. Timed steps provide interactive timers during sessions.",
+      "body": "Open your new section, choose Add Step, enter instructions and a duration in minutes (for example 15), and save. Timed steps provide interactive timers during sessions.",
       "anchor": "section.addStep",
       "completion": {
         "kind": "recordCount",
@@ -58,7 +59,10 @@
     {
       "id": "attach-reagent-to-step",
       "title": "Attach a reagent to the step",
-      "body": "Open your new step (or its step actions menu on Android) and attach a reagent with a unit and quantity. Once attached, you can reference it with dynamic tokens.",
+      "body": "Open your new step and attach a reagent with a unit and quantity. Once attached, you can reference it with dynamic tokens.",
+      "bodyOverrides": {
+        "android": "Open your new step's actions menu and attach a reagent with a unit and quantity. Once attached, you can reference it with dynamic tokens."
+      },
       "completion": {
         "kind": "recordCount",
         "entity": "step_reagents",

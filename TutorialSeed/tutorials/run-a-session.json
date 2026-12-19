@@ -3,6 +3,7 @@
   "version": 1,
   "title": "Run a protocol session",
   "summary": "Start a session from a protocol, take notes, attach a photo, run a step timer, and inspect an in-progress session.",
+  "topic": "Sessions",
   "estimatedMinutes": 6,
   "steps": [
     {
@@ -44,12 +45,15 @@
     {
       "id": "add-text-note",
       "title": "Add a text note",
-      "body": "In the \"Overnight culture\" section, add a text note to record an observation.",
+      "body": "On step 1 of \"Overnight culture\", add a text note to record an observation.",
       "anchor": "session.addTextNote",
       "completion": {
         "kind": "recordCount",
         "entity": "annotations",
         "where": {
+          "stepId": {
+            "equals": "11111111-0002-4000-8000-000000010001"
+          },
           "annotationType": {
             "equals": "text"
           }
@@ -60,12 +64,15 @@
     {
       "id": "attach-photo",
       "title": "Attach a photo",
-      "body": "Attach a photo to a step in \"Overnight culture\". Photos stay inside the tutorial attachment folder.",
+      "body": "Attach a photo to step 1 of \"Overnight culture\". Photos stay inside the tutorial attachment folder.",
       "anchor": "session.attachPhoto",
       "completion": {
         "kind": "recordCount",
         "entity": "annotations",
         "where": {
+          "stepId": {
+            "equals": "11111111-0002-4000-8000-000000010001"
+          },
           "annotationType": {
             "equals": "image"
           }

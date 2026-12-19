@@ -3,6 +3,7 @@
   "version": 1,
   "title": "Sketches and media notes",
   "summary": "Review bundled photo and audio transcripts, draw and save a Sketch annotation, log step observations, and learn about offline transcription.",
+  "topic": "Sessions",
   "estimatedMinutes": 4,
   "steps": [
     {
@@ -18,7 +19,7 @@
     {
       "id": "review-seeded-media",
       "title": "Review the photo and audio transcript",
-      "body": "Notice the bundled photo and audio recording (\"Culture reached OD600 of 0.62...\") attached to Overnight culture step 1. Tap Next when you are ready to draw a sketch.",
+      "body": "Notice the bundled photo and audio recording (\"Culture reached OD600 of 0.62...\") attached to Overnight culture step 1. Choose Next when you are ready to draw a sketch.",
       "completion": {
         "kind": "manual"
       }
@@ -26,7 +27,7 @@
     {
       "id": "save-sketch-annotation",
       "title": "Draw and save a Sketch",
-      "body": "Tap Add Annotation on step 1, choose Sketch, draw a quick diagram or plate layout on the canvas, and tap Save.",
+      "body": "Choose Add Annotation on step 1, pick Sketch, draw a quick diagram or plate layout on the canvas, and save.",
       "anchor": "session.addTextNote",
       "completion": {
         "kind": "recordCount",
@@ -45,7 +46,7 @@
     {
       "id": "add-step2-note",
       "title": "Log an observation on step 2",
-      "body": "Find Overnight culture step 2 (\"Incubate at 37 C...\"), tap Add Annotation, choose Text, enter an observation, and save it.",
+      "body": "Find Overnight culture step 2 (\"Incubate at 37 C...\"), choose Add Annotation, pick Text, enter an observation, and save it.",
       "anchor": "session.stepTimer.11111111-0002-4000-8000-000000010002",
       "completion": {
         "kind": "recordCount",

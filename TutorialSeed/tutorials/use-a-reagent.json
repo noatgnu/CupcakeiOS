@@ -3,12 +3,16 @@
   "version": 1,
   "title": "Find and use a reagent",
   "summary": "Browse storage locations, find Kanamycin Monosulphate, record a Reserve action, and check where it is used in the protocol.",
+  "topic": "Stock",
   "estimatedMinutes": 4,
   "steps": [
     {
       "id": "open-storage",
       "title": "Open storage",
-      "body": "Open the Inventory tab (Storage on Android) to browse your lab's storage locations.",
+      "body": "Open the Inventory tab to browse your lab's storage locations.",
+      "bodyOverrides": {
+        "android": "Open the Storage tab to browse your lab's storage locations."
+      },
       "anchor": "tab.inventory",
       "anchorOverrides": {
         "android": "tab.storage"
@@ -41,7 +45,7 @@
     {
       "id": "reserve-kanamycin",
       "title": "Record a Reserve action",
-      "body": "Tap Record Action, choose Reserve, enter a quantity, and save. The remaining stock updates immediately.",
+      "body": "Choose Record Action, pick Reserve, enter a quantity, and save. The remaining stock updates immediately.",
       "anchor": "reagent.recordAction",
       "completion": {
         "kind": "recordCount",

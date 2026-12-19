@@ -156,10 +156,15 @@ struct TutorialStep: Decodable, Equatable, Identifiable {
     let body: String
     let anchor: String?
     let anchorOverrides: [String: String]?
+    let bodyOverrides: [String: String]?
     let completion: TutorialCompletion
 
     var resolvedAnchor: String? {
         anchorOverrides?["apple"] ?? anchor
+    }
+
+    var resolvedBody: String {
+        bodyOverrides?["apple"] ?? body
     }
 }
 
@@ -170,6 +175,50 @@ struct TutorialDefinition: Decodable, Equatable, Identifiable {
     let summary: String
     let estimatedMinutes: Int
     let steps: [TutorialStep]
+    var topic: String? = nil
+
+    func matches(search query: String) -> Bool {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !terms.isEmpty else { return true }
+        let haystack = ([title, summary, topic ?? ""] + steps.map(\.title)).joined(separator: " ")
+        return terms.allSatisfy { haystack.localizedStandardContains($0) }
+    }
+}
+
+enum TutorialStatus: String, CaseIterable, Identifiable {
+    case notStarted
+    case inProgress
+    case completed
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .notStarted: "Not started"
+        case .inProgress: "In progress"
+        case .completed: "Completed"
+        }
+    }
+}
+
+struct TutorialTopicGroup: Identifiable, Equatable {
+    let topic: String
+    let tutorials: [TutorialDefinition]
+
+    var id: String { topic }
+
+    static func grouping(_ tutorials: [TutorialDefinition]) -> [TutorialTopicGroup] {
+        var groups: [TutorialTopicGroup] = []
+        for tutorial in tutorials {
+            let topic = tutorial.topic ?? "Other"
+            if let index = groups.firstIndex(where: { $0.topic == topic }) {
+                groups[index] = TutorialTopicGroup(topic: topic, tutorials: groups[index].tutorials + [tutorial])
+            } else {
+                groups.append(TutorialTopicGroup(topic: topic, tutorials: [tutorial]))
+            }
+        }
+        return groups
+    }
 }
 
 enum TutorialCatalog {

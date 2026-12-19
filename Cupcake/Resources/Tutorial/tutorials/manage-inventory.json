@@ -3,12 +3,16 @@
   "version": 1,
   "title": "Manage lab stock and restocking",
   "summary": "Add a new reagent to a storage location, restock LB Broth Medium with an Add action, and review barcode and QR label tools.",
+  "topic": "Stock",
   "estimatedMinutes": 4,
   "steps": [
     {
       "id": "open-storage",
       "title": "Open storage",
-      "body": "Open the Inventory tab (Storage on Android) to browse your lab's storage locations.",
+      "body": "Open the Inventory tab to browse your lab's storage locations.",
+      "bodyOverrides": {
+        "android": "Open the Storage tab to browse your lab's storage locations."
+      },
       "anchor": "tab.inventory",
       "anchorOverrides": {
         "android": "tab.storage"
@@ -31,7 +35,10 @@
     {
       "id": "add-stored-reagent",
       "title": "Add a new stored reagent",
-      "body": "Tap Add Reagent (the + menu on Apple, or the flask icon on Android), enter a name, unit, and quantity (for example \"Imidazole\", g, 250), and save.",
+      "body": "Choose Add Reagent from the + menu, enter a name, unit, and quantity (for example \"Imidazole\", g, 250), and save.",
+      "bodyOverrides": {
+        "android": "Tap the flask icon to add a reagent, enter a name, unit, and quantity (for example \"Imidazole\", g, 250), and save."
+      },
       "anchor": "storage.addReagent",
       "completion": {
         "kind": "recordCount",
@@ -57,7 +64,7 @@
     {
       "id": "restock-lb-broth",
       "title": "Record an Add restock action",
-      "body": "Tap Record Action, choose Add, enter a restock amount such as 100, and save to increase the current stock.",
+      "body": "Choose Record Action, pick Add, enter a restock amount such as 100, and save to increase the current stock.",
       "anchor": "reagent.recordAction",
       "completion": {
         "kind": "recordCount",

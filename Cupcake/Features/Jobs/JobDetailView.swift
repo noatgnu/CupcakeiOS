@@ -459,6 +459,7 @@ struct JobDetailView: View {
                 }
             }
         }
+        .tutorialScreen("jobDetail:\(jobClientID.uuidString.lowercased())")
         .navigationTitle(job?.jobName ?? "Job")
         .toolbar {
             if PlatformWindowPreference.prefersSeparateWindow {

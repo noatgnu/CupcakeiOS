@@ -101,6 +101,7 @@ struct JobListView: View {
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("jobRow_\(job.jobName ?? "")")
+                    .tutorialAnchor("job.row.\(job.clientID.uuidString.lowercased())", setAccessibilityIdentifier: false)
                     .tag(job.clientID)
                 }
             }

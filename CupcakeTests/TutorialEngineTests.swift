@@ -21,24 +21,57 @@ struct TutorialEngineTests {
         return (root, defaults, suiteName)
     }
 
-    @Test func parsesAllTwelveBundledTutorialJSONFiles() throws {
+    @Test func parsesAllBundledTutorialJSONFiles() throws {
         let tutorials = try TutorialCatalog.loadBundled()
         #expect(tutorials.map(\.id) == [
+            "find-your-way-around",
             "run-a-session",
-            "use-a-reagent",
-            "project-and-job",
-            "template-reagents",
-            "author-a-protocol",
-            "bench-mode",
+            "active-timers",
             "lab-annotations",
+            "rich-media-notes",
+            "author-a-protocol",
+            "template-reagents",
+            "use-a-reagent",
             "manage-inventory",
+            "bench-mode",
             "bench-mode-commands",
             "explore-instruments",
-            "rich-media-notes",
-            "active-timers",
+            "project-and-job",
+            "describe-job-samples",
         ])
-        #expect(tutorials.map { $0.steps.count } == [8, 5, 5, 6, 5, 5, 5, 6, 6, 4, 5, 5])
-        #expect(tutorials[1].steps[0].resolvedAnchor == "tab.inventory")
+        #expect(tutorials.map { $0.steps.count } == [6, 8, 5, 5, 5, 5, 6, 5, 6, 5, 6, 4, 5, 4])
+        #expect(tutorials[7].steps[0].resolvedAnchor == "tab.inventory")
+        #expect(tutorials[7].steps[0].resolvedBody == "Open the Inventory tab to browse your lab's storage locations.")
+    }
+
+    @Test func groupsBundledTutorialsByTopicInCatalogOrder() throws {
+        let tutorials = try TutorialCatalog.loadBundled()
+        let groups = TutorialTopicGroup.grouping(tutorials)
+        #expect(groups.map(\.topic) == ["Getting started", "Sessions", "Protocols", "Stock", "Bench Mode", "Lab"])
+        #expect(groups.flatMap(\.tutorials).map(\.id) == tutorials.map(\.id))
+        #expect(groups[3].tutorials.map(\.id) == ["use-a-reagent", "manage-inventory"])
+    }
+
+    @Test func searchMatchesTitleSummaryTopicAndStepTitlesForEveryTerm() throws {
+        let tutorials = try TutorialCatalog.loadBundled()
+        let ids = { (query: String) in tutorials.filter { $0.matches(search: query) }.map(\.id) }
+        #expect(ids("").count == tutorials.count)
+        #expect(ids("   ").count == tutorials.count)
+        #expect(ids("bench mode") == ["bench-mode", "bench-mode-commands"])
+        #expect(ids("MOLARITY") == ["lab-annotations"])
+        #expect(ids("stock kanamycin") == ["use-a-reagent"])
+        #expect(ids("instruments").contains("explore-instruments"))
+        #expect(ids("nothing-matches-this").isEmpty)
+    }
+
+    @Test func groupingKeepsSplitTopicsTogetherAndFallsBackToOther() throws {
+        let step = try #require(TutorialCatalog.loadBundled().first?.steps.first)
+        let make = { (id: String, topic: String?) in
+            TutorialDefinition(id: id, version: 1, title: id, summary: "", estimatedMinutes: 1, steps: [step], topic: topic)
+        }
+        let groups = TutorialTopicGroup.grouping([make("a", "Lab"), make("b", nil), make("c", "Lab")])
+        #expect(groups.map(\.topic) == ["Lab", "Other"])
+        #expect(groups[0].tutorials.map(\.id) == ["a", "c"])
     }
 
     @Test func legacyProgressUsesFrozenStepOrderAndCompletionVersions() throws {
@@ -47,7 +80,10 @@ struct TutorialEngineTests {
             env.defaults.removePersistentDomain(forName: env.suiteName)
             try? FileManager.default.removeItem(at: env.root)
         }
-        let bundled = try TutorialCatalog.loadBundled()
+        let legacyOrder = ["run-a-session", "use-a-reagent", "project-and-job"]
+        let bundled = try TutorialCatalog.loadBundled().sorted {
+            (legacyOrder.firstIndex(of: $0.id) ?? legacyOrder.count) < (legacyOrder.firstIndex(of: $1.id) ?? legacyOrder.count)
+        }
         let original = try #require(bundled.first)
         let reordered = TutorialDefinition(
             id: original.id,
@@ -317,6 +353,7 @@ struct TutorialEngineTests {
                     body: "Tap next.",
                     anchor: nil,
                     anchorOverrides: nil,
+                    bodyOverrides: nil,
                     completion: .manual
                 )
             ]
@@ -374,6 +411,7 @@ struct TutorialEngineTests {
                     body: "Create a project.",
                     anchor: nil,
                     anchorOverrides: nil,
+                    bodyOverrides: nil,
                     completion: .recordCount(entity: "projects", whereConditions: [:], delta: 1)
                 ),
                 TutorialStep(
@@ -382,6 +420,7 @@ struct TutorialEngineTests {
                     body: "Tap next.",
                     anchor: nil,
                     anchorOverrides: nil,
+                    bodyOverrides: nil,
                     completion: .manual
                 )
             ]

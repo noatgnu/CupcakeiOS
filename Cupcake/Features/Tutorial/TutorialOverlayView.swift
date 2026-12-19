@@ -214,7 +214,7 @@ struct TutorialOverlayView: View {
                 .font(.headline)
                 .accessibilityIdentifier("tutorialStepTitle")
 
-            Text(step.body)
+            Text(step.resolvedBody)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

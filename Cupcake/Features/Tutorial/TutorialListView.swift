@@ -7,65 +7,62 @@ struct TutorialListView: View {
     @State private var isStarting = false
     @State private var isShowingResetConfirm = false
     @State private var errorMessage: String?
+    @State private var searchText = ""
+    @State private var statusFilter: TutorialStatus?
 
     private var engine: TutorialEngine {
         appSession.tutorialEngine
     }
 
-    private func statusLabel(for tutorial: TutorialDefinition) -> String {
+    private func status(of tutorial: TutorialDefinition) -> TutorialStatus {
         if engine.isCompleted(tutorial.id) {
-            return "Completed"
+            return .completed
         }
         if engine.savedStepIndex(for: tutorial.id) != nil {
-            return "In progress"
+            return .inProgress
         }
-        return "Not started"
+        return .notStarted
     }
 
     private func actionLabel(for tutorial: TutorialDefinition) -> String {
-        if !engine.isCompleted(tutorial.id), engine.savedStepIndex(for: tutorial.id) != nil {
-            return "Resume"
-        }
-        return "Start"
+        status(of: tutorial) == .inProgress ? "Resume" : "Start"
+    }
+
+    private var visibleGroups: [TutorialTopicGroup] {
+        TutorialTopicGroup.grouping(engine.tutorials.filter { tutorial in
+            tutorial.matches(search: searchText) && (statusFilter == nil || status(of: tutorial) == statusFilter)
+        })
     }
 
     var body: some View {
         List {
             Section {
-                ForEach(engine.tutorials) { tutorial in
-                    HStack(alignment: .top, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(tutorial.title)
-                                .font(.headline)
-                            Text(tutorial.summary)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            HStack(spacing: 8) {
-                                Text(statusLabel(for: tutorial))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(engine.isCompleted(tutorial.id) ? .green : .secondary)
-                                    .accessibilityIdentifier("tutorialStatus_\(tutorial.id)")
-                                Text("\(tutorial.estimatedMinutes) min")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        Button(actionLabel(for: tutorial)) {
-                            startTutorial(tutorial.id)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(isStarting)
-                        .accessibilityIdentifier("tutorialStartButton_\(tutorial.id)")
-                    }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("tutorialRow_\(tutorial.id)")
-                }
-            } header: {
-                Text("Guided Tutorials")
-            } footer: {
                 Text("Tutorials run in a separate practice notebook using sample data. Nothing you do in a tutorial affects your own notebooks or server.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Picker("Show", selection: $statusFilter) {
+                    Text("All").tag(TutorialStatus?.none)
+                    ForEach(TutorialStatus.allCases) { status in
+                        Text(status.label).tag(TutorialStatus?.some(status))
+                    }
+                }
+                .accessibilityIdentifier("tutorialStatusFilter")
+            }
+
+            if visibleGroups.isEmpty {
+                Section {
+                    Text(statusFilter == nil ? "No tutorials match your search." : "No \(statusFilter?.label.lowercased() ?? "") tutorials match.")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("tutorialNoMatches")
+                }
+            }
+
+            ForEach(visibleGroups) { group in
+                Section(group.topic) {
+                    ForEach(group.tutorials) { tutorial in
+                        row(for: tutorial)
+                    }
+                }
             }
 
             Section {
@@ -76,6 +73,7 @@ struct TutorialListView: View {
                 .accessibilityIdentifier("resetTutorialListButton")
             }
         }
+        .searchable(text: $searchText, prompt: "Search tutorials")
         .navigationTitle("Tutorials")
         .alert("Reset the tutorial?", isPresented: $isShowingResetConfirm) {
             Button("Cancel", role: .cancel) {}
@@ -97,6 +95,37 @@ struct TutorialListView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+    }
+
+    private func row(for tutorial: TutorialDefinition) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tutorial.title)
+                    .font(.headline)
+                Text(tutorial.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text(status(of: tutorial).label)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(status(of: tutorial) == .completed ? .green : .secondary)
+                        .accessibilityIdentifier("tutorialStatus_\(tutorial.id)")
+                    Text("\(tutorial.estimatedMinutes) min")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button(actionLabel(for: tutorial)) {
+                startTutorial(tutorial.id)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isStarting)
+            .accessibilityIdentifier("tutorialStartButton_\(tutorial.id)")
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("tutorialRow_\(tutorial.id)")
     }
 
     private func startTutorial(_ tutorialID: String) {

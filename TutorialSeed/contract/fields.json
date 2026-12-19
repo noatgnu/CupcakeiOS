@@ -81,5 +81,9 @@
     "sectionId": "sections",
     "durationSeconds": "number",
     "hasReagentToken": "boolean"
+  },
+  "metadata_columns": {
+    "name": "string",
+    "value": "string"
   }
 }

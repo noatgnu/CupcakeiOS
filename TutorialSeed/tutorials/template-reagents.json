@@ -3,6 +3,7 @@
   "version": 1,
   "title": "Work with template reagents",
   "summary": "Explore dynamic reagent badges in the Rab10 protocol, scale a reaction reagent, attach a new reagent, and insert dynamic tokens into a step.",
+  "topic": "Protocols",
   "estimatedMinutes": 5,
   "steps": [
     {
@@ -28,7 +29,10 @@
     {
       "id": "scale-reagent",
       "title": "Scale a reaction reagent",
-      "body": "Open Phosphorylation step 1 (on iOS/macOS) or tap His-MST3 protein below the step (on Android), change Scale Factor to 2, and save. Watch the pink badge update from 4 to 8 mg.",
+      "body": "Open Phosphorylation step 1, change the Scale Factor of His-MST3 protein to 2, and save. Watch the pink badge update from 4 to 8 mg.",
+      "bodyOverrides": {
+        "android": "Tap His-MST3 protein below Phosphorylation step 1, change Scale Factor to 2, and save. Watch the pink badge update from 4 to 8 mg."
+      },
       "anchor": "step.reagent.22222222-0002-4000-8000-000000000005",
       "completion": {
         "kind": "fieldEquals",
@@ -41,7 +45,10 @@
     {
       "id": "attach-reagent",
       "title": "Attach a reagent to Quality control",
-      "body": "Open the \"Quality control\" section, open step 1 (or its step actions menu on Android), and attach a new reagent such as Instant Blue (for example 20 mL).",
+      "body": "Open the \"Quality control\" section, open step 1, and attach a new reagent such as Instant Blue (for example 20 mL).",
+      "bodyOverrides": {
+        "android": "Open the \"Quality control\" section, open step 1's actions menu, and attach a new reagent such as Instant Blue (for example 20 mL)."
+      },
       "anchor": "protocol.section.11111111-0001-4000-8000-000000000004",
       "completion": {
         "kind": "recordCount",
@@ -57,7 +64,7 @@
     {
       "id": "insert-reagent-token",
       "title": "Insert a dynamic reagent token",
-      "body": "Edit Quality control step 1, tap Insert Reagent, pick any token (Name, Quantity, Scaled Quantity, or Unit), and save. Cupcake replaces the token with a live colored badge.",
+      "body": "Edit Quality control step 1, choose Insert Reagent, pick any token (Name, Quantity, Scaled Quantity, or Unit), and save. Cupcake replaces the token with a live colored badge.",
       "anchor": "step.edit",
       "anchorOverrides": {
         "android": "step.actions.11111111-0002-4000-8000-000000040001"

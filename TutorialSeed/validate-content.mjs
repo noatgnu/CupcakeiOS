@@ -42,6 +42,14 @@ export function validateContent(tutorial, tables) {
       if (!owns(anchors, platform)) fail(`unknown anchor platform ${platform}`);
       if (typeof overrides[platform] !== "string") fail(`invalid ${platform} anchor override`);
     }
+    const bodyOverrides = step.bodyOverrides ?? {};
+    if (typeof bodyOverrides !== "object" || Array.isArray(bodyOverrides)) fail("invalid bodyOverrides");
+    for (const platform of Object.keys(bodyOverrides)) {
+      if (!owns(anchors, platform)) fail(`unknown body platform ${platform}`);
+      if (typeof bodyOverrides[platform] !== "string" || !bodyOverrides[platform].trim()) {
+        fail(`invalid ${platform} body override`);
+      }
+    }
     for (const [platform, declarations] of Object.entries(anchors)) {
       const anchor = overrides[platform] ?? step.anchor;
       if (anchor === undefined || anchor === null) continue;

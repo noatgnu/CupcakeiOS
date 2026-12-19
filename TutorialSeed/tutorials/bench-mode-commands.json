@@ -3,6 +3,7 @@
   "version": 1,
   "title": "Bench Mode commands for stock and measurements",
   "summary": "Log structured measurements to Bench Values, reserve reagent stock, and record a protocol variation directly from the Bench Mode command bar.",
+  "topic": "Bench Mode",
   "estimatedMinutes": 5,
   "steps": [
     {
@@ -18,7 +19,7 @@
     {
       "id": "open-bench-mode",
       "title": "Open Bench Mode",
-      "body": "Tap Bench Mode in the session toolbar to enter the hands-free command view.",
+      "body": "Choose Bench Mode in the session toolbar to enter the hands-free command view.",
       "anchor": "session.openBenchMode",
       "completion": {
         "kind": "screenVisible",
@@ -28,10 +29,10 @@
     {
       "id": "record-bench-value",
       "title": "Log a measurement to Bench Values",
-      "body": "Type \"set pH to 7.4\" in the command field, tap Run, and tap Confirm to record a structured measurement in the session's Bench Values note.",
+      "body": "Type \"set pH to 7.4\" in the command field, run it, and confirm to record a structured measurement in the session's \"Bench values\" note.",
       "anchor": "bench.commandField",
       "completion": {
-        "kind": "recordCount",
+        "kind": "recordExists",
         "entity": "session_annotations",
         "where": {
           "sessionId": {
@@ -39,15 +40,17 @@
           },
           "annotationType": {
             "equals": "text"
+          },
+          "text": {
+            "equals": "Bench values"
           }
-        },
-        "delta": 1
+        }
       }
     },
     {
       "id": "reserve-by-command",
       "title": "Reserve reagent stock by command",
-      "body": "Type \"reserve 10 mL LB Broth\" in the command field, tap Run, and tap Confirm to deduct stock from Cold Room Shelf A without leaving Bench Mode.",
+      "body": "Type \"reserve 10 mL LB Broth\" in the command field, run it, and confirm to deduct stock from Cold Room Shelf A without leaving Bench Mode.",
       "anchor": "bench.commandField",
       "completion": {
         "kind": "recordCount",
@@ -66,7 +69,7 @@
     {
       "id": "log-variation-by-command",
       "title": "Log a protocol variation",
-      "body": "Type \"variation Incubated at 30 C\" in the command field, tap Run, and tap Confirm to record a run-specific deviation on the current step.",
+      "body": "Type \"variation Incubated at 30 C\" in the command field, run it, and confirm to record a run-specific deviation on the current step.",
       "anchor": "bench.commandField",
       "completion": {
         "kind": "recordCount",

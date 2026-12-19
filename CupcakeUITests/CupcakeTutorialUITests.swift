@@ -110,9 +110,7 @@ final class CupcakeTutorialUITests: XCTestCase {
         let app = launchInUserOfflineNotebook()
         openTutorialsFromSettings(in: app)
 
-        let startButton = app.buttons["tutorialStartButton_use-a-reagent"].firstMatch
-        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
-        startButton.press()
+        startTutorial("use-a-reagent", in: app)
 
         XCTAssertTrue(waitForStepTitle("Open storage", in: app))
         tapTab("tab_Inventory", fallbackLabel: "Inventory", in: app)
@@ -178,9 +176,7 @@ final class CupcakeTutorialUITests: XCTestCase {
         let app = launchInUserOfflineNotebook()
         openTutorialsFromSettings(in: app)
 
-        let startButton = app.buttons["tutorialStartButton_project-and-job"].firstMatch
-        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
-        startButton.press()
+        startTutorial("project-and-job", in: app)
 
         completeProjectAndJobSteps(captureAnchors: true, in: app)
 
@@ -197,10 +193,7 @@ final class CupcakeTutorialUITests: XCTestCase {
         let app = launchInUserOfflineNotebook()
         openTutorialsFromSettings(in: app)
 
-        let startButton = app.buttons["tutorialStartButton_template-reagents"].firstMatch
-        scrollUntilHittable(startButton, in: app)
-        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
-        startButton.press()
+        startTutorial("template-reagents", in: app)
 
         XCTAssertTrue(waitForStepTitle("Open the Rab10 protocol", in: app))
         let rab10Row = firstExisting(
@@ -673,6 +666,106 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     @MainActor
+    func testFindYourWayAroundTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("find-your-way-around", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Welcome to the practice notebook", in: app))
+        let nextButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 5))
+        nextButton.press()
+
+        XCTAssertTrue(waitForStepTitle("Open Sessions", in: app))
+        tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open storage", in: app))
+        tapTab("tab_Inventory", fallbackLabel: "Inventory", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Jobs", in: app))
+        tapTab("tab_Jobs", fallbackLabel: "Jobs", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Back to Protocols", in: app))
+        tapTab("tab_Protocols", fallbackLabel: "Protocols", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Settings and Help", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "find-your-way-around", in: app)
+    }
+
+    @MainActor
+    func testDescribeJobSamplesTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("describe-job-samples", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Jobs", in: app))
+        tapTab("tab_Jobs", fallbackLabel: "Jobs", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open QC Metadata Review", in: app))
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_QC Metadata Review").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 10))
+        jobRow.press()
+
+        XCTAssertTrue(waitForStepTitle("Fill in the organism", in: app))
+        let organismRow = app.buttons["metadataColumnRow_characteristics[organism]"].firstMatch
+        scrollUntilHittable(organismRow, in: app)
+        XCTAssertTrue(organismRow.waitForExistence(timeout: 10))
+        organismRow.press()
+
+        #if os(macOS)
+        let editor = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-value-editor", "Edit Value")).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        #else
+        let editor: XCUIElement = app
+        #endif
+        let valueField = firstExisting(editor.textFields["metadataValueField"], editor.textViews["metadataValueField"])
+        XCTAssertTrue(valueField.waitForExistence(timeout: 10))
+        valueField.press()
+        valueField.typeText("Homo sapiens")
+        saveMetadataValue(in: editor, app: app)
+
+        XCTAssertTrue(waitForStepTitle("Favourites and SDRF export", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "describe-job-samples", in: app)
+    }
+
+    @MainActor
+    private func saveMetadataValue(in editor: XCUIElement, app: XCUIApplication) {
+        let direct = editor.buttons["saveMetadataValueButton"].firstMatch
+        if direct.waitForExistence(timeout: 3) && direct.isHittable {
+            direct.press()
+            return
+        }
+        #if os(macOS)
+        let overflow = firstExisting(editor.popUpButtons["more toolbar items"], editor.buttons["more toolbar items"])
+        XCTAssertTrue(overflow.waitForExistence(timeout: 5))
+        overflow.click()
+        let item = overflow.menuItems.matching(NSPredicate(format: "title == %@ OR label == %@", "Save", "Save")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.click()
+        #else
+        XCTFail("Save button not found")
+        #endif
+    }
+
+    @MainActor
     func testExploreInstrumentsTutorialEndToEnd() throws {
         let app = launchInUserOfflineNotebook()
         openTutorialsFromSettings(in: app)
@@ -828,13 +921,67 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     @MainActor
+    func testTutorialListSearchesAndFiltersByStatus() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        let root = settingsWindowRoot(in: app)
+        attachScreenshot(named: "tutorial-list-grouped", window: root, in: app)
+
+        let searchField = root.searchFields.firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 10))
+        searchField.press()
+        searchField.typeText("molarity")
+
+        XCTAssertTrue(root.buttons["tutorialStartButton_lab-annotations"].firstMatch.waitForExistence(timeout: 5))
+        let runASession = root.buttons["tutorialStartButton_run-a-session"].firstMatch
+        XCTAssertTrue(runASession.waitForNonExistence(timeout: 5))
+
+        attachScreenshot(named: "tutorial-list-search", window: root, in: app)
+
+        chooseTutorialStatusFilter("Completed", in: app)
+        XCTAssertTrue(root.descendants(matching: .any)["tutorialNoMatches"].firstMatch.waitForExistence(timeout: 5))
+
+        chooseTutorialStatusFilter("Not started", in: app)
+        XCTAssertTrue(root.buttons["tutorialStartButton_lab-annotations"].firstMatch.waitForExistence(timeout: 5))
+
+        chooseTutorialStatusFilter("All", in: app)
+        #if os(iOS)
+        let clearButton = searchField.buttons["Clear text"].firstMatch
+        XCTAssertTrue(clearButton.waitForExistence(timeout: 5))
+        clearButton.press()
+        #else
+        searchField.press()
+        searchField.typeKey("a", modifierFlags: .command)
+        searchField.typeKey(.delete, modifierFlags: [])
+        #endif
+        XCTAssertTrue(runASession.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func chooseTutorialStatusFilter(_ label: String, in app: XCUIApplication) {
+        let root = settingsWindowRoot(in: app)
+        #if os(macOS)
+        let picker = root.popUpButtons["tutorialStatusFilter"].firstMatch
+        #else
+        let picker = root.buttons["tutorialStatusFilter"].firstMatch
+        #endif
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.press()
+        #if os(macOS)
+        let option = app.menuItems[label].firstMatch
+        #else
+        let option = app.buttons[label].firstMatch
+        #endif
+        XCTAssertTrue(option.waitForExistence(timeout: 5))
+        option.press()
+    }
+
+    @MainActor
     func testKeepExploringKeepsTutorialBannerVisible() throws {
         let app = launchInUserOfflineNotebook()
         openTutorialsFromSettings(in: app)
 
-        let startButton = app.buttons["tutorialStartButton_project-and-job"].firstMatch
-        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
-        startButton.press()
+        startTutorial("project-and-job", in: app)
 
         completeProjectAndJobSteps(captureAnchors: false, in: app)
 
@@ -1005,7 +1152,10 @@ final class CupcakeTutorialUITests: XCTestCase {
                     return
                 }
                 #else
-                return
+                let searchField = app.searchFields.firstMatch
+                if !searchField.exists || !element.frame.intersects(searchField.frame) {
+                    return
+                }
                 #endif
             }
             #if os(macOS)
@@ -1094,10 +1244,10 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     @MainActor
-    private func attachScreenshot(named name: String, in app: XCUIApplication) {
+    private func attachScreenshot(named name: String, window: XCUIElement? = nil, in app: XCUIApplication) {
         #if os(macOS)
         let mainWindow = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "main")).firstMatch
-        let target = mainWindow.exists ? mainWindow : app.windows.firstMatch
+        let target = window ?? (mainWindow.exists ? mainWindow : app.windows.firstMatch)
         let screenshot = target.exists ? target.screenshot() : XCUIScreen.main.screenshot()
         #else
         let screenshot = app.windows.firstMatch.exists ? app.windows.firstMatch.screenshot() : XCUIScreen.main.screenshot()

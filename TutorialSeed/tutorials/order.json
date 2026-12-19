@@ -1,14 +1,16 @@
 [
+  "find-your-way-around",
   "run-a-session",
-  "use-a-reagent",
-  "project-and-job",
-  "template-reagents",
-  "author-a-protocol",
-  "bench-mode",
+  "active-timers",
   "lab-annotations",
+  "rich-media-notes",
+  "author-a-protocol",
+  "template-reagents",
+  "use-a-reagent",
   "manage-inventory",
+  "bench-mode",
   "bench-mode-commands",
   "explore-instruments",
-  "rich-media-notes",
-  "active-timers"
+  "project-and-job",
+  "describe-job-samples"
 ]

@@ -1,0 +1,75 @@
+{
+  "id": "find-your-way-around",
+  "version": 1,
+  "title": "Find your way around",
+  "summary": "Tour the main tabs for sessions, stock, jobs, and protocols, and learn where Settings and Help live.",
+  "topic": "Getting started",
+  "estimatedMinutes": 3,
+  "steps": [
+    {
+      "id": "welcome",
+      "title": "Welcome to the practice notebook",
+      "body": "This notebook is filled with sample lab data. The banner at the top reminds you that nothing you change here affects your own notebooks. Choose Next to start the tour.",
+      "completion": {
+        "kind": "manual"
+      }
+    },
+    {
+      "id": "open-sessions",
+      "title": "Open Sessions",
+      "body": "A session records one run of a protocol, with its notes, photos, timers, and calculations. Open the Sessions tab.",
+      "anchor": "tab.sessions",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "sessionList"
+      }
+    },
+    {
+      "id": "open-storage",
+      "title": "Open storage",
+      "body": "Storage locations hold your stocked reagents, along with each item's quantity and history. Open the Inventory tab.",
+      "bodyOverrides": {
+        "android": "Storage locations hold your stocked reagents, along with each item's quantity and history. Open the Storage tab."
+      },
+      "anchor": "tab.inventory",
+      "anchorOverrides": {
+        "android": "tab.storage"
+      },
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "storageList"
+      }
+    },
+    {
+      "id": "open-jobs",
+      "title": "Open Jobs",
+      "body": "Jobs are requests to run samples on an instrument, grouped under projects. Open the Jobs tab.",
+      "anchor": "tab.jobs",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "jobList"
+      }
+    },
+    {
+      "id": "open-protocols",
+      "title": "Back to Protocols",
+      "body": "Protocols hold your step-by-step methods, and every session starts from one. Open the Protocols tab.",
+      "anchor": "tab.protocols",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "protocolList"
+      }
+    },
+    {
+      "id": "settings-and-help",
+      "title": "Settings and Help",
+      "body": "Settings holds appearance, backups, metadata, and Help, where you can reopen the Tutorials list at any time. On a Mac, choose Cupcake > Settings. On iPhone and iPad, use the gear next to the tabs.",
+      "bodyOverrides": {
+        "android": "The More tab holds projects, instruments, settings, and Help, where you can reopen the Tutorials list at any time."
+      },
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

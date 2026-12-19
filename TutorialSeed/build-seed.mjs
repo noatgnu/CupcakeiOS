@@ -21,6 +21,9 @@ const PROTOCOL_ID = "11111111-0000-4000-8000-000000000001";
 const SESSION_ID = "33333333-0000-4000-8000-000000000001";
 const PROJECT_ID = "44444444-0000-4000-8000-000000000001";
 const JOB_ID = "55555555-0000-4000-8000-000000000001";
+const METADATA_TABLE_ID = "66666666-0000-4000-8000-000000000001";
+const METADATA_TABLE_SERVER_ID = "900000201";
+const METADATA_TABLE_NAME = "Rab10 QC Samples";
 const TEXT_ANNOTATION_ID = "33333333-0001-4000-8000-000000000001";
 const IMAGE_ANNOTATION_ID = "33333333-0001-4000-8000-000000000002";
 const AUDIO_ANNOTATION_ID = "33333333-0001-4000-8000-000000000003";
@@ -80,6 +83,9 @@ function validateTutorials(tutorialsDir) {
       new Set(order).size !== expected.size || order.some((id) => !expected.has(id))) {
     throw new Error("Tutorial order must list each tutorial file exactly once");
   }
+  const topics = JSON.parse(fs.readFileSync(path.join(tutorialsDir, "..", "contract", "topics.json"), "utf8"));
+  const finishedTopics = new Set();
+  let currentTopic = null;
   const files = [];
   for (const id of order) {
     const name = `${id}.json`;
@@ -97,6 +103,16 @@ function validateTutorials(tutorialsDir) {
     }
     if (typeof parsed.title !== "string" || typeof parsed.summary !== "string") {
       throw new Error(`Tutorial ${name} missing title or summary`);
+    }
+    if (!topics.includes(parsed.topic)) {
+      throw new Error(`Tutorial ${name} has unknown topic ${JSON.stringify(parsed.topic)}`);
+    }
+    if (parsed.topic !== currentTopic) {
+      if (finishedTopics.has(parsed.topic)) {
+        throw new Error(`Tutorial ${name} must be listed next to the other ${parsed.topic} tutorials`);
+      }
+      if (currentTopic !== null) finishedTopics.add(currentTopic);
+      currentTopic = parsed.topic;
     }
     if (!Number.isInteger(parsed.estimatedMinutes) || parsed.estimatedMinutes < 1) {
       throw new Error(`Tutorial ${name} invalid estimatedMinutes`);
@@ -456,8 +472,8 @@ function buildTables(demo, templateSteps, deterministicUuidV3) {
       labGroupName: null,
       submittedAt: null,
       completedAt: null,
-      metadataTableServerId: null,
-      metadataTableName: null,
+      metadataTableServerId: METADATA_TABLE_SERVER_ID,
+      metadataTableName: METADATA_TABLE_NAME,
       staffServerIds: [],
       staffUsernames: [],
       canEditStaffOnlyColumns: false,
@@ -471,6 +487,48 @@ function buildTables(demo, templateSteps, deterministicUuidV3) {
     }
   ];
 
+  const metadataColumn = (position, name, type, value, ontologyType) => ({
+    id: `66666666-0001-4000-8000-00000000000${position + 1}`,
+    sourceServerId: null,
+    localTempColumnId: String(-900000300 - position),
+    name,
+    displayName: null,
+    type,
+    columnPosition: position,
+    value,
+    notApplicable: false,
+    notAvailable: false,
+    mandatory: true,
+    hidden: false,
+    readonly: false,
+    ontologyType,
+    staffOnly: false,
+    modifiers: []
+  });
+  const metadataTables = [
+    {
+      id: METADATA_TABLE_ID,
+      sourceServerId: METADATA_TABLE_SERVER_ID,
+      cacheKey: null,
+      name: METADATA_TABLE_NAME,
+      description: "Sample metadata for the Rab10 QC run.",
+      sampleCount: 3,
+      version: "1.0",
+      ownerUsername: null,
+      labGroupName: null,
+      isPublished: false,
+      canEdit: true,
+      instrumentJobId: JOB_ID,
+      sessionAnnotationId: null,
+      columns: [
+        metadataColumn(0, "source name", "special", "Rab10 QC", null),
+        metadataColumn(1, "characteristics[organism]", "characteristics", null, "species"),
+        metadataColumn(2, "characteristics[organism part]", "characteristics", "not applicable", "tissue"),
+        metadataColumn(3, "assay name", "special", "run 1", null)
+      ]
+    }
+  ];
+
   return {
     projects,
     storage_objects: storageObjects,
@@ -479,6 +537,7 @@ function buildTables(demo, templateSteps, deterministicUuidV3) {
     reagent_actions: reagentActions,
     instruments,
     instrument_jobs: instrumentJobs,
+    metadata_tables: metadataTables,
     protocols,
     step_reagents: stepReagents,
     sessions,

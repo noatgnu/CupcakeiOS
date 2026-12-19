@@ -3,6 +3,7 @@
   "version": 1,
   "title": "Use hands-free Bench Mode",
   "summary": "Launch Bench Mode on a session, log a bench note by command, start a step timer, and explore sensors and wearables.",
+  "topic": "Bench Mode",
   "estimatedMinutes": 5,
   "steps": [
     {
@@ -18,7 +19,7 @@
     {
       "id": "launch-bench-mode",
       "title": "Open Bench Mode",
-      "body": "Tap Bench Mode in the toolbar for a large-text, step-by-step workspace built for gloved hands at the bench.",
+      "body": "Choose Bench Mode in the toolbar for a large-text, step-by-step workspace built for gloved hands at the bench.",
       "anchor": "session.openBenchMode",
       "completion": {
         "kind": "screenVisible",
@@ -47,7 +48,7 @@
     {
       "id": "start-bench-timer",
       "title": "Advance and start the timer",
-      "body": "Move to step 2 with Next step and start the 4-hour incubation timer (tap Start or run the command \"start timer\"). Timer alerts are simulated in the tutorial.",
+      "body": "Move to step 2 with Next step and start the 4-hour incubation timer (choose Start or run the command \"start timer\"). Timer alerts are simulated in the tutorial.",
       "anchor": "bench.nextStep",
       "completion": {
         "kind": "recordExists",

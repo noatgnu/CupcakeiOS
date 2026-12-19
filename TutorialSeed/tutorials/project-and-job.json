@@ -3,12 +3,16 @@
   "version": 1,
   "title": "Create a project and an instrument job",
   "summary": "Inspect a seeded project, create a draft instrument job linked to it, and learn which job steps require a server connection.",
+  "topic": "Lab",
   "estimatedMinutes": 4,
   "steps": [
     {
       "id": "open-projects",
       "title": "Open Projects",
-      "body": "Projects group related instrument jobs and studies. Open Projects from the Jobs toolbar (or the More tab on Android).",
+      "body": "Projects group related instrument jobs and studies. Open Projects from the Jobs toolbar.",
+      "bodyOverrides": {
+        "android": "Projects group related instrument jobs and studies. Open Projects from the More tab."
+      },
       "anchor": "jobs.projects",
       "anchorOverrides": {
         "android": "more.projects"
@@ -41,7 +45,7 @@
     {
       "id": "create-job",
       "title": "Create a draft instrument job",
-      "body": "Tap New Job, give it a name, select \"Rab10 Structural Studies\" as its project, and create it.",
+      "body": "Choose New Job, give it a name, select \"Rab10 Structural Studies\" as its project, and create it.",
       "anchor": "jobs.newJob",
       "completion": {
         "kind": "recordCount",
@@ -57,7 +61,7 @@
     {
       "id": "server-features-note",
       "title": "Next steps with a server",
-      "body": "Draft jobs can be prepared offline. Submitting a job, assigning a lab group, filling in a metadata table, and booking an instrument require a server connection.",
+      "body": "Draft jobs can be prepared offline. Submitting a job, assigning a lab group, and booking an instrument require a server connection. The next tutorial fills in a sample metadata table offline.",
       "anchor": "jobs.list",
       "completion": {
         "kind": "manual"
