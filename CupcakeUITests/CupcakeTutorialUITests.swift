@@ -13,6 +13,8 @@ final class CupcakeTutorialUITests: XCTestCase {
     private static let qualityControlSectionID = "11111111-0001-4000-8000-000000000004"
     private static let phosphorylationStep1ID = "11111111-0002-4000-8000-000000020001"
     private static let qualityControlStep1ID = "11111111-0002-4000-8000-000000040001"
+    private static let sizeExclusionSectionID = "11111111-0001-4000-8000-000000000007"
+    private static let sizeExclusionStep2ID = "11111111-0002-4000-8000-000000070002"
     private static let hisMst3StepReagentID = "22222222-0002-4000-8000-000000000005"
     private static let timedStepID = "11111111-0002-4000-8000-000000010002"
     private static let seededSessionName = "Rab10 Prep, Batch 12"
@@ -186,6 +188,97 @@ final class CupcakeTutorialUITests: XCTestCase {
         assertUserNotebookIntact(in: app)
         openTutorialsFromSettings(in: app)
         assertTutorialStatus("Completed", for: "project-and-job", in: app)
+    }
+
+    @MainActor
+    func testOpenSourceLicensesListedInHelp() throws {
+        let app = launchInUserOfflineNotebook()
+        let settingsRoot = openHelpFromSettings(in: app)
+
+        let licensesButton = firstExisting(
+            settingsRoot.buttons["openSourceLicensesButton"].firstMatch,
+            settingsRoot.cells["openSourceLicensesButton"].firstMatch,
+            settingsRoot.otherElements["openSourceLicensesButton"].firstMatch
+        )
+        scrollSettingsUntilHittable(licensesButton, in: settingsRoot, app: app)
+        XCTAssertTrue(licensesButton.waitForExistence(timeout: 10))
+        licensesButton.press()
+
+        let whisperKitRow = firstExisting(
+            settingsRoot.buttons["openSourceLicenseRow_https://github.com/yangzichao/argmax-oss-swift"].firstMatch,
+            settingsRoot.cells["openSourceLicenseRow_https://github.com/yangzichao/argmax-oss-swift"].firstMatch,
+            elementContaining("WhisperKit", in: settingsRoot)
+        )
+        XCTAssertTrue(whisperKitRow.waitForExistence(timeout: 10))
+        XCTAssertTrue(elementContaining("sherpa-onnx", in: settingsRoot).exists)
+        XCTAssertTrue(elementContaining("ONNX Runtime", in: settingsRoot).exists)
+        attachScreenshot(named: "open-source-licenses", window: settingsRoot, in: app)
+        whisperKitRow.press()
+
+        XCTAssertTrue(elementContaining("Permission is hereby granted", in: settingsRoot).waitForExistence(timeout: 10))
+        attachScreenshot(named: "open-source-license-detail", window: settingsRoot, in: app)
+    }
+
+    @MainActor
+    func testEditAProtocolTutorialEndToEnd() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("edit-a-protocol", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open the Rab10 protocol", in: app))
+        let rab10Row = firstExisting(
+            app.staticTexts["protocol.row.\(Self.rab10ProtocolID)"].firstMatch,
+            app.buttons["protocol.row.\(Self.rab10ProtocolID)"].firstMatch
+        )
+        XCTAssertTrue(rab10Row.waitForExistence(timeout: 10))
+        rab10Row.press()
+
+        XCTAssertTrue(waitForStepTitle("Rename a section", in: app))
+        let sectionRow = firstExisting(
+            app.buttons["sectionRow_\(Self.sizeExclusionSectionID.uppercased())"].firstMatch,
+            app.staticTexts["sectionRow_\(Self.sizeExclusionSectionID.uppercased())"].firstMatch
+        )
+        scrollUntilHittable(sectionRow, in: app)
+        XCTAssertTrue(sectionRow.waitForExistence(timeout: 10))
+        sectionRow.press()
+
+        let renameButton = app.buttons["renameSectionButton"].firstMatch
+        scrollUntilHittable(renameButton, in: app)
+        XCTAssertTrue(renameButton.waitForExistence(timeout: 10))
+        renameButton.press()
+        let nameField = firstExisting(app.textFields["addTextSheetField"], app.textViews["addTextSheetField"])
+        XCTAssertTrue(nameField.waitForExistence(timeout: 10))
+        replaceText(in: nameField, with: "Monomer isolation", app: app)
+        app.buttons["addTextSheetSaveButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("Time the column run", in: app))
+        let stepRow = firstExisting(
+            app.buttons["stepRow_\(Self.sizeExclusionStep2ID.uppercased())"].firstMatch,
+            elementContainingExcludingTutorialCard("Apply the digested Rab10 sample", in: app)
+        )
+        scrollUpUntilHittable(stepRow, in: app)
+        XCTAssertTrue(stepRow.waitForExistence(timeout: 10))
+        stepRow.press()
+
+        let editStepButton = app.buttons["editStepButton"].firstMatch
+        XCTAssertTrue(editStepButton.waitForExistence(timeout: 10))
+        editStepButton.press()
+        let durationField = app.textFields["stepDurationField"].firstMatch
+        XCTAssertTrue(durationField.waitForExistence(timeout: 10))
+        replaceText(in: durationField, with: "90", app: app)
+        app.buttons["addStepSaveButton"].firstMatch.press()
+
+        XCTAssertTrue(waitForStepTitle("How edits are saved", in: app))
+        let finishButton = app.buttons["tutorialNextButton"].firstMatch
+        XCTAssertTrue(finishButton.waitForExistence(timeout: 5))
+        finishButton.press()
+
+        XCTAssertTrue(waitForCompletionDialog(in: app))
+        app.buttons["tutorialFinishBackToNotebookButton"].firstMatch.press()
+
+        assertUserNotebookIntact(in: app)
+        openTutorialsFromSettings(in: app)
+        assertTutorialStatus("Completed", for: "edit-a-protocol", in: app)
     }
 
     @MainActor
@@ -1073,6 +1166,20 @@ final class CupcakeTutorialUITests: XCTestCase {
 
     @MainActor
     private func openTutorialsFromSettings(in app: XCUIApplication) {
+        let settingsRoot = openHelpFromSettings(in: app)
+
+        let tutorialButton = firstExisting(
+            settingsRoot.buttons["settingsTutorialButton"].firstMatch,
+            settingsRoot.buttons["Tutorial"].firstMatch
+        )
+        XCTAssertTrue(tutorialButton.waitForExistence(timeout: 10))
+        tutorialButton.press()
+
+        XCTAssertTrue(settingsRoot.buttons["tutorialStartButton_run-a-session"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    private func openHelpFromSettings(in app: XCUIApplication) -> XCUIElement {
         ensureTabBarVisible(in: app)
         #if os(macOS)
         app.typeKey(",", modifierFlags: .command)
@@ -1091,15 +1198,7 @@ final class CupcakeTutorialUITests: XCTestCase {
         )
         XCTAssertTrue(helpItem.waitForExistence(timeout: 10))
         helpItem.press()
-
-        let tutorialButton = firstExisting(
-            settingsRoot.buttons["settingsTutorialButton"].firstMatch,
-            settingsRoot.buttons["Tutorial"].firstMatch
-        )
-        XCTAssertTrue(tutorialButton.waitForExistence(timeout: 10))
-        tutorialButton.press()
-
-        XCTAssertTrue(settingsRoot.buttons["tutorialStartButton_run-a-session"].firstMatch.waitForExistence(timeout: 10))
+        return settingsRoot
     }
 
     @MainActor
@@ -1153,7 +1252,11 @@ final class CupcakeTutorialUITests: XCTestCase {
                 }
                 #else
                 let searchField = app.searchFields.firstMatch
-                if !searchField.exists || !element.frame.intersects(searchField.frame) {
+                guard searchField.exists else { return }
+                let searchFrame = searchField.frame
+                let windowFrame = app.windows.firstMatch.frame
+                let searchIsAtBottom = searchFrame.midY > windowFrame.midY
+                if searchIsAtBottom ? element.frame.maxY <= searchFrame.minY : !element.frame.intersects(searchFrame) {
                     return
                 }
                 #endif
@@ -1317,7 +1420,14 @@ final class CupcakeTutorialUITests: XCTestCase {
             if element.exists && element.isHittable {
                 let frame = element.frame
                 let card = app.otherElements["tutorialCalloutCard"].firstMatch
-                if !card.exists || !card.frame.intersects(frame) {
+                let coveredByCard = card.exists && card.frame.intersects(frame)
+                #if os(macOS)
+                let aboveVisibleContent = false
+                #else
+                let navigationBar = app.navigationBars.firstMatch
+                let aboveVisibleContent = navigationBar.exists && frame.minY < navigationBar.frame.maxY
+                #endif
+                if !coveredByCard && !aboveVisibleContent {
                     return
                 }
             }
@@ -1375,9 +1485,12 @@ final class CupcakeTutorialUITests: XCTestCase {
         field.typeText(text)
         #else
         let existing = (field.value as? String) ?? ""
-        if !existing.isEmpty {
-            let deleteString = String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count + 2)
-            field.typeText(deleteString)
+        let placeholder = field.placeholderValue ?? ""
+        if !existing.isEmpty && existing != placeholder {
+            field.press(forDuration: 1.0)
+            let selectAll = firstExisting(app.menuItems["Select All"].firstMatch, app.buttons["Select All"].firstMatch)
+            XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
+            selectAll.press()
         }
         field.typeText(text)
         #endif

@@ -31,6 +31,7 @@ struct TutorialEngineTests {
             "rich-media-notes",
             "author-a-protocol",
             "template-reagents",
+            "edit-a-protocol",
             "use-a-reagent",
             "manage-inventory",
             "bench-mode",
@@ -39,9 +40,9 @@ struct TutorialEngineTests {
             "project-and-job",
             "describe-job-samples",
         ])
-        #expect(tutorials.map { $0.steps.count } == [6, 8, 5, 5, 5, 5, 6, 5, 6, 5, 6, 4, 5, 4])
-        #expect(tutorials[7].steps[0].resolvedAnchor == "tab.inventory")
-        #expect(tutorials[7].steps[0].resolvedBody == "Open the Inventory tab to browse your lab's storage locations.")
+        #expect(tutorials.map { $0.steps.count } == [6, 8, 5, 5, 5, 5, 6, 5, 5, 6, 5, 6, 4, 5, 4])
+        #expect(tutorials[8].steps[0].resolvedAnchor == "tab.inventory")
+        #expect(tutorials[8].steps[0].resolvedBody == "Open the Inventory tab to browse your lab's storage locations.")
     }
 
     @Test func groupsBundledTutorialsByTopicInCatalogOrder() throws {

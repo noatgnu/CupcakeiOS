@@ -1,0 +1,33 @@
+{
+  "exclude": ["swift-argument-parser"],
+  "packages": {
+    "argmax-oss-swift": {
+      "name": "WhisperKit",
+      "description": "On-device speech recognition with Whisper models on Apple silicon.",
+      "website": "https://github.com/argmaxinc/WhisperKit",
+      "organization": "argmax, inc."
+    }
+  },
+  "components": [
+    {
+      "uniqueId": "k2-fsa/sherpa-onnx",
+      "name": "sherpa-onnx",
+      "versionFrom": "Packages/Vendor/sherpa-onnx/Package.swift",
+      "versionPattern": "sherpa-onnx-v([0-9.]+)-",
+      "description": "Offline speech recognition and keyword spotting with Next-gen Kaldi.",
+      "website": "https://github.com/k2-fsa/sherpa-onnx",
+      "organization": "Xiaomi Corporation and the Next-gen Kaldi contributors",
+      "licenseFile": "Packages/Vendor/sherpa-onnx/LICENSE"
+    },
+    {
+      "uniqueId": "microsoft/onnxruntime",
+      "name": "ONNX Runtime",
+      "versionFrom": "Packages/Vendor/onnxruntime-libs/Package.swift",
+      "versionPattern": "onnxruntime-macos-static-([0-9.]+)\\.xcframework",
+      "description": "Cross-platform inference engine for machine learning models, used by sherpa-onnx.",
+      "website": "https://github.com/microsoft/onnxruntime",
+      "organization": "Microsoft Corporation",
+      "licenseFile": "Scripts/licenses/onnxruntime-LICENSE"
+    }
+  ]
+}

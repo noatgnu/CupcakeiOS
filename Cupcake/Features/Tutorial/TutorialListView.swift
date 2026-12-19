@@ -176,6 +176,15 @@ struct HelpSettingsView: View {
                 }
                 .accessibilityIdentifier("onlineManualLink")
             }
+
+            Section("Acknowledgements") {
+                NavigationLink {
+                    OpenSourceLicensesView()
+                } label: {
+                    Label("Open Source Licenses", systemImage: "doc.text")
+                }
+                .accessibilityIdentifier("openSourceLicensesButton")
+            }
         }
         .formStyle(.grouped)
         .navigationTitle("Help")

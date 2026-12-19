@@ -8,6 +8,7 @@
     "rich-media-notes",
     "author-a-protocol",
     "template-reagents",
+    "edit-a-protocol",
     "use-a-reagent",
     "manage-inventory",
     "bench-mode",
@@ -17,5 +18,5 @@
     "describe-job-samples"
   ],
   "seedVersion": 3,
-  "seedSHA256": "586e201cccb671ee914d512456dc44ff265350429334e9fba5f407af62a87954"
+  "seedSHA256": "7717f875cbc075613e2c20795eec2f6d6bec2917b9f57593a34585c2324f2594"
 }

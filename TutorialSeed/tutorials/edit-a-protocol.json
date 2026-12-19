@@ -1,0 +1,73 @@
+{
+  "id": "edit-a-protocol",
+  "version": 1,
+  "title": "Edit a protocol",
+  "summary": "Rename a protocol section and give a step a timed duration, then see how edits are saved.",
+  "topic": "Protocols",
+  "estimatedMinutes": 4,
+  "steps": [
+    {
+      "id": "open-rab10-protocol",
+      "title": "Open the Rab10 protocol",
+      "body": "Select \"Expression and purification of Rab10 (1-181)\" to see its sections.",
+      "anchor": "protocol.row.11111111-0000-4000-8000-000000000001",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "protocolDetail:11111111-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "rename-section",
+      "title": "Rename a section",
+      "body": "Long section names are hard to scan. Open \"Isolation of monomeric Rab10 (1-181) by Size Exclusion Chromatography\", choose Edit Section, and rename it to Monomer isolation.",
+      "bodyOverrides": {
+        "android": "Long section names are hard to scan. Open the menu beside \"Isolation of monomeric Rab10 (1-181) by Size Exclusion Chromatography\", choose Edit section, and rename it to Monomer isolation."
+      },
+      "anchor": "protocol.section.11111111-0001-4000-8000-000000000007",
+      "completion": {
+        "kind": "fieldEquals",
+        "entity": "sections",
+        "id": "11111111-0001-4000-8000-000000000007",
+        "field": "description",
+        "value": "Monomer isolation"
+      }
+    },
+    {
+      "id": "open-monomer-isolation",
+      "title": "Open Monomer isolation",
+      "body": "Open the renamed Monomer isolation section to see its steps.",
+      "anchor": "protocol.section.11111111-0001-4000-8000-000000000007",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "protocolSection:11111111-0001-4000-8000-000000000007"
+      }
+    },
+    {
+      "id": "time-the-column-run",
+      "title": "Time the column run",
+      "body": "Open step 2, \"Apply the digested Rab10 sample\", choose Edit Step, and set its duration to 90 minutes. Timed steps get a timer in every session.",
+      "bodyOverrides": {
+        "android": "Open the menu beside step 2, \"Apply the digested Rab10 sample\", choose Edit step, and set Minutes to 90. Timed steps get a timer in every session."
+      },
+      "anchor": "step.edit",
+      "anchorOverrides": {
+        "android": "step.actions.11111111-0002-4000-8000-000000070002"
+      },
+      "completion": {
+        "kind": "fieldEquals",
+        "entity": "steps",
+        "id": "11111111-0002-4000-8000-000000070002",
+        "field": "durationSeconds",
+        "value": 5400
+      }
+    },
+    {
+      "id": "how-edits-are-saved",
+      "title": "How edits are saved",
+      "body": "Edits to a protocol are saved as soon as you make them. In your own notebook, they sync to the server the next time you are online.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}
