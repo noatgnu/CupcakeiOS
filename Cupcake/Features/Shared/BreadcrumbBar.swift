@@ -24,6 +24,7 @@ struct BreadcrumbBar: View {
                 Image(systemName: "chevron.left")
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Back")
             .accessibilityIdentifier("breadcrumbBackButton")
             .help("Back")
 
@@ -34,6 +35,7 @@ struct BreadcrumbBar: View {
                             Image(systemName: "chevron.right")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                         }
                         if index == segments.count - 1 {
                             Text(segment.name)

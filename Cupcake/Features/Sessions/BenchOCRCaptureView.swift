@@ -323,28 +323,33 @@ private struct BenchOCRROIOverlay: View {
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                             .offset(x: 4, y: 4)
                     }
-                    .frame(width: max(28, boxRect.width), height: max(24, boxRect.height))
+                    .frame(width: max(44, boxRect.width), height: max(44, boxRect.height))
                     .overlay(alignment: .bottomTrailing) {
-                        Circle()
-                            .fill(color)
-                            .frame(width: 18, height: 18)
-                            .overlay(
-                                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(.black)
-                            )
-                            .gesture(
-                                DragGesture()
-                                    .onChanged { value in
-                                        guard geo.size.width > 0, geo.size.height > 0 else { return }
-                                        var updated = rois[index]
-                                        updated.width = (boxRect.width + value.translation.width) / geo.size.width
-                                        updated.height = (boxRect.height + value.translation.height) / geo.size.height
-                                        rois[index] = updated.clamped()
-                                        selectedROIID = roi.id
-                                    }
-                            )
-                            .offset(x: 6, y: 6)
+                        ZStack {
+                            Circle()
+                                .fill(color)
+                                .frame(width: 22, height: 22)
+                                .overlay(
+                                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.black)
+                                )
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel("Resize \(roi.label.isEmpty ? "ROI \(index + 1)" : roi.label)")
+                        .gesture(
+                            DragGesture()
+                                .onChanged { value in
+                                    guard geo.size.width > 0, geo.size.height > 0 else { return }
+                                    var updated = rois[index]
+                                    updated.width = (boxRect.width + value.translation.width) / geo.size.width
+                                    updated.height = (boxRect.height + value.translation.height) / geo.size.height
+                                    rois[index] = updated.clamped()
+                                    selectedROIID = roi.id
+                                }
+                        )
+                        .offset(x: 10, y: 10)
                     }
                     .position(x: boxRect.midX, y: boxRect.midY)
                     .gesture(
@@ -359,6 +364,47 @@ private struct BenchOCRROIOverlay: View {
                             }
                     )
                     .onTapGesture {
+                        selectedROIID = roi.id
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(roi.label.isEmpty ? "ROI \(index + 1)" : roi.label) region")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction(named: "Move up") {
+                        var updated = rois[index]
+                        updated.y -= 0.05
+                        rois[index] = updated.clamped()
+                        selectedROIID = roi.id
+                    }
+                    .accessibilityAction(named: "Move down") {
+                        var updated = rois[index]
+                        updated.y += 0.05
+                        rois[index] = updated.clamped()
+                        selectedROIID = roi.id
+                    }
+                    .accessibilityAction(named: "Move left") {
+                        var updated = rois[index]
+                        updated.x -= 0.05
+                        rois[index] = updated.clamped()
+                        selectedROIID = roi.id
+                    }
+                    .accessibilityAction(named: "Move right") {
+                        var updated = rois[index]
+                        updated.x += 0.05
+                        rois[index] = updated.clamped()
+                        selectedROIID = roi.id
+                    }
+                    .accessibilityAction(named: "Increase size") {
+                        var updated = rois[index]
+                        updated.width += 0.05
+                        updated.height += 0.05
+                        rois[index] = updated.clamped()
+                        selectedROIID = roi.id
+                    }
+                    .accessibilityAction(named: "Decrease size") {
+                        var updated = rois[index]
+                        updated.width -= 0.05
+                        updated.height -= 0.05
+                        rois[index] = updated.clamped()
                         selectedROIID = roi.id
                     }
                 }
@@ -725,6 +771,7 @@ struct BenchOCRCaptureView: View {
                             Image(systemName: "trash")
                         }
                         .buttonStyle(.borderless)
+                        .accessibilityLabel("Delete \(roi.label.isEmpty ? "region" : roi.label)")
                     }
                 }
             }

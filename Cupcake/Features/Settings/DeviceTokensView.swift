@@ -107,16 +107,23 @@ struct DeviceTokensView: View {
                         .foregroundStyle(.red)
                 }
             }
-            Text(revealedTokenIDs.contains(token.id) ? token.token : String(repeating: "•", count: 24))
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .onTapGesture {
-                    if revealedTokenIDs.contains(token.id) {
-                        revealedTokenIDs.remove(token.id)
-                    } else {
-                        revealedTokenIDs.insert(token.id)
-                    }
+            let isRevealed = revealedTokenIDs.contains(token.id)
+            Button {
+                if isRevealed {
+                    revealedTokenIDs.remove(token.id)
+                } else {
+                    revealedTokenIDs.insert(token.id)
                 }
+            } label: {
+                Text(isRevealed ? token.token : String(repeating: "•", count: 24))
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isRevealed ? "Device token" : "Hidden device token")
+            .accessibilityValue(isRevealed ? token.token : "Hidden")
+            .accessibilityHint("Activates to reveal or hide token")
             Text("\(token.permission.capitalized) · Last used: \(token.lastUsedAt ?? "never")")
                 .font(.caption2)
                 .foregroundStyle(.secondary)

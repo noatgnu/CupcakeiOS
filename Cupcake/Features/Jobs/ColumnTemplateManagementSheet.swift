@@ -180,6 +180,7 @@ struct ColumnTemplateManagementSheet: View {
                 } label: {
                     Image(systemName: sortAscending ? "arrow.up" : "arrow.down")
                 }
+                .accessibilityLabel(sortAscending ? "Sort ascending" : "Sort descending")
                 .accessibilityIdentifier("columnTemplateSortDirectionButton")
                 .help(sortAscending ? "Ascending" : "Descending")
             }

@@ -355,6 +355,7 @@ private struct MediaAnnotationPreview: View {
                             Image(systemName: "arrow.clockwise")
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Retranscribe on this device")
                         .help("Retranscribe on this device")
                         .accessibilityIdentifier("retranscribeMediaAnnotationButton")
                     }
@@ -365,6 +366,7 @@ private struct MediaAnnotationPreview: View {
                             Image(systemName: "captions.bubble")
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Edit Captions")
                         .help("Edit Captions")
                         .accessibilityIdentifier("editCaptionsButton")
                     }
@@ -374,6 +376,7 @@ private struct MediaAnnotationPreview: View {
                     ShareLink(item: tempFileURL) {
                         Image(systemName: "square.and.arrow.up")
                     }
+                    .accessibilityLabel("Save or Share")
                     .accessibilityIdentifier("downloadAnnotationButton_\(annotationClientID)")
                     .help("Save or Share")
                 }

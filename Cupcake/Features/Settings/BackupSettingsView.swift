@@ -363,6 +363,8 @@ private struct ExportBackupSheet: View {
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
+                            .accessibilityLabel(isPassphraseVisible ? "Hide Passphrase" : "Show Passphrase")
+                            .help(isPassphraseVisible ? "Hide Passphrase" : "Show Passphrase")
                         }
                         if isPassphraseVisible {
                             TextField("Confirm passphrase", text: $confirmPassphrase)

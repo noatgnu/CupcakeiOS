@@ -78,6 +78,7 @@ struct AddStoredReagentSheet: View {
                             } label: {
                                 Image(systemName: "barcode.viewfinder")
                             }
+                            .accessibilityLabel("Scan Barcode")
                             .accessibilityIdentifier("scanBarcodeButton")
                             .help("Scan Barcode")
                         }

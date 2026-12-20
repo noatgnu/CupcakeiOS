@@ -61,7 +61,16 @@ struct SketchCanvasView: View {
     @State private var model = SketchEditorModel()
     @State private var canvasSize: CGSize = .zero
 
-    private let colors = ["#000000", "#FF0000", "#00FF00", "#0000FF", "#FFFF00", "#FF00FF", "#00FFFF", "#FFFFFF"]
+    private let colors: [(hex: String, name: String)] = [
+        ("#000000", "Black"),
+        ("#FF0000", "Red"),
+        ("#00FF00", "Green"),
+        ("#0000FF", "Blue"),
+        ("#FFFF00", "Yellow"),
+        ("#FF00FF", "Magenta"),
+        ("#00FFFF", "Cyan"),
+        ("#FFFFFF", "White")
+    ]
     private let widths: [Double] = [1, 2, 4, 8, 12]
 
     var body: some View {
@@ -85,6 +94,9 @@ struct SketchCanvasView: View {
                     )
                     .onAppear { canvasSize = geometry.size }
                     .onChange(of: geometry.size) { _, newValue in canvasSize = newValue }
+                    .accessibilityLabel("Sketch drawing canvas")
+                    .accessibilityValue("\(model.strokes.count) strokes")
+                    .accessibilityAddTraits(.allowsDirectInteraction)
                     .accessibilityIdentifier("sketchCanvas")
                 }
                 controls
@@ -108,34 +120,49 @@ struct SketchCanvasView: View {
 
     private var controls: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                ForEach(colors, id: \.self) { hex in
-                    Circle()
-                        .fill(Color(hex: hex))
-                        .frame(width: 24, height: 24)
-                        .overlay(Circle().stroke(.secondary, lineWidth: model.selectedColor == hex && !model.isErasing ? 2 : 0.5))
-                        .onTapGesture {
-                            model.selectColor(hex)
+            HStack(spacing: 2) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 2) {
+                        ForEach(colors, id: \.hex) { swatch in
+                            let isSelected = model.selectedColor == swatch.hex && !model.isErasing
+                            Button {
+                                model.selectColor(swatch.hex)
+                            } label: {
+                                Circle()
+                                    .fill(Color(hex: swatch.hex))
+                                    .frame(width: 24, height: 24)
+                                    .overlay(Circle().stroke(.secondary, lineWidth: isSelected ? 2.5 : 0.5))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(swatch.name) pen color")
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            .accessibilityIdentifier("sketchColor_\(swatch.hex)")
                         }
-                        .accessibilityIdentifier("sketchColor_\(hex)")
+                    }
                 }
-                Spacer()
                 Button {
                     model.toggleEraser()
                 } label: {
                     Image(systemName: model.isErasing ? "eraser.fill" : "eraser")
+                        .frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel("Eraser")
+                .accessibilityValue(model.isErasing ? "Selected" : "Not selected")
+                .accessibilityAddTraits(model.isErasing ? .isSelected : [])
                 .accessibilityIdentifier("sketchEraserButton")
                 .help("Eraser")
             }
             HStack {
-                Picker("Width", selection: $model.selectedWidth) {
+                Picker("Stroke width", selection: $model.selectedWidth) {
                     ForEach(widths, id: \.self) { width in
                         Text("\(Int(width))pt").tag(width)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .accessibilityLabel("Stroke width")
                 Button("Clear") {
                     model.clear()
                 }

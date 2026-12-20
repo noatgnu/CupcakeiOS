@@ -362,12 +362,13 @@ struct RootNavigationView: View {
         .buttonStyle(.plain)
         .help(label)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(accessibilityIdentifier ?? label)
     }
 
     private func capsuleIcon(systemImage: String, isSelected: Bool) -> some View {
         Image(systemName: systemImage)
-            .font(.system(size: 17, weight: .medium))
+            .font(.body.weight(.medium))
             .frame(width: 44, height: 44)
             .foregroundStyle(isSelected ? Color.accentColor : .secondary)
             .background(

@@ -426,6 +426,7 @@ struct MetadataTableDetailView: View {
                     Image(systemName: "chevron.left")
                 }
                 .disabled(currentPage <= 1)
+                .accessibilityLabel("Previous Page")
                 .accessibilityIdentifier("metadataTablePreviousPageButton")
                 .help("Previous Page")
                 Text("Page \(currentPage) of \(totalPages)")
@@ -436,6 +437,7 @@ struct MetadataTableDetailView: View {
                     Image(systemName: "chevron.right")
                 }
                 .disabled(currentPage >= totalPages)
+                .accessibilityLabel("Next Page")
                 .accessibilityIdentifier("metadataTableNextPageButton")
                 .help("Next Page")
             }

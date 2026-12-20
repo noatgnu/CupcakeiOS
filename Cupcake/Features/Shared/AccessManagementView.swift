@@ -52,6 +52,7 @@ struct AccessManagementView: View {
                                 Image(systemName: "minus.circle")
                             }
                             .buttonStyle(.borderless)
+                            .accessibilityLabel("Remove editor \(editor.username)")
                             .accessibilityIdentifier("removeEditorButton_\(editor.username)")
                         }
                         .accessibilityIdentifier("editorRow_\(editor.username)")
@@ -72,6 +73,7 @@ struct AccessManagementView: View {
                                 Image(systemName: "minus.circle")
                             }
                             .buttonStyle(.borderless)
+                            .accessibilityLabel("Remove viewer \(viewer.username)")
                             .accessibilityIdentifier("removeViewerButton_\(viewer.username)")
                         }
                         .accessibilityIdentifier("viewerRow_\(viewer.username)")

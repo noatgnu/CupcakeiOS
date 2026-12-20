@@ -621,27 +621,28 @@ struct BenchModeView: View {
                     .accessibilityIdentifier("benchVerbosityMenu")
                 }
             }
-            .onKeyPress(.rightArrow) {
-                guard !isCommandFieldFocused else { return .ignored }
+            .onKeyPress(keys: [.rightArrow], phases: .down) { press in
+                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
                 handleHardwareTrigger(.nextStep)
                 return .handled
             }
-            .onKeyPress(.leftArrow) {
-                guard !isCommandFieldFocused else { return .ignored }
+            .onKeyPress(keys: [.leftArrow], phases: .down) { press in
+                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
                 handleHardwareTrigger(.previousStep)
                 return .handled
             }
-            .onKeyPress(.space) {
-                guard !isCommandFieldFocused else { return .ignored }
+            .onKeyPress(keys: [.space], phases: .down) { press in
+                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
                 handleHardwareTrigger(.pushToTalkToggle)
                 return .handled
             }
-            .onKeyPress(.return) {
-                guard !isCommandFieldFocused else { return .ignored }
+            .onKeyPress(keys: [.return], phases: .down) { press in
+                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
                 handleHardwareTrigger(.pushToTalkToggle)
                 return .handled
             }
-            .onKeyPress(.escape) {
+            .onKeyPress(keys: [.escape], phases: .down) { press in
+                guard press.modifiers.isEmpty else { return .ignored }
                 if isCommandFieldFocused {
                     isCommandFieldFocused = false
                     return .handled
@@ -649,15 +650,25 @@ struct BenchModeView: View {
                 handleHardwareTrigger(.cancel)
                 return .handled
             }
-            .onKeyPress(characters: CharacterSet(charactersIn: "tT")) { _ in
-                guard !isCommandFieldFocused else { return .ignored }
+            .onKeyPress(characters: CharacterSet(charactersIn: "tT"), phases: .down) { press in
+                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
                 handleHardwareTrigger(.toggleTimer)
                 return .handled
             }
-            .onKeyPress(characters: CharacterSet(charactersIn: "cC")) { _ in
-                guard !isCommandFieldFocused else { return .ignored }
+            .onKeyPress(characters: CharacterSet(charactersIn: "cC"), phases: .down) { press in
+                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
                 handleHardwareTrigger(.confirm)
                 return .handled
+            }
+            .onChange(of: statusBanner) { _, newValue in
+                if !newValue.isEmpty {
+                    AccessibilityNotification.Announcement(newValue).post()
+                }
+            }
+            .onChange(of: pendingConfirmation?.promptText) { _, newPrompt in
+                if let newPrompt, !newPrompt.isEmpty {
+                    AccessibilityNotification.Announcement(newPrompt).post()
+                }
             }
             .onAppear {
                 valuesTargetClientID = UserDefaults.standard.string(forKey: valuesTargetDefaultsKey).flatMap(UUID.init(uuidString:))
@@ -954,6 +965,7 @@ struct BenchModeView: View {
             Text("INSTRUCTIONS")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
             if renderedHTML.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text("No instructions provided")
                     .italic()
@@ -974,6 +986,7 @@ struct BenchModeView: View {
                 Text("REAGENTS REQUIRED")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(reagents, id: \.stepReagent.clientID) { item in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.reagent.name)
@@ -1016,6 +1029,7 @@ struct BenchModeView: View {
                 Text("RECENT STEP NOTES")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(stepNotes.prefix(3)) { note in
                     Text(!note.annotationText.isEmpty ? note.annotationText : (note.transcription ?? "[\(note.annotationType)]"))
                         .font(.callout)
@@ -1124,6 +1138,7 @@ struct BenchModeView: View {
                                 Image(systemName: item.isIncluded ? "checkmark.square.fill" : "square")
                                     .foregroundStyle(item.isIncluded ? Color.accentColor : Color.secondary)
                                     .font(.body)
+                                    .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.title)
                                         .font(.callout.weight(.semibold))
@@ -1139,6 +1154,8 @@ struct BenchModeView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityValue(item.isIncluded ? "Selected" : "Not selected")
+                        .accessibilityAddTraits(item.isIncluded ? .isSelected : [])
                         .accessibilityIdentifier("benchSLMItem_\(item.id.uuidString)")
                     }
                 }
@@ -1332,6 +1349,7 @@ struct BenchModeView: View {
                             Image(systemName: "camera.fill")
                         }
                         .buttonStyle(.bordered)
+                        .accessibilityLabel("Take photo")
                         .accessibilityIdentifier("benchCameraButton")
                     }
                     #endif
@@ -1384,6 +1402,7 @@ struct BenchModeView: View {
                                 .frame(width: 52, height: 52)
                         }
                         .buttonStyle(.bordered)
+                        .accessibilityLabel("Instrument Display OCR")
                         .accessibilityIdentifier("benchOCRButton")
 
                         Button {
@@ -1395,6 +1414,7 @@ struct BenchModeView: View {
                                 .frame(width: 52, height: 52)
                         }
                         .buttonStyle(.bordered)
+                        .accessibilityLabel("Continuous Scan Stand")
                         .accessibilityIdentifier("benchScanStandButton")
 
                         #if os(iOS)
@@ -1407,6 +1427,7 @@ struct BenchModeView: View {
                                     .frame(width: 52, height: 52)
                             }
                             .buttonStyle(.bordered)
+                            .accessibilityLabel("Take photo")
                             .accessibilityIdentifier("benchCameraButton")
                         }
                         #endif

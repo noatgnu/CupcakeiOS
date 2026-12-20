@@ -264,6 +264,7 @@ struct TableTemplateEditSheet: View {
                         Image(systemName: "chevron.up")
                     }
                     .disabled(index == 0)
+                    .accessibilityLabel("Move \(column.displayName ?? column.name) up")
                     .help("Move Column Up")
                     Button {
                         Task { await moveColumn(column, index: index, delta: 1) }
@@ -271,6 +272,7 @@ struct TableTemplateEditSheet: View {
                         Image(systemName: "chevron.down")
                     }
                     .disabled(index == columns.count - 1)
+                    .accessibilityLabel("Move \(column.displayName ?? column.name) down")
                     .help("Move Column Down")
                 }
                 .buttonStyle(.plain)

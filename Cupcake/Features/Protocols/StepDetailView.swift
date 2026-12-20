@@ -168,6 +168,7 @@ struct StepDetailView: View {
                                         Image(systemName: "trash")
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityLabel("Remove \(entry.reagent.name)")
                                     .accessibilityIdentifier("deleteReagentButton_\(entry.stepReagent.clientID)")
                                     .help("Remove Reagent")
                                 }

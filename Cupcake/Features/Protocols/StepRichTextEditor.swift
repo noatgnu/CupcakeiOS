@@ -326,6 +326,7 @@ struct StepRichTextEditor: View {
                     } label: {
                         Image(systemName: "bold")
                     }
+                    .accessibilityLabel("Bold")
                     .accessibilityIdentifier("stepEditorBoldButton")
                     .help("Bold")
 
@@ -334,6 +335,7 @@ struct StepRichTextEditor: View {
                     } label: {
                         Image(systemName: "italic")
                     }
+                    .accessibilityLabel("Italic")
                     .accessibilityIdentifier("stepEditorItalicButton")
                     .help("Italic")
 
@@ -342,6 +344,7 @@ struct StepRichTextEditor: View {
                     } label: {
                         Image(systemName: "underline")
                     }
+                    .accessibilityLabel("Underline")
                     .accessibilityIdentifier("stepEditorUnderlineButton")
                     .help("Underline")
 
@@ -350,6 +353,7 @@ struct StepRichTextEditor: View {
                     } label: {
                         Image(systemName: "list.bullet")
                     }
+                    .accessibilityLabel("Bullet List")
                     .accessibilityIdentifier("stepEditorBulletListButton")
                     .help("Bullet List")
 
@@ -358,6 +362,7 @@ struct StepRichTextEditor: View {
                     } label: {
                         Image(systemName: "list.number")
                     }
+                    .accessibilityLabel("Numbered List")
                     .accessibilityIdentifier("stepEditorNumberedListButton")
                     .help("Numbered List")
                 }

@@ -149,6 +149,7 @@ struct LoginView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel(isPasswordVisible ? "Hide Password" : "Show Password")
                     .accessibilityIdentifier("togglePasswordVisibilityButton")
                     .help(isPasswordVisible ? "Hide Password" : "Show Password")
                 }

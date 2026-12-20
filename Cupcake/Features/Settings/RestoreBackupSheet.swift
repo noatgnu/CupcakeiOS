@@ -102,6 +102,8 @@ struct RestoreBackupSheet: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
+                .accessibilityLabel(isPassphraseVisible ? "Hide Passphrase" : "Show Passphrase")
+                .help(isPassphraseVisible ? "Hide Passphrase" : "Show Passphrase")
             }
         }
 

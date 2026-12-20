@@ -64,6 +64,7 @@ struct CalculatorAnnotationView: View {
                     } label: {
                         Image(systemName: "gearshape")
                     }
+                    .accessibilityLabel("Calculator Mode")
                     .accessibilityIdentifier("calculatorModeMenu")
                     .help("Calculator Mode")
                 }

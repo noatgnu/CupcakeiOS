@@ -10,16 +10,24 @@ import UIKit
 #endif
 
 private struct PulsingTimerIndicator: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPulsing = false
 
     var body: some View {
         Circle()
             .fill(Color.red)
             .frame(width: 8, height: 8)
-            .scaleEffect(isPulsing ? 1.4 : 0.8)
-            .opacity(isPulsing ? 0.4 : 1)
-            .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: isPulsing)
-            .onAppear { isPulsing = true }
+            .scaleEffect(!reduceMotion && isPulsing ? 1.4 : 1.0)
+            .opacity(!reduceMotion && isPulsing ? 0.4 : 1)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: isPulsing)
+            .onAppear {
+                if !reduceMotion {
+                    isPulsing = true
+                }
+            }
+            .onChange(of: reduceMotion) { _, reduced in
+                isPulsing = !reduced
+            }
             .accessibilityLabel("Timer running")
             .accessibilityIdentifier("pulsingTimerIndicator")
     }

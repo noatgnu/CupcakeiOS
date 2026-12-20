@@ -114,6 +114,7 @@ struct TutorialOverlayView: View {
     let isBenchModeHost: Bool
     let onRequestExitConfirm: () -> Void
     @State private var errorMessage: String?
+    @AccessibilityFocusState private var isCompletionTitleFocused: Bool
 
     private var engine: TutorialEngine {
         appSession.tutorialEngine
@@ -183,6 +184,19 @@ struct TutorialOverlayView: View {
             }
         }
         .ignoresSafeArea()
+        .onChange(of: engine.currentStep?.id) { _, _ in
+            if !isSuppressedByBenchMode,
+               appSession.isTutorialNotebook,
+               engine.isShowingOverlay,
+               let step = engine.currentStep {
+                AccessibilityNotification.Announcement("\(step.title). \(step.resolvedBody)").post()
+            }
+        }
+        .onChange(of: engine.completedDialogTutorial?.id) { _, newID in
+            if newID != nil {
+                isCompletionTitleFocused = true
+            }
+        }
         .alert(
             "Tutorial Error",
             isPresented: Binding(
@@ -268,10 +282,13 @@ struct TutorialOverlayView: View {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture {}
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("Tutorial complete")
                     .font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isCompletionTitleFocused)
                     .accessibilityIdentifier("tutorialCompleteTitle")
 
                 Text("You finished \"\(finished.title)\". What would you like to do next?")
@@ -328,6 +345,7 @@ struct TutorialOverlayView: View {
             .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
             .padding(24)
             .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
             .accessibilityIdentifier("tutorialCompleteDialog")
         }
     }

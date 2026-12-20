@@ -109,6 +109,7 @@ struct ColumnTemplateShareSheet: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
+            .accessibilityLabel("Change permission for \(existingShare.userUsername)")
             .accessibilityIdentifier("changeTemplateSharePermissionMenu_\(existingShare.userUsername)")
             Button(role: .destructive) {
                 Task { await unshare(userID: existingShare.user) }
@@ -116,6 +117,7 @@ struct ColumnTemplateShareSheet: View {
                 Image(systemName: "minus.circle")
             }
             .buttonStyle(.borderless)
+            .accessibilityLabel("Remove share for \(existingShare.userUsername)")
             .accessibilityIdentifier("removeTemplateShareButton_\(existingShare.userUsername)")
         }
         .accessibilityIdentifier("templateShareRow_\(existingShare.userUsername)")

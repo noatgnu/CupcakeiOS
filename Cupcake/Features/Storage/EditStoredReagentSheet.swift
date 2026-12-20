@@ -94,6 +94,7 @@ struct EditStoredReagentSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Clear Barcode")
                         }
                         if BarcodeScannerAvailability.isSupported {
                             Button {
@@ -101,6 +102,7 @@ struct EditStoredReagentSheet: View {
                             } label: {
                                 Image(systemName: "barcode.viewfinder")
                             }
+                            .accessibilityLabel("Scan Barcode")
                             .accessibilityIdentifier("editScanBarcodeButton")
                             .help("Scan Barcode")
                         }

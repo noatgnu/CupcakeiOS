@@ -81,6 +81,7 @@ struct WatchBenchStepView: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.bordered)
+                            .accessibilityLabel("Previous step")
                             .disabled(activeIndex <= 0)
 
                             Button {
@@ -91,6 +92,7 @@ struct WatchBenchStepView: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.bordered)
+                            .accessibilityLabel("Next step")
                             .disabled(activeIndex >= session.steps.count - 1)
                         }
 
@@ -227,6 +229,12 @@ private struct WatchStepTimerCard: View {
                 Text(formatDuration(remaining))
                     .font(.title2.monospacedDigit().weight(.bold))
                     .foregroundStyle(isRunning ? Color.green : Color.primary)
+                    .accessibilityLabel(isRunning ? "Timer running" : "Timer paused")
+                    .accessibilityValue(formatDuration(remaining))
+                Text(isRunning ? "Running" : "Paused")
+                    .font(.caption2)
+                    .foregroundStyle(isRunning ? Color.green : Color.secondary)
+                    .accessibilityHidden(true)
                 HStack(spacing: 6) {
                     Button(isRunning ? "Pause" : "Start") {
                         onToggle()
@@ -241,6 +249,7 @@ private struct WatchStepTimerCard: View {
                         Image(systemName: "arrow.counterclockwise")
                     }
                     .buttonStyle(.bordered)
+                    .accessibilityLabel("Reset timer")
                 }
             }
             .padding(8)
