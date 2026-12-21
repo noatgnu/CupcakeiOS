@@ -208,7 +208,19 @@ final class CupcakeManualStepsUITests: XCTestCase {
         CupcakeUITestHelpers.openSessionViewOptions(in: app)
         CupcakeUITestHelpers.setSessionViewOption("sessionNotebookToggle", isOn: true, in: app)
         CupcakeUITestHelpers.closeSessionViewOptions(in: app)
+        XCTAssertTrue(app.collectionViews.firstMatch.waitForExistence(timeout: 10))
+        let visibleLists = (0..<app.collectionViews.count)
+            .map { app.collectionViews.element(boundBy: $0) }
+            .filter { $0.frame.minX >= 0 && !$0.frame.isEmpty }
+        let notebookList = visibleLists.max { $0.frame.width < $1.frame.width } ?? app.collectionViews.firstMatch
+        let firstNote = findStaticText(containing: "Selected an isolated colony", in: app)
+        for _ in 0..<8 where !(firstNote.exists && firstNote.isHittable) {
+            notebookList.swipeDown(velocity: .fast)
+        }
         XCTAssertTrue(waitForTextAppearing("Selected an isolated colony", in: app, timeout: 10))
+        for _ in 0..<3 {
+            notebookList.swipeDown(velocity: .fast)
+        }
         for identifier in ["notebookSectionHeading", "notebookStepHeading", "notebookAnnotationsHeading"] {
             XCTAssertTrue(app.descendants(matching: .any).matching(identifier: identifier).firstMatch.waitForExistence(timeout: 5))
         }
@@ -219,11 +231,26 @@ final class CupcakeManualStepsUITests: XCTestCase {
         XCTAssertTrue(renderedInstruction.contains("300 mL LB broth medium"))
         captureScreenshot(lineup: lineup, name: "rab10-notebook", caption: "Notebook View shows the protocol and annotations together.", in: app)
 
-        let add = app.buttons.matching(identifier: "addStepAnnotationButton").firstMatch
-        for _ in 0..<10 where !add.isHittable {
-            app.swipeUp()
+        let addButtons = app.buttons.matching(identifier: "addStepAnnotationButton")
+        let screen = app.windows.firstMatch.frame
+        func visibleAddButton() -> XCUIElement? {
+            for index in 0..<addButtons.count {
+                let candidate = addButtons.element(boundBy: index)
+                let frame = candidate.frame
+                guard !frame.isEmpty, screen.contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
+                if candidate.isHittable { return candidate }
+            }
+            return nil
         }
-        XCTAssertTrue(add.isHittable)
+        var add = visibleAddButton()
+        for _ in 0..<10 where add == nil {
+            app.swipeUp()
+            add = visibleAddButton()
+        }
+        guard let add else {
+            XCTFail("An on-screen Add to Step button should be reachable")
+            return
+        }
         waitUntilHittableAndTap(add)
 
         let text = app.buttons["annotationKind_text"]
