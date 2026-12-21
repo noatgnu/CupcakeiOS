@@ -2079,7 +2079,16 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         beforeTapAttachment.name = "before-session-manage-access-tap"
         beforeTapAttachment.lifetime = .keepAlways
         add(beforeTapAttachment)
+        #if os(iOS)
+        let sessionActions = app.buttons["sessionActionsMenu"]
+        XCTAssertTrue(sessionActions.waitForExistence(timeout: 10))
+        sessionActions.press()
+        let manageAccess = app.buttons["manageSessionAccessButton"]
+        XCTAssertTrue(manageAccess.waitForExistence(timeout: 5))
+        manageAccess.press()
+        #else
         tapToolbarButton("manageSessionAccessButton", label: "Manage Access", in: app, timeout: 10)
+        #endif
         let afterTapAttachment = XCTAttachment(screenshot: app.screenshot())
         afterTapAttachment.name = "after-session-manage-access-tap"
         afterTapAttachment.lifetime = .keepAlways

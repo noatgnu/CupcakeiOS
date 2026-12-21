@@ -63,7 +63,8 @@ struct SessionListView: View {
                 isEmpty: displayedSessions.isEmpty,
                 emptyTitle: "No Sessions Yet",
                 emptySystemImage: "clock",
-                emptyMessage: "Start a session from a protocol, or create one here."
+                emptyMessage: "Start a session from a protocol, or create one here.",
+                accessibilityLabel: "Sessions"
             ) {
                 ForEach(displayedSessions) { session in
                     VStack(alignment: .leading, spacing: 2) {
@@ -86,7 +87,7 @@ struct SessionListView: View {
                             }
                         }
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary.opacity(0.72))
                     }
                     .tag(session.clientID)
                     .accessibilityIdentifier("sessionRow")
@@ -127,7 +128,8 @@ struct SessionListView: View {
                     isEmpty: true,
                     emptyTitle: "No Session Selected",
                     emptySystemImage: "clock",
-                    emptyMessage: "Select a session to see its details."
+                    emptyMessage: "Select a session to see its details.",
+                    accessibilityLabel: "Session details"
                 ) { EmptyView() }
             }
         }

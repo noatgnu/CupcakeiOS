@@ -303,31 +303,94 @@ struct RootNavigationView: View {
     }
 
     private var tutorialNotebookBanner: some View {
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Image(systemName: "graduationcap.fill")
+                    .font(.caption)
+                    .accessibilityHidden(true)
+                Text("Tutorial notebook: changes here are not saved to your data")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 12) {
+                Button {
+                    isShowingTutorialResetConfirm = true
+                } label: {
+                    Text("Reset Tutorial")
+                        .font(.caption.weight(.semibold))
+                        .fixedSize()
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("tutorialBannerResetButton")
+                Button {
+                    isShowingTutorialExitConfirm = true
+                } label: {
+                    Text("Exit")
+                        .font(.caption.weight(.semibold))
+                        .fixedSize()
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("tutorialBannerExitButton")
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(bannerSurfaceColor, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator, lineWidth: 0.5))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("tutorialNotebookBanner")
+        #else
         HStack(spacing: 8) {
             Image(systemName: "graduationcap.fill")
                 .font(.caption)
+                .accessibilityHidden(true)
             Text("Tutorial notebook: changes here are not saved to your data")
                 .font(.caption.weight(.medium))
+                .foregroundStyle(.primary)
                 .lineLimit(2)
-            Button("Reset Tutorial") {
+            Button {
                 isShowingTutorialResetConfirm = true
+            } label: {
+                Text("Reset Tutorial")
+                    .font(.caption.weight(.semibold))
+                    .contentShape(Rectangle())
             }
-            .font(.caption.weight(.semibold))
             .buttonStyle(.borderless)
             .accessibilityIdentifier("tutorialBannerResetButton")
-            Button("Exit") {
+            Button {
                 isShowingTutorialExitConfirm = true
+            } label: {
+                Text("Exit")
+                    .font(.caption.weight(.semibold))
+                    .contentShape(Rectangle())
             }
-            .font(.caption.weight(.semibold))
             .buttonStyle(.borderless)
             .accessibilityIdentifier("tutorialBannerExitButton")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(.regularMaterial, in: Capsule())
+        .background(bannerSurfaceColor, in: Capsule())
         .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tutorialNotebookBanner")
+        #endif
+    }
+
+    private var bannerSurfaceColor: Color {
+        #if os(iOS)
+        Color(uiColor: .secondarySystemBackground)
+        #else
+        Color(nsColor: .windowBackgroundColor)
+        #endif
     }
 
     private func restoredOfflineBanner(_ restored: RestoredNotebookSummary) -> some View {

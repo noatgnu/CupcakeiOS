@@ -85,7 +85,8 @@ struct JobListView: View {
                 isEmpty: filteredJobs.isEmpty,
                 emptyTitle: "No Jobs",
                 emptySystemImage: "list.clipboard",
-                emptyMessage: jobs.isEmpty ? "Create a job to submit instrument work for analysis." : "No jobs match your search/filter."
+                emptyMessage: jobs.isEmpty ? "Create a job to submit instrument work for analysis." : "No jobs match your search/filter.",
+                accessibilityLabel: "Jobs"
             ) {
                 ForEach(filteredJobs) { job in
                     VStack(alignment: .leading, spacing: 2) {
@@ -254,7 +255,8 @@ struct JobListView: View {
                     isEmpty: true,
                     emptyTitle: "No Job Selected",
                     emptySystemImage: "list.clipboard",
-                    emptyMessage: "Select a job to see its details."
+                    emptyMessage: "Select a job to see its details.",
+                    accessibilityLabel: "Job details"
                 ) { EmptyView() }
             }
         } sidebarHeader: {

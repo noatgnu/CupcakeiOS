@@ -21,7 +21,8 @@ struct ProjectListView: View {
                 isEmpty: projects.isEmpty,
                 emptyTitle: "No Projects",
                 emptySystemImage: "folder",
-                emptyMessage: "Create a project to organize jobs and sessions."
+                emptyMessage: "Create a project to organize jobs and sessions.",
+                accessibilityLabel: "Projects"
             ) {
                 ForEach(projects) { project in
                     VStack(alignment: .leading, spacing: 2) {
@@ -93,7 +94,8 @@ struct ProjectListView: View {
                     isEmpty: true,
                     emptyTitle: "No Project Selected",
                     emptySystemImage: "folder",
-                    emptyMessage: "Select a project to see its details."
+                    emptyMessage: "Select a project to see its details.",
+                    accessibilityLabel: "Project details"
                 ) { EmptyView() }
             }
         }

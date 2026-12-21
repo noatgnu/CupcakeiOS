@@ -1061,8 +1061,7 @@ final class CupcakeTutorialUITests: XCTestCase {
         saveSketchButton.press()
 
         XCTAssertTrue(waitForStepTitle("Log an observation on step 2", in: app))
-        let step2AddButton = app.buttons.matching(identifier: "addStepAnnotationButton").element(boundBy: 1)
-        scrollUntilHittable(step2AddButton, in: app)
+        let step2AddButton = addAnnotationButton(belowTimerOf: Self.timedStepID, in: app)
         XCTAssertTrue(step2AddButton.waitForExistence(timeout: 10))
         step2AddButton.press()
 
@@ -1373,41 +1372,12 @@ final class CupcakeTutorialUITests: XCTestCase {
 
     @MainActor
     private func settingsWindowRoot(in app: XCUIApplication) -> XCUIElement {
-        #if os(macOS)
-        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings")).firstMatch
-        return settingsWindow.exists ? settingsWindow : app
-        #else
-        return app
-        #endif
+        CupcakeUITestHelpers.settingsWindowRoot(in: app)
     }
 
     @MainActor
     private func scrollSettingsUntilHittable(_ element: XCUIElement, in root: XCUIElement, app: XCUIApplication) {
-        for _ in 0..<14 {
-            if element.exists && element.isHittable {
-                #if os(macOS)
-                let rootFrame = root.frame
-                let frame = element.frame
-                if rootFrame.isEmpty || (frame.minY >= rootFrame.minY + 40 && frame.maxY <= rootFrame.maxY - 32) {
-                    return
-                }
-                #else
-                let searchField = app.searchFields.firstMatch
-                guard searchField.exists else { return }
-                let searchFrame = searchField.frame
-                let windowFrame = app.windows.firstMatch.frame
-                let searchIsAtBottom = searchFrame.midY > windowFrame.midY
-                if searchIsAtBottom ? element.frame.maxY <= searchFrame.minY : !element.frame.intersects(searchFrame) {
-                    return
-                }
-                #endif
-            }
-            #if os(macOS)
-            root.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -220)
-            #else
-            app.swipeUp(velocity: .slow)
-            #endif
-        }
+        CupcakeUITestHelpers.scrollSettingsUntilHittable(element, in: root, app: app)
     }
 
     @MainActor
@@ -1479,12 +1449,7 @@ final class CupcakeTutorialUITests: XCTestCase {
 
     @MainActor
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if !element.exists { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return !element.exists
+        CupcakeUITestHelpers.waitForDisappearance(element, timeout: timeout)
     }
 
     @MainActor
@@ -1504,14 +1469,7 @@ final class CupcakeTutorialUITests: XCTestCase {
 
     @MainActor
     private func ensureTabBarVisible(in app: XCUIApplication) {
-        #if os(iOS)
-        for _ in 0..<4 {
-            if app.buttons["tab_Protocols"].exists && app.buttons["tab_Protocols"].isHittable {
-                return
-            }
-            navigateBack(in: app)
-        }
-        #endif
+        CupcakeUITestHelpers.ensureTabBarVisible(in: app)
     }
 
     @MainActor
@@ -1556,6 +1514,30 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     @MainActor
+    private func addAnnotationButton(belowTimerOf stepID: String, in app: XCUIApplication) -> XCUIElement {
+        let startTimer = app.buttons["startStepTimerButton_\(stepID)"].firstMatch
+        scrollUntilHittable(startTimer, in: app)
+        XCTAssertTrue(startTimer.waitForExistence(timeout: 10))
+        let addButtons = app.buttons.matching(identifier: "addStepAnnotationButton")
+        for _ in 0..<6 {
+            let timerBottom = startTimer.frame.maxY
+            let below = addButtons.allElementsBoundByIndex.filter { $0.frame.minY > timerBottom }
+            if let candidate = below.min(by: { $0.frame.minY < $1.frame.minY }) {
+                let card = app.otherElements["tutorialCalloutCard"].firstMatch
+                if candidate.isHittable && (!card.exists || !card.frame.intersects(candidate.frame)) {
+                    return candidate
+                }
+            }
+            #if os(macOS)
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -120)
+            #else
+            app.swipeUp(velocity: .slow)
+            #endif
+        }
+        return addButtons.firstMatch
+    }
+
+    @MainActor
     private func scrollUpUntilHittable(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<10 {
             if element.exists && element.isHittable {
@@ -1591,31 +1573,16 @@ final class CupcakeTutorialUITests: XCTestCase {
     }
 
     private func elementContainingExcludingTutorialCard(_ substring: String, in root: XCUIElement) -> XCUIElement {
-        let predicate = NSPredicate(
-            format: "(label CONTAINS %@ OR value CONTAINS %@) AND identifier != %@ AND identifier != %@",
-            substring,
-            substring,
-            "tutorialStepBody",
-            "tutorialStepTitle"
-        )
-        return firstExisting(root.staticTexts.matching(predicate).firstMatch, root.buttons.matching(predicate).firstMatch, timeout: 1.5)
+        CupcakeUITestHelpers.elementContainingExcludingTutorialCard(substring, in: root)
     }
 
     private func elementContaining(_ substring: String, in root: XCUIElement) -> XCUIElement {
-        let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", substring, substring)
-        return firstExisting(root.staticTexts.matching(predicate).firstMatch, root.buttons.matching(predicate).firstMatch, timeout: 1.5)
+        CupcakeUITestHelpers.elementContaining(substring, in: root)
     }
 
     @MainActor
     private func tapTab(_ identifier: String, fallbackLabel: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
-        let byID = app.buttons[identifier].firstMatch
-        if byID.waitForExistence(timeout: timeout) {
-            byID.press()
-            return
-        }
-        let fallback = firstExisting(app.buttons[fallbackLabel].firstMatch, app.tabBars.buttons[fallbackLabel].firstMatch)
-        XCTAssertTrue(fallback.waitForExistence(timeout: timeout))
-        fallback.press()
+        CupcakeUITestHelpers.tapTab(identifier, fallbackLabel: fallbackLabel, in: app, timeout: timeout)
     }
 
     @MainActor
@@ -1646,49 +1613,11 @@ final class CupcakeTutorialUITests: XCTestCase {
 
     @MainActor
     private func navigateBack(in app: XCUIApplication) {
-        for bar in app.navigationBars.allElementsBoundByIndex.reversed() {
-            let systemBack = bar.buttons["BackButton"].firstMatch
-            if systemBack.exists && systemBack.isHittable {
-                systemBack.press()
-                return
-            }
-            let buttons = bar.buttons.allElementsBoundByIndex
-            if let backButton = buttons.first(where: {
-                !$0.label.isEmpty
-                    && !$0.label.localizedCaseInsensitiveContains("sidebar")
-                    && !$0.label.localizedCaseInsensitiveContains("more")
-            }) {
-                backButton.press()
-                return
-            }
-        }
-        let macBack = firstExisting(app.buttons["chevron.backward"].firstMatch, app.buttons["Back"].firstMatch, timeout: 0.5)
-        if macBack.exists {
-            macBack.press()
-        }
+        CupcakeUITestHelpers.navigateBack(in: app)
     }
 
     @MainActor
     private func tapToolbarButton(_ identifier: String, label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
-        let direct = app.buttons[identifier].firstMatch
-        if direct.waitForExistence(timeout: timeout) && direct.isHittable {
-            direct.press()
-            return
-        }
-        let overflow = firstExisting(app.popUpButtons["more toolbar items"].firstMatch, app.buttons["More"].firstMatch, timeout: 2)
-        if overflow.exists {
-            overflow.press()
-            let item = firstExisting(
-                app.menuItems[label].firstMatch,
-                app.buttons[label].firstMatch,
-                app.staticTexts[label].firstMatch,
-                timeout: 3
-            )
-            XCTAssertTrue(item.waitForExistence(timeout: 3))
-            item.press()
-            return
-        }
-        XCTAssertTrue(direct.waitForExistence(timeout: timeout))
-        direct.press()
+        CupcakeUITestHelpers.tapToolbarButton(identifier, label: label, in: app, timeout: timeout)
     }
 }

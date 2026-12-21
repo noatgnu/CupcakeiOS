@@ -40,7 +40,8 @@ struct InstrumentListView<SectionPicker: View>: View {
                 isEmpty: filteredInstruments.isEmpty,
                 emptyTitle: "No Instruments",
                 emptySystemImage: "wrench.and.screwdriver",
-                emptyMessage: instruments.isEmpty ? "Instruments synced from the server will appear here." : "No instruments match your search."
+                emptyMessage: instruments.isEmpty ? "Instruments synced from the server will appear here." : "No instruments match your search.",
+                accessibilityLabel: "Instruments"
             ) {
                 ForEach(filteredInstruments, id: \.serverID) { instrument in
                     VStack(alignment: .leading, spacing: 4) {
@@ -93,7 +94,8 @@ struct InstrumentListView<SectionPicker: View>: View {
                     isEmpty: true,
                     emptyTitle: "No Instrument Selected",
                     emptySystemImage: "wrench.and.screwdriver",
-                    emptyMessage: "Select an instrument to see its details."
+                    emptyMessage: "Select an instrument to see its details.",
+                    accessibilityLabel: "Instrument details"
                 ) { EmptyView() }
             }
         } sidebarHeader: {

@@ -183,6 +183,7 @@ struct BenchModeView: View {
     }
 
     @AppStorage("benchFeedbackVerbosity") private var verbosityRawValue = BenchFeedbackVerbosity.fullReadback.rawValue
+    @AppStorage("benchHapticsEnabled") private var hapticsEnabled = true
     @AppStorage("spokenLanguageCode") private var spokenLanguageCode = Locale.current.identifier
     @AppStorage(BenchWakeWordModelStore.enabledDefaultsKey) private var wakeWordEnabled = false
     @AppStorage(BenchWakeWordModelStore.phraseDefaultsKey) private var wakeWordPhrase = BenchWakeWordModelStore.defaultPhrase
@@ -208,6 +209,9 @@ struct BenchModeView: View {
     @State private var wakeWordEngine = BenchWakeWordEngine()
     @State private var resumeWakeWordTask: Task<Void, Never>?
     @State private var feedback = BenchAudioFeedback()
+    @State private var timerMilestoneTracker = BenchTimerMilestoneTracker()
+    @State private var visualCue: BenchVisualCue?
+    @State private var timerMilestoneTask: Task<Void, Never>?
     @State private var bluetoothTrigger = BenchBluetoothTrigger()
     @State private var statusBanner = "Ready for voice or hotkey command"
     @State private var auditLog: [BenchAuditEntry] = []
@@ -536,6 +540,8 @@ struct BenchModeView: View {
                                 Text(option.label).tag(option.rawValue)
                             }
                         }
+                        Toggle("Haptic Feedback", isOn: $hapticsEnabled)
+                            .accessibilityIdentifier("benchMenuHapticsToggle")
                         Divider()
                         Toggle("Wake Word (\"\(wakeWordPhrase)\")", isOn: $wakeWordEnabled)
                             .disabled(!BenchWakeWordModelStore.isDownloaded())
@@ -664,9 +670,20 @@ struct BenchModeView: View {
                 if !newValue.isEmpty {
                     AccessibilityNotification.Announcement(newValue).post()
                 }
+                if let current = visualCue, !current.survives(statusChangeTo: newValue) {
+                    visualCue = nil
+                }
+            }
+            .onChange(of: feedback.lastCue) { _, cue in
+                if let raised = BenchVisualCue.raised(by: cue, status: statusBanner) {
+                    visualCue = raised
+                }
+            }
+            .onChange(of: hapticsEnabled) { _, enabled in
+                feedback.hapticsEnabled = enabled
             }
             .onChange(of: pendingConfirmation?.promptText) { _, newPrompt in
-                if let newPrompt, !newPrompt.isEmpty {
+                if let newPrompt, !newPrompt.isEmpty, newPrompt != statusBanner {
                     AccessibilityNotification.Announcement(newPrompt).post()
                 }
             }
@@ -696,6 +713,8 @@ struct BenchModeView: View {
                     }
                 }
                 syncWakeWordState()
+                feedback.hapticsEnabled = hapticsEnabled
+                startTimerMilestoneMonitor()
                 #if os(iOS)
                 appSession.watchBenchSync.pushSnapshot(
                     appSession: appSession,
@@ -741,6 +760,9 @@ struct BenchModeView: View {
                 syncWakeWordState()
             }
             .onDisappear {
+                timerMilestoneTask?.cancel()
+                timerMilestoneTask = nil
+                timerMilestoneTracker.reset()
                 resumeWakeWordTask?.cancel()
                 resumeWakeWordTask = nil
                 wakeWordEngine.stop()
@@ -762,6 +784,7 @@ struct BenchModeView: View {
                         isShowingCamera = false
                         if let step = currentStep {
                             onTakePhoto(step, data)
+                            statusBanner = "Photo saved."
                             recordAudit(transcript: "Take photo", summary: "Saved photo to step \(currentStepIndex + 1).")
                             feedback.playEarcon(.captured, verbosity: verbosity)
                             feedback.speak("Photo saved.", verbosity: verbosity)
@@ -795,7 +818,7 @@ struct BenchModeView: View {
                     initialMode: ocrCaptureMode,
                     initialPreset: ocrCapturePreset,
                     onSpeak: { text in
-                        feedback.speak(text, verbosity: verbosity)
+                        feedback.speak(text, verbosity: verbosity, announceWhenScreenReaderActive: true)
                     },
                     onSaveStatic: { noteText, proofJPEG, _ in
                         await saveOCRStaticResult(noteText: noteText, proofJPEG: proofJPEG)
@@ -884,6 +907,7 @@ struct BenchModeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 stepHeader(sectionTitle: entry.sectionTitle)
+                visualCueBanner
                 stepStageContent(entry: entry)
                 if let pending = pendingConfirmation {
                     confirmationBanner(pending)
@@ -894,6 +918,7 @@ struct BenchModeView: View {
             }
             .padding()
         }
+        .clipped()
     }
 
     @ViewBuilder
@@ -902,6 +927,7 @@ struct BenchModeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     stepHeader(sectionTitle: entry.sectionTitle)
+                    visualCueBanner
                     stepStageContent(entry: entry)
                     if let pending = pendingConfirmation {
                         confirmationBanner(pending)
@@ -964,12 +990,12 @@ struct BenchModeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("INSTRUCTIONS")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary.opacity(0.75))
                 .accessibilityAddTraits(.isHeader)
             if renderedHTML.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text("No instructions provided")
                     .italic()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.75))
             } else {
                 HTMLText(html: renderedHTML, baseFontSize: usesTwoPaneLayout ? 20 : 19)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -985,7 +1011,7 @@ struct BenchModeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("REAGENTS REQUIRED")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.78))
                     .accessibilityAddTraits(.isHeader)
                 ForEach(reagents, id: \.stepReagent.clientID) { item in
                     VStack(alignment: .leading, spacing: 2) {
@@ -993,12 +1019,12 @@ struct BenchModeView: View {
                             .font(.body.weight(.semibold))
                         Text("Quantity: \(StepTemplateRenderer.formatQuantity(item.stepReagent.quantity)) \(item.reagent.unit)")
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary.opacity(0.82))
                         if item.stepReagent.scalable {
                             let scaled = item.stepReagent.quantity * item.stepReagent.scalableFactor
                             Text("Scalable (factor \(StepTemplateRenderer.formatQuantity(item.stepReagent.scalableFactor))): \(StepTemplateRenderer.formatQuantity(scaled)) \(item.reagent.unit)")
-                                .font(.caption)
-                                .foregroundStyle(.tint)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.primary)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1028,14 +1054,16 @@ struct BenchModeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("RECENT STEP NOTES")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.75))
                     .accessibilityAddTraits(.isHeader)
                 ForEach(stepNotes.prefix(3)) { note in
                     Text(!note.annotationText.isEmpty ? note.annotationText : (note.transcription ?? "[\(note.annotationType)]"))
                         .font(.callout)
+                        .foregroundStyle(.primary)
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                        .background(.background, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator.opacity(0.6), lineWidth: 1))
                 }
             }
         }
@@ -1068,7 +1096,7 @@ struct BenchModeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(sectionTitle)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.75))
                 Text("Step \(currentStepIndex + 1) of \(max(orderedSteps.count, 1))")
                     .font(.headline)
                     .accessibilityIdentifier("benchStepCounter")
@@ -1291,6 +1319,148 @@ struct BenchModeView: View {
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
     }
 
+    @ViewBuilder
+    private var visualCueBanner: some View {
+        if let cue = visualCue {
+            let kind = cue.kind
+            let style = visualCueStyle(for: kind)
+            HStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: style.icon)
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(style.foreground)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(style.title)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(style.foreground)
+                        Text(cue.message)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(style.foreground)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 4)
+                if cue.isDismissible {
+                    Button {
+                        visualCue = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(style.foreground)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss alert banner")
+                    .accessibilityIdentifier("benchDismissVisualCueButton")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(style.background, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(style.border, lineWidth: 1.5)
+            )
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("benchVisualCueBanner_\(kind.rawValue)")
+        }
+    }
+
+    private func visualCueStyle(for kind: BenchEarconKind) -> (title: String, icon: String, background: Color, foreground: Color, border: Color) {
+        switch kind {
+        case .timerDone:
+            return (
+                "TIMER COMPLETE",
+                "alarm.fill",
+                Color(red: 0.0, green: 0.294, blue: 0.604),
+                .white,
+                Color(red: 0.0, green: 0.20, blue: 0.45)
+            )
+        case .captured:
+            return (
+                "CAPTURED",
+                "checkmark.circle.fill",
+                Color(red: 0.106, green: 0.369, blue: 0.125),
+                .white,
+                Color(red: 0.07, green: 0.27, blue: 0.09)
+            )
+        case .confirmNeeded:
+            return (
+                "CONFIRMATION NEEDED",
+                "exclamationmark.triangle.fill",
+                Color(red: 1.0, green: 0.953, blue: 0.804),
+                Color(red: 0.29, green: 0.196, blue: 0.0),
+                Color(red: 0.541, green: 0.353, blue: 0.0)
+            )
+        case .timerWarning:
+            return (
+                "TIMER",
+                "timer",
+                Color(red: 0.0, green: 0.294, blue: 0.604),
+                .white,
+                Color(red: 0.0, green: 0.20, blue: 0.45)
+            )
+        case .error:
+            return (
+                "ERROR",
+                "xmark.octagon.fill",
+                Color(red: 0.718, green: 0.11, blue: 0.11),
+                .white,
+                Color(red: 0.50, green: 0.07, blue: 0.07)
+            )
+        case .listening:
+            return (
+                "LISTENING",
+                "mic.fill",
+                Color(red: 0.718, green: 0.11, blue: 0.11),
+                .white,
+                Color(red: 0.50, green: 0.07, blue: 0.07)
+            )
+        }
+    }
+
+    private func startTimerMilestoneMonitor() {
+        timerMilestoneTask?.cancel()
+        timerMilestoneTask = Task { @MainActor in
+            while !Task.isCancelled {
+                evaluateRunningTimerMilestones()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func evaluateRunningTimerMilestones() {
+        let now = Date()
+        let runningSnapshots: [BenchRunningTimerSnapshot] = allTimeKeepers.compactMap { tk in
+            guard tk.sessionClientID == sessionClientID,
+                  tk.started,
+                  let startTimeString = tk.startTime else { return nil }
+            let startDate = Date.parsedISO8601(startTimeString)
+            let elapsed = Int(now.timeIntervalSince(startDate))
+            let remaining = max(0, tk.currentDuration - elapsed)
+            let stepIndex = tk.stepClientID.flatMap { stepID in
+                orderedSteps.firstIndex(where: { $0.step.clientID == stepID })
+            }
+            let stepLabel = stepIndex.map { "Step \($0 + 1)" } ?? "active step"
+            return BenchRunningTimerSnapshot(
+                id: tk.clientID.uuidString,
+                stepLabel: stepLabel,
+                runSignature: "\(startTimeString)#\(tk.currentDuration)",
+                totalDurationSeconds: tk.currentDuration,
+                remainingSeconds: remaining
+            )
+        }
+        let events = timerMilestoneTracker.evaluate(runningTimers: runningSnapshots)
+        for event in events {
+            statusBanner = event.message
+            feedback.playEarcon(event.earconKind, verbosity: verbosity)
+            feedback.speak(event.message, verbosity: verbosity)
+            recordAudit(transcript: "Timer milestone", summary: event.message)
+        }
+    }
+
     private var bottomControls: some View {
         Group {
             if usesTwoPaneLayout {
@@ -1299,6 +1469,7 @@ struct BenchModeView: View {
                         .textFieldStyle(.roundedBorder)
                         .focused($isCommandFieldFocused)
                         .tutorialAnchor("bench.commandField", setAccessibilityIdentifier: false)
+                        .accessibilityLabel("Command")
                         .accessibilityIdentifier("benchCommandTextField")
                         .onSubmit {
                             submitManualCommand()
@@ -1363,6 +1534,7 @@ struct BenchModeView: View {
                             .textFieldStyle(.roundedBorder)
                             .focused($isCommandFieldFocused)
                             .tutorialAnchor("bench.commandField", setAccessibilityIdentifier: false)
+                            .accessibilityLabel("Command")
                             .accessibilityIdentifier("benchCommandTextField")
                             .onSubmit {
                                 submitManualCommand()
@@ -1434,7 +1606,11 @@ struct BenchModeView: View {
                     }
                 }
                 .padding()
-                .background(.bar)
+                #if os(iOS)
+                .background(Color(uiColor: .systemBackground))
+                #else
+                .background(Color(nsColor: .windowBackgroundColor))
+                #endif
             }
         }
     }
@@ -1609,7 +1785,7 @@ struct BenchModeView: View {
             if number >= 1, number <= orderedSteps.count {
                 currentStepIndex = number - 1
                 statusBanner = "Step \(number) of \(orderedSteps.count)"
-                feedback.playEarcon(.captured, verbosity: verbosity)
+                feedback.playEarcon(.captured, verbosity: verbosity, showsVisualCue: false)
                 feedback.speak("Step \(number).", verbosity: verbosity)
                 recordAudit(transcript: transcript, summary: "Jumped to step \(number).")
             } else {
@@ -1619,7 +1795,7 @@ struct BenchModeView: View {
             if let step = currentStep {
                 let text = plainStepText(for: step)
                 statusBanner = "Reading step \(currentStepIndex + 1)"
-                feedback.speak(text, verbosity: verbosity)
+                feedback.speak(text, verbosity: verbosity, announceWhenScreenReaderActive: true)
                 recordAudit(transcript: transcript, summary: "Read step \(currentStepIndex + 1).")
             }
         case .readReagents:
@@ -2381,25 +2557,27 @@ struct BenchModeView: View {
 
     private func goToNextStep() {
         guard currentStepIndex < orderedSteps.count - 1 else {
+            statusBanner = "Already on the last step."
             feedback.playEarcon(.error, verbosity: verbosity)
             feedback.speak("Already on the last step.", verbosity: verbosity)
             return
         }
         currentStepIndex += 1
         statusBanner = "Step \(currentStepIndex + 1) of \(orderedSteps.count)"
-        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.playEarcon(.captured, verbosity: verbosity, showsVisualCue: false)
         feedback.speak("Step \(currentStepIndex + 1).", verbosity: verbosity)
     }
 
     private func goToPreviousStep() {
         guard currentStepIndex > 0 else {
+            statusBanner = "Already on the first step."
             feedback.playEarcon(.error, verbosity: verbosity)
             feedback.speak("Already on the first step.", verbosity: verbosity)
             return
         }
         currentStepIndex -= 1
         statusBanner = "Step \(currentStepIndex + 1) of \(orderedSteps.count)"
-        feedback.playEarcon(.captured, verbosity: verbosity)
+        feedback.playEarcon(.captured, verbosity: verbosity, showsVisualCue: false)
         feedback.speak("Step \(currentStepIndex + 1).", verbosity: verbosity)
     }
 

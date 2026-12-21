@@ -326,14 +326,21 @@ private struct MediaAnnotationPreview: View {
                 Button {
                     Task { await togglePlayback() }
                 } label: {
-                    if isLoading {
-                        ProgressView()
-                    } else {
-                        Image(systemName: controller.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                            .font(.title3)
+                    Group {
+                        if isLoading {
+                            ProgressView()
+                        } else {
+                            Image(systemName: controller.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                .font(.title3)
+                        }
                     }
+                    #if os(iOS)
+                    .frame(minWidth: 44, minHeight: 44)
+                    #endif
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(controller.isPlaying ? "Pause" : "Play")
                 .accessibilityIdentifier("playMediaAnnotationButton")
                 .help(controller.isPlaying ? "Pause" : "Play")
                 if kind == .audio {
@@ -353,6 +360,10 @@ private struct MediaAnnotationPreview: View {
                             Task { await retranscribe() }
                         } label: {
                             Image(systemName: "arrow.clockwise")
+                                #if os(iOS)
+                                .frame(minWidth: 44, minHeight: 44)
+                                #endif
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Retranscribe on this device")
@@ -364,6 +375,10 @@ private struct MediaAnnotationPreview: View {
                             isShowingCaptionEditor = true
                         } label: {
                             Image(systemName: "captions.bubble")
+                                #if os(iOS)
+                                .frame(minWidth: 44, minHeight: 44)
+                                #endif
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Edit Captions")
@@ -396,7 +411,7 @@ private struct MediaAnnotationPreview: View {
             } else if let language {
                 Text(language)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.72))
             }
         }
         .task {

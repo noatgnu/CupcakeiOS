@@ -187,7 +187,8 @@ struct ProtocolDetailView: View {
             isEmpty: sections.isEmpty,
             emptyTitle: "No Sections",
             emptySystemImage: "list.bullet.rectangle",
-            emptyMessage: isEditable ? "Add a section to get started." : "This protocol has no sections."
+            emptyMessage: isEditable ? "Add a section to get started." : "This protocol has no sections.",
+            accessibilityLabel: "Sections"
         ) {
             ForEach(Array(sections.enumerated()), id: \.element.clientID) { index, section in
                 Button {
@@ -214,7 +215,8 @@ struct ProtocolDetailView: View {
             isEmpty: sections.isEmpty,
             emptyTitle: "No Sections",
             emptySystemImage: "list.bullet.rectangle",
-            emptyMessage: isEditable ? "Add a section to get started." : "This protocol has no sections."
+            emptyMessage: isEditable ? "Add a section to get started." : "This protocol has no sections.",
+            accessibilityLabel: "Sections"
         ) {
             ForEach(Array(sections.enumerated()), id: \.element.clientID) { index, section in
                 sectionRowLabel(section, number: index + 1)
@@ -231,7 +233,7 @@ struct ProtocolDetailView: View {
                 Text(sectionTitle(section))
                 Text("\(section.steps.count) step\(section.steps.count == 1 ? "" : "s")")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.72))
             }
             Spacer()
             Text("\(number)")
@@ -254,7 +256,8 @@ struct ProtocolDetailView: View {
                 emptyTitle: "No Steps",
                 emptySystemImage: "list.number",
                 emptyMessage: isEditable ? "Add a step to get started." : "This section has no steps.",
-                accessibilityIdentifier: "stepList"
+                accessibilityIdentifier: "stepList",
+                accessibilityLabel: "Steps"
             ) {
                 ForEach(section.steps.sorted(by: { $0.order < $1.order })) { step in
                     Button {

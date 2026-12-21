@@ -29,7 +29,7 @@ struct SessionAnnotationFoldersView: View {
 
     var body: some View {
         TwoPanelExplorerView(pathStack: $pathStack) {
-            ExplorerList(isEmpty: childFolders.isEmpty) {
+            ExplorerList(isEmpty: childFolders.isEmpty, accessibilityLabel: "Folders") {
                 if isLoading {
                     ProgressView()
                 } else {
@@ -67,7 +67,7 @@ struct SessionAnnotationFoldersView: View {
                 }
             }
         } detail: {
-            ExplorerList(isEmpty: annotations.isEmpty) {
+            ExplorerList(isEmpty: annotations.isEmpty, accessibilityLabel: "Annotations") {
                 if isLoading {
                     ProgressView()
                 } else {

@@ -166,8 +166,8 @@ struct TutorialOverlayView: View {
                         }
                         calloutCard(tutorial: tutorial, step: step)
                             .padding(.horizontal, 16)
-                            .padding(.top, placeAtTop ? 64 : 0)
-                            .padding(.bottom, placeAtTop ? 0 : (appSession.isShowingPushedDetail ? 20 : 84))
+                            .padding(.top, placeAtTop ? max(0, 64 - geometry.safeAreaInsets.top) : 0)
+                            .padding(.bottom, placeAtTop ? 0 : (appSession.isShowingPushedDetail ? 20 : 108))
                         if placeAtTop {
                             Spacer()
                         }
@@ -183,7 +183,6 @@ struct TutorialOverlayView: View {
                 }
             }
         }
-        .ignoresSafeArea()
         .onChange(of: engine.currentStep?.id) { _, _ in
             if !isSuppressedByBenchMode,
                appSession.isTutorialNotebook,
@@ -210,33 +209,51 @@ struct TutorialOverlayView: View {
         }
     }
 
+    private var calloutSurfaceColor: Color {
+        #if os(iOS)
+        Color(uiColor: .systemBackground)
+        #else
+        Color(nsColor: .windowBackgroundColor)
+        #endif
+    }
+
     private func calloutCard(tutorial: TutorialDefinition, step: TutorialStep) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(tutorial.title)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer()
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
                 Text("Step \(engine.currentStepIndex + 1) of \(tutorial.steps.count)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(.caption.monospacedDigit().weight(.medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: true, vertical: true)
                     .accessibilityIdentifier("tutorialStepCounter")
             }
 
             Text(step.title)
                 .font(.headline)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("tutorialStepTitle")
 
             Text(step.resolvedBody)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("tutorialStepBody")
 
             HStack(spacing: 12) {
-                Button("Back") {
+                Button {
                     engine.goBack()
+                } label: {
+                    Text("Back")
+                        .fixedSize()
+                        #if os(iOS)
+                        .frame(minWidth: 44, minHeight: 44)
+                        #endif
+                        .contentShape(Rectangle())
                 }
                 .disabled(engine.currentStepIndex == 0)
                 .accessibilityIdentifier("tutorialBackButton")
@@ -244,20 +261,41 @@ struct TutorialOverlayView: View {
                 Spacer()
 
                 if step.completion == .manual {
-                    Button(engine.currentStepIndex + 1 == tutorial.steps.count ? "Finish" : "Next") {
+                    Button {
                         engine.completeManualStep()
+                    } label: {
+                        Text(engine.currentStepIndex + 1 == tutorial.steps.count ? "Finish" : "Next")
+                            .fixedSize()
+                            #if os(iOS)
+                            .padding(.horizontal, 8)
+                            .frame(minWidth: 44, minHeight: 36)
+                            #endif
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("tutorialNextButton")
                 } else {
-                    Button("Skip step") {
+                    Button {
                         engine.skipStep()
+                    } label: {
+                        Text("Skip step")
+                            .fixedSize()
+                            #if os(iOS)
+                            .frame(minWidth: 44, minHeight: 44)
+                            #endif
+                            .contentShape(Rectangle())
                     }
                     .accessibilityIdentifier("tutorialSkipButton")
                 }
 
-                Button("Exit") {
+                Button {
                     onRequestExitConfirm()
+                } label: {
+                    Text("Exit")
+                        .fixedSize()
+                        #if os(iOS)
+                        .frame(minWidth: 44, minHeight: 44)
+                        #endif
+                        .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("tutorialExitButton")
             }
@@ -266,7 +304,7 @@ struct TutorialOverlayView: View {
         }
         .padding(14)
         .frame(maxWidth: 460, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(calloutSurfaceColor, in: RoundedRectangle(cornerRadius: 14))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1)

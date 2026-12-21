@@ -1,6 +1,9 @@
 import CupcakeModels
 import CupcakeNetworking
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct LoginView: View {
     @Environment(AppSession.self) private var appSession
@@ -113,7 +116,7 @@ struct LoginView: View {
                     }
                 }
             }
-            Section("Server") {
+            Section {
                 TextField("Server URL", text: $serverURLString)
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
@@ -121,8 +124,13 @@ struct LoginView: View {
                     #endif
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("serverURLField")
+            } header: {
+                Text("Server")
+                    #if os(iOS)
+                    .foregroundStyle(Color(uiColor: .label))
+                    #endif
             }
-            Section("Account") {
+            Section {
                 TextField("Username", text: $username)
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
@@ -146,6 +154,10 @@ struct LoginView: View {
                         isPasswordVisible.toggle()
                     } label: {
                         Image(systemName: isPasswordVisible ? "eye.slash" : "eye")
+                            #if os(iOS)
+                            .frame(minWidth: 44, minHeight: 44)
+                            #endif
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
@@ -153,6 +165,11 @@ struct LoginView: View {
                     .accessibilityIdentifier("togglePasswordVisibilityButton")
                     .help(isPasswordVisible ? "Hide Password" : "Show Password")
                 }
+            } header: {
+                Text("Account")
+                    #if os(iOS)
+                    .foregroundStyle(Color(uiColor: .label))
+                    #endif
             }
             if let errorMessage {
                 Section {
@@ -254,6 +271,9 @@ struct LoginView: View {
                 .accessibilityIdentifier("loginTutorialButton")
             } footer: {
                 Text("Use Cupcake as a personal, local-only lab notebook with no server, or restore an encrypted .cupcakebackup file offline.")
+                    #if os(iOS)
+                    .foregroundStyle(Color(uiColor: .label))
+                    #endif
             }
         }
         .formStyle(.grouped)

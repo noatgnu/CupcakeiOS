@@ -628,22 +628,34 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
             multiProtocolSessionRow.press()
         }
 
+        #if os(iOS)
+        CupcakeUITestHelpers.openSessionViewOptions(in: app)
+        #endif
         let notesSegment = firstExisting(app.radioButtons["Notes"], app.buttons["Notes"])
         XCTAssertTrue(notesSegment.waitForExistence(timeout: 5), "A session with attached protocols should show a Protocol/Notes mode toggle")
         XCTAssertTrue(
             firstExisting(
                 app.buttons["Protocol A"], app.buttons["Protocol B"], app.buttons["More"],
-                app.otherElements["sessionProtocolPicker"], app.popUpButtons["sessionProtocolPicker"]
+                app.buttons["sessionProtocolPicker"], app.otherElements["sessionProtocolPicker"], app.popUpButtons["sessionProtocolPicker"]
             ).waitForExistence(timeout: 5),
             "A session with two attached protocols should show a protocol switcher"
         )
 
         notesSegment.press()
+        #if os(iOS)
+        CupcakeUITestHelpers.closeSessionViewOptions(in: app)
+        #endif
         XCTAssertTrue(app.buttons["addSessionAnnotationButton"].waitForExistence(timeout: 5), "Notes mode should show the session-level Add Annotation entry point")
         XCTAssertFalse(app.buttons["addStepAnnotationButton"].exists, "Session-level notes should never show step content while in Notes mode")
 
+        #if os(iOS)
+        CupcakeUITestHelpers.openSessionViewOptions(in: app)
+        #endif
         let protocolSegment = firstExisting(app.radioButtons["Protocol"], app.buttons["Protocol"])
         protocolSegment.press()
+        #if os(iOS)
+        CupcakeUITestHelpers.closeSessionViewOptions(in: app)
+        #endif
         XCTAssertFalse(app.buttons["addSessionAnnotationButton"].exists, "Session notes must never show while in Protocol Mode")
 
         #if os(iOS)
@@ -665,7 +677,13 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
             protocolLessSessionRow.press()
         }
 
+        #if os(iOS)
+        CupcakeUITestHelpers.openSessionViewOptions(in: app)
+        #endif
         XCTAssertFalse(app.segmentedControls["sessionModePicker"].exists, "A protocol-less session has nothing to toggle, so no mode picker should show")
+        #if os(iOS)
+        CupcakeUITestHelpers.closeSessionViewOptions(in: app)
+        #endif
         XCTAssertTrue(app.buttons["addSessionAnnotationButton"].waitForExistence(timeout: 5), "A protocol-less session should open directly in Notes mode")
     }
 

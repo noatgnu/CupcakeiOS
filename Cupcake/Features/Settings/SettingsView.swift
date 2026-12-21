@@ -43,46 +43,59 @@ struct SettingsView: View {
                 isEmpty: false,
                 emptyTitle: "",
                 emptySystemImage: "",
-                emptyMessage: ""
+                emptyMessage: "",
+                accessibilityLabel: "Settings sections"
             ) {
                 Label("Appearance", systemImage: "circle.lefthalf.filled")
+                    .fixedSize(horizontal: false, vertical: true)
                     .tag(Section.appearance)
                     .accessibilityIdentifier("settingsSidebarItem_appearance")
                 if appSession.isAuthenticated {
                     Label("Account", systemImage: "person.crop.circle")
+                        .fixedSize(horizontal: false, vertical: true)
                         .tag(Section.account)
                         .accessibilityIdentifier("settingsSidebarItem_account")
                     Label("API Tokens", systemImage: "key")
+                        .fixedSize(horizontal: false, vertical: true)
                         .tag(Section.deviceTokens)
                         .accessibilityIdentifier("settingsSidebarItem_deviceTokens")
                     Label("Connection", systemImage: "wifi.slash")
+                        .fixedSize(horizontal: false, vertical: true)
                         .tag(Section.connection)
                         .accessibilityIdentifier("settingsSidebarItem_connection")
                     Label("protocols.io", systemImage: "link")
+                        .fixedSize(horizontal: false, vertical: true)
                         .tag(Section.protocolsIOAccount)
                         .accessibilityIdentifier("settingsSidebarItem_protocolsIOAccount")
                 }
                 Label("Backup & Restore", systemImage: "lock.doc")
+                    .fixedSize(horizontal: false, vertical: true)
                     .tag(Section.backup)
                     .accessibilityIdentifier("settingsSidebarItem_backup")
                 Label("Metadata", systemImage: "tablecells")
+                    .fixedSize(horizontal: false, vertical: true)
                     .tag(Section.metadata)
                     .accessibilityIdentifier("settingsSidebarItem_metadata")
                 Label("Offline Ontology Data", systemImage: "arrow.down.circle")
+                    .fixedSize(horizontal: false, vertical: true)
                     .tag(Section.offlineOntologyData)
                     .accessibilityIdentifier("settingsSidebarItem_offlineOntologyData")
                 Label("Ontology Browser", systemImage: "magnifyingglass")
+                    .fixedSize(horizontal: false, vertical: true)
                     .tag(Section.ontologyBrowser)
                     .accessibilityIdentifier("settingsSidebarItem_ontologyBrowser")
                 if appSession.isAuthenticated {
                     Label("Vocabularies", systemImage: "character.book.closed")
+                        .fixedSize(horizontal: false, vertical: true)
                         .tag(Section.vocabularyBrowser)
                         .accessibilityIdentifier("settingsSidebarItem_vocabularyBrowser")
                 }
                 Label("Transcription", systemImage: "waveform")
+                    .fixedSize(horizontal: false, vertical: true)
                     .tag(Section.transcription)
                     .accessibilityIdentifier("settingsSidebarItem_transcription")
                 Label("Help", systemImage: "questionmark.circle")
+                    .fixedSize(horizontal: false, vertical: true)
                     .tag(Section.help)
                     .accessibilityIdentifier("settingsSidebarItem_help")
             }
@@ -125,7 +138,8 @@ struct SettingsView: View {
                         isEmpty: true,
                         emptyTitle: "No Section Selected",
                         emptySystemImage: "gearshape",
-                        emptyMessage: "Select a settings section to see its options."
+                        emptyMessage: "Select a settings section to see its options.",
+                        accessibilityLabel: "Settings section details"
                     ) { EmptyView() }
                 }
             }

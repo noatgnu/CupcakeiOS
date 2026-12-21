@@ -207,6 +207,7 @@ struct SessionDetailView: View {
     @State private var isShowingAccessSheet = false
     @State private var isShowingProtocolsIOExportSheet = false
     @State private var isShowingBenchMode = false
+    @State private var isShowingViewOptions = false
 
     var focusedStepClientID: UUID? = nil
 
@@ -701,6 +702,9 @@ struct SessionDetailView: View {
                     if !showsNotebook {
                         HStack(spacing: 6) {
                             Text(step.section?.sectionDescription ?? "Untitled Section")
+                                #if os(iOS)
+                                .foregroundStyle(Color(uiColor: .label))
+                                #endif
                             if hasRunningTimer(for: step) {
                                 PulsingTimerIndicator()
                             }
@@ -722,6 +726,7 @@ struct SessionDetailView: View {
                 sessionNotes
             }
         }
+        .modifier(ListContainerAccessibilityLabel(label: showsNotebook ? "Session notebook" : "Session steps"))
     }
 
     private func notebookEntryHeading(_ title: String, identifier: String) -> some View {
@@ -742,6 +747,310 @@ struct SessionDetailView: View {
         }
     }
 
+    private var benchModeButton: some View {
+        Button {
+            openBenchMode()
+        } label: {
+            Label("Bench Mode", systemImage: "mic.badge.plus")
+        }
+        .tutorialAnchor("session.openBenchMode", setAccessibilityIdentifier: false)
+        .accessibilityIdentifier("openBenchModeButton")
+    }
+
+    private func openBenchMode() {
+        #if os(macOS)
+        openWindow(id: "bench-mode-window", value: BenchModeWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID))
+        #else
+        isShowingBenchMode = true
+        #endif
+    }
+
+    private var showsModePicker: Bool {
+        !showsNotebook && focusedStepClientID == nil && !protocols.isEmpty
+    }
+
+    private var showsProtocolPicker: Bool {
+        focusedStepClientID == nil && (showsNotebook || isProtocolMode) && protocols.count > 1
+    }
+
+    private var hasServerSessionActions: Bool {
+        currentSession?.serverID != nil && !appSession.locksServerRecords
+    }
+
+    private var canOpenSessionInWindow: Bool {
+        focusedStepClientID == nil && PlatformWindowPreference.prefersSeparateWindow
+    }
+
+    private var canOpenBenchMode: Bool {
+        focusedStepClientID == nil && !steps.isEmpty
+    }
+
+    private var sessionCommandActions: SessionCommandActions {
+        var actions = SessionCommandActions(
+            toggleHideScratched: { hideScratched.toggle() }
+        )
+        if showsModePicker {
+            actions.showProtocol = { isProtocolMode = true }
+            actions.showNotes = { isProtocolMode = false }
+        }
+        if focusedStepClientID == nil {
+            actions.toggleNotebook = { prefersSessionNotebook.toggle() }
+        }
+        if canOpenBenchMode {
+            actions.openBenchMode = { openBenchMode() }
+        }
+        #if os(iOS)
+        actions.openViewOptions = { isShowingViewOptions = true }
+        #endif
+        return actions
+    }
+
+    @ToolbarContentBuilder
+    private var sessionToolbar: some ToolbarContent {
+        #if os(macOS)
+        if focusedStepClientID == nil {
+            ToolbarItem {
+                Button {
+                    prefersSessionNotebook.toggle()
+                } label: {
+                    Label(showsNotebook ? "Standard View" : "Notebook View", systemImage: showsNotebook ? "list.bullet" : "book")
+                }
+                .accessibilityIdentifier("toggleSessionNotebookButton")
+            }
+        }
+        if showsNotebook {
+            ToolbarItem {
+                Menu {
+                    if currentSession?.serverID != nil, !appSession.locksServerRecords {
+                        Button("Edit Session", systemImage: "pencil") {
+                            isShowingEditSheet = true
+                        }
+                        Button("Refresh", systemImage: "arrow.clockwise") {
+                            Task { await refreshFromServer() }
+                        }
+                        .disabled(isRefreshing)
+                    }
+                    Toggle("Hide Scratched", isOn: $hideScratched)
+                } label: {
+                    Label("Session Details", systemImage: "ellipsis.circle")
+                }
+            }
+        }
+        if !showsNotebook, focusedStepClientID == nil, !protocols.isEmpty {
+            ToolbarItem {
+                Picker("Mode", selection: $isProtocolMode) {
+                    Text("Protocol").tag(true)
+                    Text("Notes").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("sessionModePicker")
+            }
+        }
+        if focusedStepClientID == nil, (showsNotebook || isProtocolMode), protocols.count > 1 {
+            ToolbarItem {
+                Picker("Protocol", selection: $selectedProtocolIndex) {
+                    ForEach(protocols.indices, id: \.self) { index in
+                        Text(protocols[index].protocolTitle).tag(index)
+                    }
+                }
+                .accessibilityIdentifier("sessionProtocolPicker")
+            }
+        }
+        if focusedStepClientID == nil, !steps.isEmpty {
+            ToolbarItem {
+                benchModeButton
+            }
+        }
+        if !showsNotebook {
+            ToolbarItem {
+                Toggle(isOn: $hideScratched) {
+                    Label("Hide Scratched", systemImage: hideScratched ? "eye.slash.fill" : "eye.slash")
+                }
+                .toggleStyle(.button)
+                .accessibilityIdentifier("hideScratchedToggle")
+            }
+            if focusedStepClientID == nil, PlatformWindowPreference.prefersSeparateWindow {
+                ToolbarItem {
+                    Button {
+                        openWindow(id: "session-detail-window", value: SessionDetailWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID))
+                    } label: {
+                        Label("Open in New Window", systemImage: "macwindow.badge.plus")
+                    }
+                    .accessibilityIdentifier("openSessionInWindowButton")
+                }
+            }
+            if currentSession?.serverID != nil, !appSession.locksServerRecords {
+                ToolbarItem {
+                    Button {
+                        Task { await refreshFromServer() }
+                    } label: {
+                        if isRefreshing {
+                            ProgressView()
+                        } else {
+                            Label("Refresh", systemImage: "arrow.clockwise")
+                        }
+                    }
+                    .disabled(isRefreshing)
+                    .accessibilityIdentifier("refreshSessionButton")
+                }
+                ToolbarItem {
+                    Button {
+                        isShowingEditSheet = true
+                    } label: {
+                        Label("Edit Session", systemImage: "pencil")
+                    }
+                    .accessibilityIdentifier("editSessionButton")
+                }
+                ToolbarItem {
+                    Button {
+                        isShowingProtocolsIOExportSheet = true
+                    } label: {
+                        Label("Export to protocols.io…", systemImage: "link")
+                    }
+                    .accessibilityIdentifier("exportSessionToProtocolsIOButton")
+                }
+                if isOwner {
+                    ToolbarItem {
+                        Button {
+                            isShowingAccessSheet = true
+                        } label: {
+                            Label("Manage Access", systemImage: "person.2.badge.gearshape")
+                        }
+                        .accessibilityIdentifier("manageSessionAccessButton")
+                    }
+                }
+                ToolbarItem {
+                    Button(role: .destructive) {
+                        Task { await deleteSession() }
+                    } label: {
+                        if isDeleting {
+                            ProgressView()
+                        } else {
+                            Label("Delete Session", systemImage: "trash")
+                        }
+                    }
+                    .disabled(isDeleting)
+                    .accessibilityIdentifier("deleteSessionButton")
+                }
+            }
+        }
+            #else
+        if canOpenBenchMode {
+            ToolbarItem {
+                benchModeButton
+            }
+        }
+        ToolbarItem {
+            Button {
+                isShowingViewOptions = true
+            } label: {
+                Label("View Options", systemImage: "slider.horizontal.3")
+            }
+            .accessibilityIdentifier("sessionViewOptionsButton")
+            .popover(isPresented: $isShowingViewOptions) {
+                viewOptionsPanel
+                    .frame(minWidth: 340, idealWidth: 380, minHeight: 360, idealHeight: 440)
+                    .presentationCompactAdaptation(.sheet)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                    .presentationBackground(Color(uiColor: .systemGroupedBackground))
+            }
+        }
+        if hasServerSessionActions || canOpenSessionInWindow {
+            ToolbarItem {
+                Menu {
+                    if canOpenSessionInWindow {
+                        Button("Open in New Window", systemImage: "macwindow.badge.plus") {
+                            openWindow(id: "session-detail-window", value: SessionDetailWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID))
+                        }
+                        .accessibilityIdentifier("openSessionInWindowButton")
+                    }
+                    if hasServerSessionActions {
+                        Button("Refresh", systemImage: "arrow.clockwise") {
+                            Task { await refreshFromServer() }
+                        }
+                        .disabled(isRefreshing)
+                        .accessibilityIdentifier("refreshSessionButton")
+                        Button("Edit Session", systemImage: "pencil") {
+                            isShowingEditSheet = true
+                        }
+                        .accessibilityIdentifier("editSessionButton")
+                        Button("Export to protocols.io…", systemImage: "link") {
+                            isShowingProtocolsIOExportSheet = true
+                        }
+                        .accessibilityIdentifier("exportSessionToProtocolsIOButton")
+                        if isOwner {
+                            Button("Manage Access", systemImage: "person.2.badge.gearshape") {
+                                isShowingAccessSheet = true
+                            }
+                            .accessibilityIdentifier("manageSessionAccessButton")
+                        }
+                        Divider()
+                        Button("Delete Session", systemImage: "trash", role: .destructive) {
+                            Task { await deleteSession() }
+                        }
+                        .disabled(isDeleting)
+                        .accessibilityIdentifier("deleteSessionButton")
+                    }
+                } label: {
+                    Label("Session Actions", systemImage: "ellipsis.circle")
+                }
+                .accessibilityIdentifier("sessionActionsMenu")
+            }
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private var viewOptionsPanel: some View {
+        NavigationStack {
+            Form {
+                if showsModePicker {
+                    Section {
+                        Picker("Show", selection: $isProtocolMode) {
+                            Text("Protocol").tag(true)
+                            Text("Notes").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .accessibilityIdentifier("sessionModePicker")
+                    }
+                }
+                if showsProtocolPicker {
+                    Section {
+                        Picker("Protocol", selection: $selectedProtocolIndex) {
+                            ForEach(protocols.indices, id: \.self) { index in
+                                Text(protocols[index].protocolTitle).tag(index)
+                            }
+                        }
+                        .accessibilityIdentifier("sessionProtocolPicker")
+                    }
+                }
+                Section {
+                    if focusedStepClientID == nil {
+                        Toggle("Notebook View", isOn: $prefersSessionNotebook)
+                            .accessibilityIdentifier("sessionNotebookToggle")
+                    }
+                    Toggle("Hide Scratched", isOn: $hideScratched)
+                        .accessibilityIdentifier("hideScratchedToggle")
+                    if currentSession != nil {
+                        Toggle(
+                            "Pin to Apple Watch",
+                            isOn: Binding(
+                                get: { appSession.watchBenchSync.isPinned(sessionClientID) },
+                                set: { _ in _ = appSession.watchBenchSync.togglePinned(sessionClientID, appSession: appSession) }
+                            )
+                        )
+                        .accessibilityIdentifier("pinSessionToWatchToggle")
+                    }
+                }
+            }
+            .navigationTitle("View Options")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    #endif
+
     var body: some View {
         ScrollViewReader { scrollProxy in
         Group {
@@ -753,160 +1062,8 @@ struct SessionDetailView: View {
         }
         .navigationTitle(showsNotebook ? (currentSession?.name ?? "Session") : (focusedStepClientID == nil ? "Session" : "Step"))
         .tutorialScreen("sessionDetail:\(sessionClientID.uuidString.lowercased())")
-        .toolbar {
-            if focusedStepClientID == nil {
-                ToolbarItem {
-                    Button {
-                        prefersSessionNotebook.toggle()
-                    } label: {
-                        Label(showsNotebook ? "Standard View" : "Notebook View", systemImage: showsNotebook ? "list.bullet" : "book")
-                    }
-                    .accessibilityIdentifier("toggleSessionNotebookButton")
-                }
-            }
-            if showsNotebook {
-                ToolbarItem {
-                    Menu {
-                        if currentSession?.serverID != nil, !appSession.locksServerRecords {
-                            Button("Edit Session", systemImage: "pencil") {
-                                isShowingEditSheet = true
-                            }
-                            Button("Refresh", systemImage: "arrow.clockwise") {
-                                Task { await refreshFromServer() }
-                            }
-                            .disabled(isRefreshing)
-                        }
-                        Toggle("Hide Scratched", isOn: $hideScratched)
-                    } label: {
-                        Label("Session Details", systemImage: "ellipsis.circle")
-                    }
-                }
-            }
-            if !showsNotebook, focusedStepClientID == nil, !protocols.isEmpty {
-                ToolbarItem {
-                    Picker("Mode", selection: $isProtocolMode) {
-                        Text("Protocol").tag(true)
-                        Text("Notes").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("sessionModePicker")
-                }
-            }
-            if focusedStepClientID == nil, (showsNotebook || isProtocolMode), protocols.count > 1 {
-                ToolbarItem {
-                    Picker("Protocol", selection: $selectedProtocolIndex) {
-                        ForEach(protocols.indices, id: \.self) { index in
-                            Text(protocols[index].protocolTitle).tag(index)
-                        }
-                    }
-                    .accessibilityIdentifier("sessionProtocolPicker")
-                }
-            }
-            if focusedStepClientID == nil, !steps.isEmpty {
-                ToolbarItem {
-                    Button {
-                        #if os(macOS)
-                        openWindow(id: "bench-mode-window", value: BenchModeWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID))
-                        #else
-                        isShowingBenchMode = true
-                        #endif
-                    } label: {
-                        Label("Bench Mode", systemImage: "mic.badge.plus")
-                    }
-                    .tutorialAnchor("session.openBenchMode", setAccessibilityIdentifier: false)
-                    .accessibilityIdentifier("openBenchModeButton")
-                }
-            }
-            if !showsNotebook {
-                ToolbarItem {
-                    Toggle(isOn: $hideScratched) {
-                        Label("Hide Scratched", systemImage: hideScratched ? "eye.slash.fill" : "eye.slash")
-                    }
-                    .toggleStyle(.button)
-                    .accessibilityIdentifier("hideScratchedToggle")
-                }
-                if focusedStepClientID == nil, PlatformWindowPreference.prefersSeparateWindow {
-                    ToolbarItem {
-                        Button {
-                            openWindow(id: "session-detail-window", value: SessionDetailWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID))
-                        } label: {
-                            Label("Open in New Window", systemImage: "macwindow.badge.plus")
-                        }
-                        .accessibilityIdentifier("openSessionInWindowButton")
-                    }
-                }
-            #if os(iOS)
-                if currentSession != nil {
-                    ToolbarItem(placement: .secondaryAction) {
-                        let isPinnedToWatch = appSession.watchBenchSync.isPinned(sessionClientID)
-                        Button {
-                            appSession.watchBenchSync.togglePinned(sessionClientID, appSession: appSession)
-                        } label: {
-                            Label(
-                                isPinnedToWatch ? "Pinned to Apple Watch" : "Pin to Apple Watch",
-                                systemImage: isPinnedToWatch ? "applewatch.radiowaves.left.and.right" : "applewatch"
-                            )
-                        }
-                        .accessibilityIdentifier("pinSessionToWatchButton")
-                    }
-                }
-            #endif
-                if currentSession?.serverID != nil, !appSession.locksServerRecords {
-                    ToolbarItem {
-                        Button {
-                            Task { await refreshFromServer() }
-                        } label: {
-                            if isRefreshing {
-                                ProgressView()
-                            } else {
-                                Label("Refresh", systemImage: "arrow.clockwise")
-                            }
-                        }
-                        .disabled(isRefreshing)
-                        .accessibilityIdentifier("refreshSessionButton")
-                    }
-                    ToolbarItem {
-                        Button {
-                            isShowingEditSheet = true
-                        } label: {
-                            Label("Edit Session", systemImage: "pencil")
-                        }
-                        .accessibilityIdentifier("editSessionButton")
-                    }
-                    ToolbarItem {
-                        Button {
-                            isShowingProtocolsIOExportSheet = true
-                        } label: {
-                            Label("Export to protocols.io…", systemImage: "link")
-                        }
-                        .accessibilityIdentifier("exportSessionToProtocolsIOButton")
-                    }
-                    if isOwner {
-                        ToolbarItem {
-                            Button {
-                                isShowingAccessSheet = true
-                            } label: {
-                                Label("Manage Access", systemImage: "person.2.badge.gearshape")
-                            }
-                            .accessibilityIdentifier("manageSessionAccessButton")
-                        }
-                    }
-                    ToolbarItem {
-                        Button(role: .destructive) {
-                            Task { await deleteSession() }
-                        } label: {
-                            if isDeleting {
-                                ProgressView()
-                            } else {
-                                Label("Delete Session", systemImage: "trash")
-                            }
-                        }
-                        .disabled(isDeleting)
-                        .accessibilityIdentifier("deleteSessionButton")
-                    }
-                }
-            }
-        }
+        .toolbar { sessionToolbar }
+        .focusedSceneValue(\.sessionCommandActions, sessionCommandActions)
         .sheet(isPresented: $isShowingEditSheet) {
             if let currentSession {
                 EditSessionSheet(session: currentSession)

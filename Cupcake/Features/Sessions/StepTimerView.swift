@@ -47,15 +47,39 @@ struct StepTimerView: View {
                         .accessibilityIdentifier("stepTimerLocked_\(timerIdentifierSuffix)")
                 } else {
                     if timeKeeper?.started == true {
-                        Button("Stop") { Task { await stop() } }
-                            .accessibilityIdentifier("stopStepTimerButton_\(timerIdentifierSuffix)")
+                        Button {
+                            Task { await stop() }
+                        } label: {
+                            Text("Stop")
+                                #if os(iOS)
+                                .frame(minWidth: 44, minHeight: 44)
+                                #endif
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("stopStepTimerButton_\(timerIdentifierSuffix)")
                     } else {
-                        Button("Start") { Task { await start(stepDuration: stepDuration) } }
-                            .accessibilityIdentifier("startStepTimerButton_\(timerIdentifierSuffix)")
+                        Button {
+                            Task { await start(stepDuration: stepDuration) }
+                        } label: {
+                            Text("Start")
+                                #if os(iOS)
+                                .frame(minWidth: 44, minHeight: 44)
+                                #endif
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("startStepTimerButton_\(timerIdentifierSuffix)")
                     }
                     if timeKeeper != nil {
-                        Button("Reset") { Task { await reset() } }
-                            .accessibilityIdentifier("resetStepTimerButton_\(timerIdentifierSuffix)")
+                        Button {
+                            Task { await reset() }
+                        } label: {
+                            Text("Reset")
+                                #if os(iOS)
+                                .frame(minWidth: 44, minHeight: 44)
+                                #endif
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("resetStepTimerButton_\(timerIdentifierSuffix)")
                     }
                 }
             }

@@ -20,7 +20,8 @@ struct LabGroupListView: View {
                 isEmpty: labGroups.isEmpty,
                 emptyTitle: "No Lab Groups",
                 emptySystemImage: "person.3",
-                emptyMessage: "Create a lab group or accept a pending invitation to get started."
+                emptyMessage: "Create a lab group or accept a pending invitation to get started.",
+                accessibilityLabel: "Lab groups"
             ) {
                 ForEach(labGroups, id: \.serverID) { group in
                     VStack(alignment: .leading, spacing: 2) {
@@ -84,7 +85,8 @@ struct LabGroupListView: View {
                     isEmpty: true,
                     emptyTitle: "No Lab Group Selected",
                     emptySystemImage: "person.3",
-                    emptyMessage: "Select a lab group to see its members and settings."
+                    emptyMessage: "Select a lab group to see its members and settings.",
+                    accessibilityLabel: "Lab group details"
                 ) { EmptyView() }
             }
         }

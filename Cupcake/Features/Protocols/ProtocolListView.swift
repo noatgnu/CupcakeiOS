@@ -61,7 +61,8 @@ struct ProtocolListView: View {
                 isEmpty: displayedProtocols.isEmpty,
                 emptyTitle: "No Protocols",
                 emptySystemImage: "list.bullet.clipboard",
-                emptyMessage: "Create a protocol to get started."
+                emptyMessage: "Create a protocol to get started.",
+                accessibilityLabel: "Protocols"
             ) {
                 ForEach(displayedProtocols) { protocolModel in
                     VStack(alignment: .leading) {
@@ -79,7 +80,7 @@ struct ProtocolListView: View {
                         if let label = pendingSyncLabel(for: protocolModel) {
                             Text(label)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.primary.opacity(0.72))
                         }
                     }
                     .tutorialAnchor("protocol.row.\(protocolModel.clientID.uuidString.lowercased())")
@@ -225,12 +226,14 @@ struct ProtocolListView: View {
                     isEmpty: true,
                     emptyTitle: "No Protocol Selected",
                     emptySystemImage: "list.bullet.clipboard",
-                    emptyMessage: "Select a protocol to see its details."
+                    emptyMessage: "Select a protocol to see its details.",
+                    accessibilityLabel: "Protocol details"
                 ) { EmptyView() }
             }
         } sidebarHeader: {
             TextField("Search protocols", text: $searchText)
                 .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Search protocols")
                 .accessibilityIdentifier("protocolSearchField")
                 .padding(.horizontal, 12)
                 .padding(.top, 8)

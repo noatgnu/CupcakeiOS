@@ -21,6 +21,7 @@ public enum BenchEarconKind: String, Sendable {
     case captured
     case confirmNeeded
     case error
+    case timerWarning
     case timerDone
 }
 

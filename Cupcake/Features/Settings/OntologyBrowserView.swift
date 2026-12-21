@@ -99,7 +99,8 @@ struct OntologyBrowserView: View {
                 emptySystemImage: "magnifyingglass",
                 emptyMessage: searchText.count < 2
                     ? "Type at least 2 characters to search across enabled databases."
-                    : "No matches in the currently enabled databases."
+                    : "No matches in the currently enabled databases.",
+                    accessibilityLabel: "Ontology terms"
             ) {
                 ForEach(sortedBucketKeys, id: \.self) { typeKey in
                     if let results = resultBuckets[typeKey], !results.isEmpty {

@@ -57,6 +57,9 @@ struct CupcakeApp: App {
             MainWindowRootView(ontologyStore: cupcakeOntologyStore)
                 .environment(referenceDataPreload)
         }
+        .commands {
+            SessionCommands()
+        }
         #if os(macOS)
         .defaultSize(width: 1200, height: 700)
         .restorationBehavior(.disabled)

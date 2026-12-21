@@ -123,7 +123,8 @@ struct StorageListView<SectionPicker: View>: View {
                 isEmpty: childObjects.isEmpty,
                 emptyTitle: "No Sublocations",
                 emptySystemImage: "shippingbox",
-                emptyMessage: "This location has no sublocations."
+                emptyMessage: "This location has no sublocations.",
+                accessibilityLabel: "Storage locations"
             ) {
                 ForEach(childObjects) { object in
                     Button {
@@ -133,7 +134,7 @@ struct StorageListView<SectionPicker: View>: View {
                             Label(object.objectName, systemImage: "shippingbox")
                             Text(object.objectType)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.primary.opacity(0.72))
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -196,6 +197,7 @@ struct StorageListView<SectionPicker: View>: View {
                         text: $reagentSearchText
                     )
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search reagents or barcodes")
                     .accessibilityIdentifier("reagentSearchField")
 
                     if currentLocationID != nil {
@@ -214,7 +216,8 @@ struct StorageListView<SectionPicker: View>: View {
                     emptySystemImage: "flask",
                     emptyMessage: currentLocationID == nil
                         ? "Select a storage location, search by name/barcode, or scan a barcode."
-                        : "This location has no matching reagents."
+                        : "This location has no matching reagents.",
+                        accessibilityLabel: "Reagents"
                 ) {
                     ForEach(reagentsHere) { reagent in
                         NavigationLink(value: reagent.clientID) {
@@ -363,6 +366,7 @@ struct StorageListView<SectionPicker: View>: View {
         } sidebarHeader: {
             VStack(spacing: 8) {
                 TextField("Search locations", text: $locationSearchText)
+                    .accessibilityLabel("Search locations")
                     .accessibilityIdentifier("storageLocationSearchField")
                     .padding(.horizontal, 12)
                     .padding(.top, 8)

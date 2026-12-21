@@ -205,12 +205,9 @@ final class CupcakeManualStepsUITests: XCTestCase {
         XCTAssertTrue(session.waitForExistence(timeout: 10))
         waitUntilHittableAndTap(session)
 
-        let notebook = app.buttons["toggleSessionNotebookButton"]
-        XCTAssertTrue(notebook.waitForExistence(timeout: 10))
-        if notebook.label == "Notebook View" {
-            waitUntilHittableAndTap(notebook)
-        }
-        XCTAssertEqual(notebook.label, "Standard View")
+        CupcakeUITestHelpers.openSessionViewOptions(in: app)
+        CupcakeUITestHelpers.setSessionViewOption("sessionNotebookToggle", isOn: true, in: app)
+        CupcakeUITestHelpers.closeSessionViewOptions(in: app)
         XCTAssertTrue(waitForTextAppearing("Selected an isolated colony", in: app, timeout: 10))
         for identifier in ["notebookSectionHeading", "notebookStepHeading", "notebookAnnotationsHeading"] {
             XCTAssertTrue(app.descendants(matching: .any).matching(identifier: identifier).firstMatch.waitForExistence(timeout: 5))
@@ -244,8 +241,9 @@ final class CupcakeManualStepsUITests: XCTestCase {
         XCTAssertTrue(destination.exists)
         waitUntilHittableAndTap(app.navigationBars["Add Note"].buttons["Cancel"])
         XCTAssertTrue(destination.waitForNonExistence(timeout: 5))
-        waitUntilHittableAndTap(notebook)
-        XCTAssertEqual(notebook.label, "Notebook View")
+        CupcakeUITestHelpers.openSessionViewOptions(in: app)
+        CupcakeUITestHelpers.setSessionViewOption("sessionNotebookToggle", isOn: false, in: app)
+        CupcakeUITestHelpers.closeSessionViewOptions(in: app)
     }
 
     @MainActor
@@ -581,54 +579,34 @@ final class CupcakeManualStepsUITests: XCTestCase {
         waitForSignInSyncToFinish(in: app)
 
         openTab("Sessions", in: app)
-        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
-        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
-        waitUntilHittableAndTap(sessionRow)
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
-
-        let pinButton = app.buttons["pinSessionToWatchButton"]
-        var usedOverflowMenu = false
-        if pinButton.waitForExistence(timeout: 3) && pinButton.isHittable {
-            waitUntilHittableAndTap(pinButton)
-        } else {
-            usedOverflowMenu = true
-            tapOverflowItem("Pin to Apple Watch", identifier: "pinSessionToWatchButton", in: app)
-        }
-        Thread.sleep(forTimeInterval: 0.5)
-
-        if usedOverflowMenu {
-            let more = firstExisting(app.navigationBars.buttons["More"], app.buttons["More"], app.buttons["more toolbar items"])
-            XCTAssertTrue(more.waitForExistence(timeout: 5))
-            waitUntilHittableAndTap(more)
-            XCTAssertTrue(firstExisting(app.buttons["Pinned to Apple Watch"], app.buttons["pinSessionToWatchButton"]).waitForExistence(timeout: 5))
-            Thread.sleep(forTimeInterval: 0.4)
-            captureScreenshot(
-                lineup: "steps-ios",
-                name: "bench-13-watch-pin-ios",
-                caption: "Pin up to 3 sessions from Session Detail so they stay cached on Apple Watch alongside your most recently opened Bench Mode session.",
-                in: app
-            )
-            try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-13-watch-pin-ios.png"))
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
-            Thread.sleep(forTimeInterval: 0.4)
-            let openBenchButton = app.buttons["openBenchModeButton"]
-            XCTAssertTrue(openBenchButton.waitForExistence(timeout: 5))
-            waitUntilHittableAndTap(openBenchButton)
-        } else {
-            captureScreenshot(
-                lineup: "steps-ios",
-                name: "bench-13-watch-pin-ios",
-                caption: "Pin up to 3 sessions from Session Detail so they stay cached on Apple Watch alongside your most recently opened Bench Mode session.",
-                in: app
-            )
-            try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-13-watch-pin-ios.png"))
-            let openBenchButton = app.buttons["openBenchModeButton"]
-            if openBenchButton.waitForExistence(timeout: 3) && openBenchButton.isHittable {
-                waitUntilHittableAndTap(openBenchButton)
-            } else {
-                tapOverflowItem("Bench Mode", identifier: "openBenchModeButton", in: app)
+        let sessionRows = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "HEp-3 Dormancy Run 1"))
+        XCTAssertTrue(sessionRows.firstMatch.waitForExistence(timeout: 15))
+        var openedSessionWithSteps = false
+        for index in 0..<sessionRows.count {
+            waitUntilHittableAndTap(sessionRows.element(boundBy: index))
+            if waitForTextAppearing("Resuspend pellet", in: app, timeout: 5) {
+                openedSessionWithSteps = true
+                break
             }
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(sessionRows.firstMatch.waitForExistence(timeout: 5))
         }
+        XCTAssertTrue(openedSessionWithSteps, "One HEp-3 Dormancy Run 1 session should have the protocol attached")
+
+        CupcakeUITestHelpers.openSessionViewOptions(in: app)
+        CupcakeUITestHelpers.setSessionViewOption("pinSessionToWatchToggle", isOn: true, in: app)
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-13-watch-pin-ios",
+            caption: "Pin up to 3 sessions from View Options in Session Detail so they stay cached on Apple Watch alongside your most recently opened Bench Mode session.",
+            in: app
+        )
+        try app.screenshot().pngRepresentation.write(to: outDir.appendingPathComponent("bench-13-watch-pin-ios.png"))
+        CupcakeUITestHelpers.closeSessionViewOptions(in: app)
+        let openBenchButton = app.buttons["openBenchModeButton"]
+        XCTAssertTrue(openBenchButton.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(openBenchButton)
         XCTAssertTrue(app.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 0.4)
 
@@ -938,7 +916,7 @@ final class CupcakeManualStepsUITests: XCTestCase {
         nameField.typeText("Rab10 Overnight Culture Run")
         dismissKeyboardIfPresent(in: app)
         let protocolPickRow = firstExisting(
-            app.buttons["newSessionProtocolRow_Rab10 expression and purification"],
+            app.buttons.matching(identifier: "newSessionProtocolRow_Rab10 expression and purification").firstMatch,
             findStaticText(containing: "Rab10 expression and purification", in: app)
         )
         scrollDownUntilVisible(protocolPickRow, in: app)
