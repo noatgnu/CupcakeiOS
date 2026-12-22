@@ -28,6 +28,15 @@
       "website": "https://github.com/microsoft/onnxruntime",
       "organization": "Microsoft Corporation",
       "licenseFile": "Scripts/licenses/onnxruntime-LICENSE"
+    },
+    {
+      "uniqueId": "brailleinstitute/atkinson-hyperlegible",
+      "name": "Atkinson Hyperlegible",
+      "version": "1.006",
+      "description": "High-legibility typeface designed by the Braille Institute of America for low-vision readers.",
+      "website": "https://www.brailleinstitute.org/freefont/",
+      "organization": "Braille Institute of America, Inc.",
+      "licenseFile": "Scripts/licenses/atkinson-hyperlegible-OFL.txt"
     }
   ]
 }

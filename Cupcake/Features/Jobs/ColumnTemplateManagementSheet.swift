@@ -290,6 +290,19 @@ struct ColumnTemplateManagementSheet: View {
             }
             .accessibilityIdentifier("deleteColumnTemplateMenuButton_\(template.name)")
         }
+        .accessibilityActions {
+            Button("Duplicate") {
+                Task { await duplicate(template) }
+            }
+            if template.canEdit {
+                Button("Share") {
+                    sharingTemplate = template
+                }
+            }
+            Button("Delete", role: .destructive) {
+                Task { await delete(template) }
+            }
+        }
     }
 
     @ViewBuilder

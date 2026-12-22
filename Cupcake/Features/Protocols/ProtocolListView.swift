@@ -3,6 +3,9 @@ import CupcakeNetworking
 import CupcakeSync
 import SwiftData
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct ProtocolListView: View {
     @Environment(AppSession.self) private var appSession
@@ -231,12 +234,26 @@ struct ProtocolListView: View {
                 ) { EmptyView() }
             }
         } sidebarHeader: {
-            TextField("Search protocols", text: $searchText)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel("Search protocols")
-                .accessibilityIdentifier("protocolSearchField")
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
+            VStack(alignment: .leading, spacing: 4) {
+                #if os(iOS)
+                TextField("Search", text: $searchText)
+                    .accessibleInlineFieldStyle()
+                    .accessibilityLabel("Search protocols")
+                    .accessibilityHint("Search protocols by title or description")
+                    .accessibilityIdentifier("protocolSearchField")
+                Text("Search protocols")
+                    .font(.caption)
+                    .foregroundStyle(Color(uiColor: .label))
+                    .fixedSize(horizontal: false, vertical: true)
+                #else
+                TextField("Search protocols", text: $searchText)
+                    .accessibleInlineFieldStyle()
+                    .accessibilityLabel("Search protocols")
+                    .accessibilityIdentifier("protocolSearchField")
+                #endif
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
         }
         .onChange(of: selectedProtocolID) { _, newValue in
             guard let newValue, let protocolModel = protocols.first(where: { $0.clientID == newValue }) else {

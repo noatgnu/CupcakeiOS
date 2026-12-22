@@ -173,6 +173,21 @@ struct DeviceTokensView: View {
                 Label("Delete", systemImage: "trash")
             }
         }
+        .accessibilityActions {
+            Button("Rotate") {
+                Task { await rotate(token) }
+            }
+            Button(token.enabled ? "Disable" : "Enable") {
+                Task { await toggle(token) }
+            }
+            Button("Delete", role: .destructive) {
+                if isThisDevice(token) {
+                    pendingDeleteToken = token
+                } else {
+                    Task { await delete(token) }
+                }
+            }
+        }
     }
 
     private var paginationControls: some View {

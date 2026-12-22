@@ -73,6 +73,14 @@ struct InstrumentListView<SectionPicker: View>: View {
                             Label("Delete", systemImage: "trash")
                         }
                     }
+                    .accessibilityActions {
+                        Button("Edit") {
+                            editInstrumentTarget = instrument
+                        }
+                        Button("Delete", role: .destructive) {
+                            Task { await deleteInstrument(instrument) }
+                        }
+                    }
                 }
             }
             .toolbar {

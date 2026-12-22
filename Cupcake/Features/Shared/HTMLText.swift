@@ -12,12 +12,23 @@ struct HTMLText: View {
 
     @AppStorage("stepDetailUseCustomFontSize") private var useCustomFontSize = false
     @AppStorage("stepDetailFontSize") private var customFontSize: Double = Double(HTMLText.defaultBodyPointSize)
+    @AppStorage(ReadingComfortKeys.protocolLineSpacing) private var lineSpacingRaw = ProtocolLineSpacing.normal.rawValue
+    @AppStorage(ReadingComfortKeys.useAtkinsonHyperlegible) private var useAtkinsonFont = false
+    @Environment(\.legibilityWeight) private var legibilityWeight
     #if os(iOS)
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #endif
 
     @State private var parsed: AttributedString?
     @State private var parsedKey: String?
+
+    private var lineSpacing: ProtocolLineSpacing {
+        ProtocolLineSpacing(rawValue: lineSpacingRaw) ?? .normal
+    }
+
+    private var forceBold: Bool {
+        legibilityWeight == .bold
+    }
 
     private var unscaledPointSize: CGFloat {
         if let baseFontSize, baseFontSize > 0 {
@@ -38,29 +49,55 @@ struct HTMLText: View {
 
     private var cacheKey: String {
         #if os(iOS)
-        "\(Int(resolvedPointSize.rounded()))|\(dynamicTypeSize)|\(html)"
+        "\(Int(resolvedPointSize.rounded()))|\(dynamicTypeSize)|\(useAtkinsonFont ? 1 : 0)|\(lineSpacing.rawValue)|\(forceBold ? 1 : 0)|\(html)"
         #else
-        "\(Int(resolvedPointSize.rounded()))|\(html)"
+        "\(Int(resolvedPointSize.rounded()))|\(useAtkinsonFont ? 1 : 0)|\(lineSpacing.rawValue)|\(forceBold ? 1 : 0)|\(html)"
         #endif
+    }
+
+    private var fallbackSwiftUIFont: Font {
+        if useAtkinsonFont {
+            let psName = AtkinsonHyperlegibleFonts.postScriptName(isBold: forceBold, isItalic: false)
+            return .custom(psName, fixedSize: resolvedPointSize)
+        }
+        return forceBold ? .system(size: resolvedPointSize, weight: .bold) : .system(size: resolvedPointSize)
     }
 
     var body: some View {
         Group {
             if let resolved = Self.cachedAttributedString(forKey: cacheKey) ?? (parsedKey == cacheKey ? parsed : nil) {
                 Text(resolved)
+                    .lineSpacing(lineSpacing.swiftUILineSpacing)
             } else {
                 Text(Self.lightweightPlainText(from: html))
-                    .font(.system(size: resolvedPointSize))
+                    .font(fallbackSwiftUIFont)
+                    .lineSpacing(lineSpacing.swiftUILineSpacing)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .task(id: cacheKey) {
             let key = cacheKey
             guard html.contains("<"), Self.cachedAttributedString(forKey: key) == nil else { return }
             #if os(iOS)
             let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
-            let result = await Self.parseAndCache(html: html, unscaledPointSize: unscaledPointSize, traits: traits, cacheKey: key)
+            let result = await Self.parseAndCache(
+                html: html,
+                unscaledPointSize: unscaledPointSize,
+                traits: traits,
+                useAtkinsonFont: useAtkinsonFont,
+                lineSpacing: lineSpacing,
+                forceBold: forceBold,
+                cacheKey: key
+            )
             #else
-            let result = await Self.parseAndCache(html: html, unscaledPointSize: unscaledPointSize, cacheKey: key)
+            let result = await Self.parseAndCache(
+                html: html,
+                unscaledPointSize: unscaledPointSize,
+                useAtkinsonFont: useAtkinsonFont,
+                lineSpacing: lineSpacing,
+                forceBold: forceBold,
+                cacheKey: key
+            )
             #endif
             parsedKey = key
             parsed = result
@@ -76,7 +113,17 @@ struct HTMLText: View {
 
     #if os(iOS)
     @MainActor
-    private static func parseAndCache(html: String, unscaledPointSize: CGFloat, traits: UITraitCollection, cacheKey: String) async -> AttributedString? {
+    static func buildNSAttributedString(
+        html: String,
+        unscaledPointSize: CGFloat,
+        traits: UITraitCollection = UITraitCollection(preferredContentSizeCategory: .large),
+        useAtkinsonFont: Bool = false,
+        lineSpacing: ProtocolLineSpacing = .normal,
+        forceBold: Bool = false
+    ) -> NSAttributedString? {
+        if useAtkinsonFont {
+            AtkinsonHyperlegibleFonts.registerIfNeeded()
+        }
         let sanitized = stripNonBodyBlocks(from: html)
         guard let data = sanitized.data(using: .utf8) else { return nil }
         guard let nsAttributed = try? NSMutableAttributedString(
@@ -85,18 +132,18 @@ struct HTMLText: View {
             documentAttributes: nil
         ) else { return nil }
 
-        while nsAttributed.length > 0 {
-            let lastChar = (nsAttributed.string as NSString).character(at: nsAttributed.length - 1)
-            if lastChar == 10 || lastChar == 13 || lastChar == 32 {
-                nsAttributed.deleteCharacters(in: NSRange(location: nsAttributed.length - 1, length: 1))
-            } else {
-                break
-            }
-        }
+        trimTrailingWhitespace(nsAttributed)
 
         let fullRange = NSRange(location: 0, length: nsAttributed.length)
         nsAttributed.enumerateAttribute(.font, in: fullRange) { value, range, _ in
-            nsAttributed.addAttribute(.font, value: Self.systemFont(matching: value as? PlatformFont, unscaledPointSize: unscaledPointSize, traits: traits), range: range)
+            let font = Self.resolvedFont(
+                matching: value as? PlatformFont,
+                unscaledPointSize: unscaledPointSize,
+                traits: traits,
+                useAtkinsonFont: useAtkinsonFont,
+                forceBold: forceBold
+            )
+            nsAttributed.addAttribute(.font, value: font, range: range)
         }
         nsAttributed.enumerateAttribute(.backgroundColor, in: fullRange) { bgValue, range, _ in
             if bgValue == nil {
@@ -104,12 +151,43 @@ struct HTMLText: View {
                 nsAttributed.addAttribute(.foregroundColor, value: Self.labelColor, range: range)
             }
         }
+        applyLineSpacing(lineSpacing, to: nsAttributed, fullRange: fullRange)
+        return nsAttributed
+    }
+
+    @MainActor
+    private static func parseAndCache(
+        html: String,
+        unscaledPointSize: CGFloat,
+        traits: UITraitCollection,
+        useAtkinsonFont: Bool,
+        lineSpacing: ProtocolLineSpacing,
+        forceBold: Bool,
+        cacheKey: String
+    ) async -> AttributedString? {
+        guard let nsAttributed = buildNSAttributedString(
+            html: html,
+            unscaledPointSize: unscaledPointSize,
+            traits: traits,
+            useAtkinsonFont: useAtkinsonFont,
+            lineSpacing: lineSpacing,
+            forceBold: forceBold
+        ) else { return nil }
         cache.setObject(nsAttributed, forKey: cacheKey as NSString)
         return AttributedString(nsAttributed)
     }
     #else
     @MainActor
-    private static func parseAndCache(html: String, unscaledPointSize: CGFloat, cacheKey: String) async -> AttributedString? {
+    static func buildNSAttributedString(
+        html: String,
+        unscaledPointSize: CGFloat,
+        useAtkinsonFont: Bool = false,
+        lineSpacing: ProtocolLineSpacing = .normal,
+        forceBold: Bool = false
+    ) -> NSAttributedString? {
+        if useAtkinsonFont {
+            AtkinsonHyperlegibleFonts.registerIfNeeded()
+        }
         let sanitized = stripNonBodyBlocks(from: html)
         guard let data = sanitized.data(using: .utf8) else { return nil }
         guard let nsAttributed = try? NSMutableAttributedString(
@@ -118,6 +196,50 @@ struct HTMLText: View {
             documentAttributes: nil
         ) else { return nil }
 
+        trimTrailingWhitespace(nsAttributed)
+
+        let fullRange = NSRange(location: 0, length: nsAttributed.length)
+        nsAttributed.enumerateAttribute(.font, in: fullRange) { value, range, _ in
+            let font = Self.resolvedFont(
+                matching: value as? PlatformFont,
+                pointSize: unscaledPointSize,
+                useAtkinsonFont: useAtkinsonFont,
+                forceBold: forceBold
+            )
+            nsAttributed.addAttribute(.font, value: font, range: range)
+        }
+        nsAttributed.enumerateAttribute(.backgroundColor, in: fullRange) { bgValue, range, _ in
+            if bgValue == nil {
+                nsAttributed.removeAttribute(.foregroundColor, range: range)
+                nsAttributed.addAttribute(.foregroundColor, value: Self.labelColor, range: range)
+            }
+        }
+        applyLineSpacing(lineSpacing, to: nsAttributed, fullRange: fullRange)
+        return nsAttributed
+    }
+
+    @MainActor
+    private static func parseAndCache(
+        html: String,
+        unscaledPointSize: CGFloat,
+        useAtkinsonFont: Bool,
+        lineSpacing: ProtocolLineSpacing,
+        forceBold: Bool,
+        cacheKey: String
+    ) async -> AttributedString? {
+        guard let nsAttributed = buildNSAttributedString(
+            html: html,
+            unscaledPointSize: unscaledPointSize,
+            useAtkinsonFont: useAtkinsonFont,
+            lineSpacing: lineSpacing,
+            forceBold: forceBold
+        ) else { return nil }
+        cache.setObject(nsAttributed, forKey: cacheKey as NSString)
+        return AttributedString(nsAttributed)
+    }
+    #endif
+
+    private static func trimTrailingWhitespace(_ nsAttributed: NSMutableAttributedString) {
         while nsAttributed.length > 0 {
             let lastChar = (nsAttributed.string as NSString).character(at: nsAttributed.length - 1)
             if lastChar == 10 || lastChar == 13 || lastChar == 32 {
@@ -126,52 +248,62 @@ struct HTMLText: View {
                 break
             }
         }
-
-        let fullRange = NSRange(location: 0, length: nsAttributed.length)
-        nsAttributed.enumerateAttribute(.font, in: fullRange) { value, range, _ in
-            nsAttributed.addAttribute(.font, value: Self.systemFont(matching: value as? PlatformFont, pointSize: unscaledPointSize), range: range)
-        }
-        nsAttributed.enumerateAttribute(.backgroundColor, in: fullRange) { bgValue, range, _ in
-            if bgValue == nil {
-                nsAttributed.removeAttribute(.foregroundColor, range: range)
-                nsAttributed.addAttribute(.foregroundColor, value: Self.labelColor, range: range)
-            }
-        }
-        cache.setObject(nsAttributed, forKey: cacheKey as NSString)
-        return AttributedString(nsAttributed)
     }
-    #endif
+
+    private static func applyLineSpacing(_ lineSpacing: ProtocolLineSpacing, to nsAttributed: NSMutableAttributedString, fullRange: NSRange) {
+        guard fullRange.length > 0, lineSpacing != .normal else { return }
+        nsAttributed.enumerateAttribute(.paragraphStyle, in: fullRange) { value, range, _ in
+            let style = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+            style.lineHeightMultiple = lineSpacing.lineHeightMultiple
+            nsAttributed.addAttribute(.paragraphStyle, value: style, range: range)
+        }
+    }
 
     #if os(iOS)
-    private typealias PlatformFont = UIFont
-    #elseif os(macOS)
-    private typealias PlatformFont = NSFont
-    #endif
-
-    #if os(iOS)
+    typealias PlatformFont = UIFont
     static let defaultBodyPointSize: CGFloat = 17
     private static let labelColor: UIColor = .label
-    #elseif os(macOS)
-    static let defaultBodyPointSize: CGFloat = NSFont.systemFontSize
-    private static let labelColor: NSColor = .labelColor
-    #endif
 
-    #if os(iOS)
-    private static func systemFont(matching originalFont: PlatformFont?, unscaledPointSize: CGFloat, traits: UITraitCollection) -> PlatformFont {
+    private static func resolvedFont(
+        matching originalFont: PlatformFont?,
+        unscaledPointSize: CGFloat,
+        traits: UITraitCollection,
+        useAtkinsonFont: Bool,
+        forceBold: Bool
+    ) -> PlatformFont {
         let symbolicTraits = originalFont?.fontDescriptor.symbolicTraits ?? []
-        let isBold = symbolicTraits.contains(.traitBold)
+        let isBold = forceBold || symbolicTraits.contains(.traitBold)
         let isItalic = symbolicTraits.contains(.traitItalic)
-        var base = isBold ? UIFont.boldSystemFont(ofSize: unscaledPointSize) : UIFont.systemFont(ofSize: unscaledPointSize)
-        if isItalic, let italicDescriptor = base.fontDescriptor.withSymbolicTraits(symbolicTraits.union(.traitItalic)) {
-            base = UIFont(descriptor: italicDescriptor, size: unscaledPointSize)
+        var base: UIFont
+        if useAtkinsonFont,
+           let custom = UIFont(name: AtkinsonHyperlegibleFonts.postScriptName(isBold: isBold, isItalic: isItalic), size: unscaledPointSize) {
+            base = custom
+        } else {
+            base = isBold ? UIFont.boldSystemFont(ofSize: unscaledPointSize) : UIFont.systemFont(ofSize: unscaledPointSize)
+            if isItalic, let italicDescriptor = base.fontDescriptor.withSymbolicTraits(symbolicTraits.union(.traitItalic)) {
+                base = UIFont(descriptor: italicDescriptor, size: unscaledPointSize)
+            }
         }
         return UIFontMetrics(forTextStyle: .body).scaledFont(for: base, compatibleWith: traits)
     }
     #elseif os(macOS)
-    private static func systemFont(matching originalFont: PlatformFont?, pointSize: CGFloat) -> PlatformFont {
+    typealias PlatformFont = NSFont
+    static let defaultBodyPointSize: CGFloat = NSFont.systemFontSize
+    private static let labelColor: NSColor = .labelColor
+
+    private static func resolvedFont(
+        matching originalFont: PlatformFont?,
+        pointSize: CGFloat,
+        useAtkinsonFont: Bool,
+        forceBold: Bool
+    ) -> PlatformFont {
         let traits = originalFont?.fontDescriptor.symbolicTraits ?? []
-        let isBold = traits.contains(.bold)
+        let isBold = forceBold || traits.contains(.bold)
         let isItalic = traits.contains(.italic)
+        if useAtkinsonFont,
+           let custom = NSFont(name: AtkinsonHyperlegibleFonts.postScriptName(isBold: isBold, isItalic: isItalic), size: pointSize) {
+            return custom
+        }
         let manager = NSFontManager.shared
         var font = NSFont.systemFont(ofSize: pointSize)
         if isBold { font = manager.convert(font, toHaveTrait: .boldFontMask) }

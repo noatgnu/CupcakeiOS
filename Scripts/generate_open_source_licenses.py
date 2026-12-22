@@ -18,6 +18,8 @@ def detect_license(text):
         return "BSD-2-Clause", "BSD 2-Clause License", "https://opensource.org/license/bsd-2-clause"
     if "Mozilla Public License" in text and "2.0" in text:
         return "MPL-2.0", "Mozilla Public License 2.0", "https://www.mozilla.org/MPL/2.0/"
+    if "SIL OPEN FONT LICENSE" in text:
+        return "OFL-1.1", "SIL Open Font License 1.1", "https://openfontlicense.org"
     return "LicenseRef", "License", None
 
 

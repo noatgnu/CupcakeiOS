@@ -77,6 +77,13 @@ struct LabGroupDetailView: View {
                                             }
                                         }
                                     }
+                                    .accessibilityActions {
+                                        if group.canManage {
+                                            Button("Remove", role: .destructive) {
+                                                Task { await removeMember(member) }
+                                            }
+                                        }
+                                    }
                             }
                         }
                         if group.canInvite {

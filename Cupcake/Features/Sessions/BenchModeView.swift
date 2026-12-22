@@ -170,9 +170,33 @@ struct BenchModeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.benchOntologyStore) private var ontologyStore
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #endif
+
+    private var isHighContrast: Bool {
+        colorSchemeContrast == .increased
+    }
+
+    private var secondaryLabelStyle: Color {
+        isHighContrast ? Color.primary : Color.primary.opacity(0.75)
+    }
+
+    private var cardSurfaceColor: Color {
+        ReadingComfortColors.cardSurface(for: colorScheme, increasedContrast: isHighContrast)
+    }
+
+    private var cardBorderColor: Color {
+        ReadingComfortColors.cardBorder(for: colorScheme, increasedContrast: isHighContrast)
+    }
+
+    private var cardBorderWidth: CGFloat {
+        isHighContrast ? 1.5 : 1.0
+    }
 
     private var usesTwoPaneLayout: Bool {
         #if os(macOS)
@@ -189,6 +213,24 @@ struct BenchModeView: View {
     @AppStorage(BenchWakeWordModelStore.phraseDefaultsKey) private var wakeWordPhrase = BenchWakeWordModelStore.defaultPhrase
     @AppStorage(BenchWakeWordModelStore.sensitivityDefaultsKey) private var wakeWordSensitivityRaw = BenchWakeWordSensitivity.normalLab.rawValue
     @AppStorage(BenchSLMEngine.enabledDefaultsKey) private var benchSLMEnabled = false
+    @AppStorage(BenchInputKeys.configData) private var benchInputConfigData = Data()
+    @AppStorage(BenchInputKeys.largerTapTargets) private var largerTapTargets = false
+
+    private var benchInputConfig: BenchInputConfiguration {
+        BenchInputConfiguration.decode(from: benchInputConfigData)
+    }
+
+    private var minTapTarget: CGFloat {
+        AccessibleTapTargetMetrics.minimumDimension(largerTargets: largerTapTargets)
+    }
+
+    private var primaryControlHeight: CGFloat {
+        AccessibleTapTargetMetrics.benchPrimaryControlHeight(largerTargets: largerTapTargets)
+    }
+
+    private var stepButtonSize: CGFloat {
+        AccessibleTapTargetMetrics.benchStepButtonSize(largerTargets: largerTapTargets)
+    }
 
     @Query private var allStepAnnotations: [CachedStepAnnotation]
     @Query private var allStepReagents: [CachedStepReagent]
@@ -213,6 +255,7 @@ struct BenchModeView: View {
     @State private var visualCue: BenchVisualCue?
     @State private var timerMilestoneTask: Task<Void, Never>?
     @State private var bluetoothTrigger = BenchBluetoothTrigger()
+    @State private var gameControllerTrigger = BenchGameControllerTrigger()
     @State private var statusBanner = "Ready for voice or hotkey command"
     @State private var auditLog: [BenchAuditEntry] = []
     @State private var pendingConfirmation: PendingBenchMutation?
@@ -627,16 +670,6 @@ struct BenchModeView: View {
                     .accessibilityIdentifier("benchVerbosityMenu")
                 }
             }
-            .onKeyPress(keys: [.rightArrow], phases: .down) { press in
-                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
-                handleHardwareTrigger(.nextStep)
-                return .handled
-            }
-            .onKeyPress(keys: [.leftArrow], phases: .down) { press in
-                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
-                handleHardwareTrigger(.previousStep)
-                return .handled
-            }
             .onKeyPress(keys: [.space], phases: .down) { press in
                 guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
                 handleHardwareTrigger(.pushToTalkToggle)
@@ -651,21 +684,91 @@ struct BenchModeView: View {
                 guard press.modifiers.isEmpty else { return .ignored }
                 if isCommandFieldFocused {
                     isCommandFieldFocused = false
+                    #if os(macOS)
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    #endif
                     return .handled
                 }
                 handleHardwareTrigger(.cancel)
                 return .handled
             }
-            .onKeyPress(characters: CharacterSet(charactersIn: "tT"), phases: .down) { press in
-                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
-                handleHardwareTrigger(.toggleTimer)
+            .onKeyPress(phases: .down) { press in
+                guard let trigger = benchInputConfig.resolveKeyPress(
+                    keyEquivalent: press.key,
+                    characters: press.characters,
+                    modifiers: press.modifiers,
+                    isTextFieldFocused: isCommandFieldFocused
+                ) else {
+                    return .ignored
+                }
+                handleHardwareTrigger(trigger)
                 return .handled
             }
-            .onKeyPress(characters: CharacterSet(charactersIn: "cC"), phases: .down) { press in
-                guard !isCommandFieldFocused, press.modifiers.isEmpty else { return .ignored }
-                handleHardwareTrigger(.confirm)
-                return .handled
-            }
+            #if os(iOS)
+            .background(
+                BenchHardwareKeyInterceptor(
+                    shouldHoldFirstResponder: !isCommandFieldFocused && !isBenchPresentationActive,
+                    priorityNavigationKeys: Set(
+                        [BenchRemappableKey.pageUp, .pageDown, .leftArrow, .rightArrow].filter {
+                            benchInputConfig.action(for: $0) != .disabled
+                        }
+                    ),
+                    onRemappableKey: { key, modifiers in
+                        guard let trigger = benchInputConfig.resolveRemappableKey(
+                            key,
+                            modifiers: modifiers,
+                            isTextFieldFocused: isCommandFieldFocused
+                        ) else {
+                            return false
+                        }
+                        handleHardwareTrigger(trigger)
+                        return true
+                    },
+                    onCharacterKey: { character, characters, modifiers in
+                        guard let trigger = benchInputConfig.resolveKeyPress(
+                            keyCharacter: character,
+                            characters: characters,
+                            modifiers: modifiers,
+                            isTextFieldFocused: isCommandFieldFocused
+                        ) else {
+                            return false
+                        }
+                        handleHardwareTrigger(trigger)
+                        return true
+                    },
+                    onDirectTrigger: { trigger in
+                        guard !isCommandFieldFocused else { return false }
+                        handleHardwareTrigger(trigger)
+                        return true
+                    },
+                    onEscape: {
+                        if isCommandFieldFocused {
+                            isCommandFieldFocused = false
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                            return true
+                        }
+                        handleHardwareTrigger(.cancel)
+                        return true
+                    }
+                )
+                .frame(width: 1, height: 1)
+            )
+            #elseif os(macOS)
+            .background(
+                BenchHardwareKeyInterceptor { key, modifiers, isEditingText in
+                    guard let trigger = benchInputConfig.resolveRemappableKey(
+                        key,
+                        modifiers: modifiers,
+                        isTextFieldFocused: isCommandFieldFocused || isEditingText
+                    ) else {
+                        return false
+                    }
+                    handleHardwareTrigger(trigger)
+                    return true
+                }
+                .frame(width: 0, height: 0)
+            )
+            #endif
             .onChange(of: statusBanner) { _, newValue in
                 if !newValue.isEmpty {
                     AccessibilityNotification.Announcement(newValue).post()
@@ -696,6 +799,9 @@ struct BenchModeView: View {
                 }
                 #endif
                 bluetoothTrigger.activate { trigger in
+                    handleHardwareTrigger(trigger)
+                }
+                gameControllerTrigger.activate { trigger in
                     handleHardwareTrigger(trigger)
                 }
                 appSession.activeBenchScanHandler = { raw in
@@ -769,6 +875,7 @@ struct BenchModeView: View {
                 speechEngine.stopListening(deliverPartial: false)
                 feedback.stopSpeaking()
                 bluetoothTrigger.deactivate()
+                gameControllerTrigger.deactivate()
                 nfcService.cancelSession()
                 bleController.disconnect()
                 appSession.activeBenchScanHandler = nil
@@ -905,7 +1012,7 @@ struct BenchModeView: View {
     @ViewBuilder
     private func compactBenchScrollBody(entry: (sectionTitle: String, step: CachedProtocolStep)) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
                 stepHeader(sectionTitle: entry.sectionTitle)
                 visualCueBanner
                 stepStageContent(entry: entry)
@@ -916,7 +1023,8 @@ struct BenchModeView: View {
                 recentNotesSection(for: entry.step)
                 commandAuditSection
             }
-            .padding()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
         }
         .clipped()
     }
@@ -954,14 +1062,32 @@ struct BenchModeView: View {
     }
 
     private var hotkeysCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let timerKey = benchInputConfig.timerShortcutDisplay ?? "Off"
+        let confirmKey = benchInputConfig.confirmShortcutDisplay.map { "\($0) / Esc" } ?? "Esc"
+        let activeFunctionKeys = benchInputConfig.activeFunctionKeyBindings
+        let leftArrowAction = benchInputConfig.action(for: .leftArrow)
+        let rightArrowAction = benchInputConfig.action(for: .rightArrow)
+        return VStack(alignment: .leading, spacing: 6) {
             Text("HOTKEYS")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.secondary)
-            hotkeyRow(keys: "← / →", action: "Previous / Next step")
+            if leftArrowAction != .disabled || rightArrowAction != .disabled {
+                hotkeyRow(keys: "← / →", action: "\(leftArrowAction.label) / \(rightArrowAction.label)")
+            }
+            hotkeyRow(keys: "PgUp / PgDn", action: "\(benchInputConfig.action(for: .pageUp).label) / \(benchInputConfig.action(for: .pageDown).label)")
             hotkeyRow(keys: "Space", action: "Start / Stop voice")
-            hotkeyRow(keys: "T", action: "Start / Pause timer")
-            hotkeyRow(keys: "C / Esc", action: "Confirm / Cancel")
+            hotkeyRow(keys: timerKey, action: "Start / Pause timer")
+            hotkeyRow(keys: confirmKey, action: "Confirm / Cancel")
+            if !activeFunctionKeys.isEmpty {
+                Divider()
+                    .padding(.vertical, 2)
+                Text("FUNCTION KEYS")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                ForEach(activeFunctionKeys, id: \.0.id) { functionKey, action in
+                    hotkeyRow(keys: functionKey.label, action: action.label)
+                }
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -990,49 +1116,53 @@ struct BenchModeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("INSTRUCTIONS")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.primary.opacity(0.75))
+                .foregroundStyle(secondaryLabelStyle)
                 .accessibilityAddTraits(.isHeader)
             if renderedHTML.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text("No instructions provided")
                     .italic()
-                    .foregroundStyle(.primary.opacity(0.75))
+                    .foregroundStyle(secondaryLabelStyle)
             } else {
                 HTMLText(html: renderedHTML, baseFontSize: usesTwoPaneLayout ? 20 : 19)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("benchStepInstructions")
             }
         }
-        .padding()
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.separator.opacity(0.6), lineWidth: 1))
+        .background(cardSurfaceColor, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(cardBorderColor, lineWidth: cardBorderWidth))
 
         if !reagents.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("REAGENTS REQUIRED")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.primary.opacity(0.78))
+                    .foregroundStyle(isHighContrast ? Color.primary : Color.primary.opacity(0.78))
                     .accessibilityAddTraits(.isHeader)
                 ForEach(reagents, id: \.stepReagent.clientID) { item in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.reagent.name)
                             .font(.body.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
                         Text("Quantity: \(StepTemplateRenderer.formatQuantity(item.stepReagent.quantity)) \(item.reagent.unit)")
                             .font(.callout)
-                            .foregroundStyle(.primary.opacity(0.82))
+                            .foregroundStyle(isHighContrast ? Color.primary : Color.primary.opacity(0.82))
+                            .fixedSize(horizontal: false, vertical: true)
                         if item.stepReagent.scalable {
                             let scaled = item.stepReagent.quantity * item.stepReagent.scalableFactor
                             Text("Scalable (factor \(StepTemplateRenderer.formatQuantity(item.stepReagent.scalableFactor))): \(StepTemplateRenderer.formatQuantity(scaled)) \(item.reagent.unit)")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding()
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .background(isHighContrast ? AnyShapeStyle(cardSurfaceColor) : AnyShapeStyle(.quaternary.opacity(0.5)), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(isHighContrast ? cardBorderColor : .clear, lineWidth: cardBorderWidth))
         }
 
         if let stepDuration = entry.step.stepDuration, stepDuration > 0 {
@@ -1043,7 +1173,8 @@ struct BenchModeView: View {
                 onTimeKeeperChanged: onRefreshTimeKeepers
             )
             .padding()
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .background(isHighContrast ? AnyShapeStyle(cardSurfaceColor) : AnyShapeStyle(.quaternary.opacity(0.5)), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(isHighContrast ? cardBorderColor : .clear, lineWidth: cardBorderWidth))
         }
     }
 
@@ -1051,19 +1182,20 @@ struct BenchModeView: View {
     private func recentNotesSection(for step: CachedProtocolStep) -> some View {
         let stepNotes = annotations(for: step)
         if !stepNotes.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("RECENT STEP NOTES")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.primary.opacity(0.75))
+                    .foregroundStyle(secondaryLabelStyle)
                     .accessibilityAddTraits(.isHeader)
                 ForEach(stepNotes.prefix(3)) { note in
                     Text(!note.annotationText.isEmpty ? note.annotationText : (note.transcription ?? "[\(note.annotationType)]"))
                         .font(.callout)
                         .foregroundStyle(.primary)
-                        .padding(10)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.background, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator.opacity(0.6), lineWidth: 1))
+                        .background(cardSurfaceColor, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(cardBorderColor, lineWidth: cardBorderWidth))
                 }
             }
         }
@@ -1092,23 +1224,32 @@ struct BenchModeView: View {
     }
 
     private func stepHeader(sectionTitle: String) -> some View {
-        HStack {
+        #if os(iOS)
+        let layout: AnyLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        #else
+        let layout = AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        #endif
+        return layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(sectionTitle)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary.opacity(0.75))
+                    .foregroundStyle(secondaryLabelStyle)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("Step \(currentStepIndex + 1) of \(max(orderedSteps.count, 1))")
                     .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("benchStepCounter")
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 12) {
                 Button {
                     goToPreviousStep()
                 } label: {
                     Label("Previous", systemImage: "chevron.left")
                         .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
+                        .frame(width: stepButtonSize, height: stepButtonSize)
                 }
                 .buttonStyle(.bordered)
                 .disabled(currentStepIndex <= 0)
@@ -1119,7 +1260,7 @@ struct BenchModeView: View {
                 } label: {
                     Label("Next", systemImage: "chevron.right")
                         .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
+                        .frame(width: stepButtonSize, height: stepButtonSize)
                 }
                 .buttonStyle(.bordered)
                 .disabled(currentStepIndex >= orderedSteps.count - 1)
@@ -1179,6 +1320,7 @@ struct BenchModeView: View {
                                 }
                                 Spacer(minLength: 0)
                             }
+                            .frame(minHeight: minTapTarget)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -1210,11 +1352,11 @@ struct BenchModeView: View {
                     Task { await commitPendingConfirmation() }
                 } label: {
                     Label("Confirm", systemImage: "checkmark.circle.fill")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .foregroundStyle(ReadingComfortColors.successForeground(for: colorScheme, increasedContrast: isHighContrast))
+                        .frame(maxWidth: .infinity, minHeight: minTapTarget)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.green)
+                .tint(ReadingComfortColors.successFill(for: colorScheme, increasedContrast: isHighContrast))
                 .disabled(confirmDisabled)
                 .accessibilityIdentifier("benchConfirmButton")
 
@@ -1222,8 +1364,7 @@ struct BenchModeView: View {
                     cancelPendingConfirmation()
                 } label: {
                     Label("Cancel", systemImage: "xmark.circle.fill")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: minTapTarget)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("benchCancelButton")
@@ -1236,11 +1377,20 @@ struct BenchModeView: View {
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Circle()
-                    .fill(speechEngine.isListening ? Color.red : (wakeWordEngine.isArmed ? Color.teal : Color.green))
-                    .frame(width: 10, height: 10)
+                if differentiateWithoutColor {
+                    Image(systemName: speechEngine.isListening ? "mic.fill" : (wakeWordEngine.isArmed ? "waveform" : "checkmark.circle.fill"))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(isHighContrast ? Color.primary : (speechEngine.isListening ? Color.red : (wakeWordEngine.isArmed ? Color.teal : Color.green)))
+                        .accessibilityHidden(true)
+                } else {
+                    Circle()
+                        .fill(speechEngine.isListening ? Color.red : (wakeWordEngine.isArmed ? Color.teal : Color.green))
+                        .frame(width: 10, height: 10)
+                        .accessibilityHidden(true)
+                }
                 Text(speechEngine.isListening ? "Listening…" : statusBanner)
                     .font(.callout.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("benchStatusBanner")
             }
             if isProcessingSLM {
@@ -1273,7 +1423,8 @@ struct BenchModeView: View {
                             Task { await saveBLESnapshotReadings(snapshot, transcript: "Log sensor reading") }
                         }
                         .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .controlSize(largerTapTargets ? .large : .regular)
+                        .accessibleTapTarget()
                         .accessibilityIdentifier("benchQuickLogBLEButton")
                     }
                 }
@@ -1314,9 +1465,10 @@ struct BenchModeView: View {
                     .foregroundStyle(.red)
             }
         }
-        .padding()
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+        .background(isHighContrast ? AnyShapeStyle(cardSurfaceColor) : AnyShapeStyle(.quaternary.opacity(0.4)), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(isHighContrast ? cardBorderColor : .clear, lineWidth: cardBorderWidth))
     }
 
     @ViewBuilder
@@ -1348,7 +1500,7 @@ struct BenchModeView: View {
                         Image(systemName: "xmark")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(style.foreground)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .frame(minWidth: minTapTarget, minHeight: minTapTarget)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Dismiss alert banner")
@@ -1466,10 +1618,11 @@ struct BenchModeView: View {
             if usesTwoPaneLayout {
                 HStack(spacing: 10) {
                     TextField("Type a command (e.g. \"Start timer\", \"Note: lysed on ice\")", text: $manualCommandText)
-                        .textFieldStyle(.roundedBorder)
+                        .accessibleInlineFieldStyle()
                         .focused($isCommandFieldFocused)
                         .tutorialAnchor("bench.commandField", setAccessibilityIdentifier: false)
                         .accessibilityLabel("Command")
+                        .accessibilityHint("Examples: Start timer, Note: lysed on ice")
                         .accessibilityIdentifier("benchCommandTextField")
                         .onSubmit {
                             submitManualCommand()
@@ -1478,6 +1631,7 @@ struct BenchModeView: View {
                         submitManualCommand()
                     }
                     .buttonStyle(.bordered)
+                    .controlSize(largerTapTargets ? .large : .regular)
                     .disabled(manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("benchRunCommandButton")
 
@@ -1488,9 +1642,19 @@ struct BenchModeView: View {
                             speechEngine.isListening ? "Stop Listening" : "Speak (Space)",
                             systemImage: speechEngine.isListening ? "stop.circle.fill" : "mic.fill"
                         )
+                        .foregroundStyle(
+                            speechEngine.isListening
+                                ? ReadingComfortColors.alertForeground(for: colorScheme, increasedContrast: isHighContrast)
+                                : ReadingComfortColors.primaryForeground(for: colorScheme, increasedContrast: isHighContrast)
+                        )
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(speechEngine.isListening ? .red : .accentColor)
+                    .controlSize(largerTapTargets ? .large : .regular)
+                    .tint(
+                        speechEngine.isListening
+                            ? ReadingComfortColors.alertFill(for: colorScheme, increasedContrast: isHighContrast)
+                            : ReadingComfortColors.primaryFill(for: colorScheme, increasedContrast: isHighContrast)
+                    )
                     .accessibilityIdentifier("benchPushToTalkButton")
 
                     Button {
@@ -1501,6 +1665,7 @@ struct BenchModeView: View {
                         Label("OCR", systemImage: "text.viewfinder")
                     }
                     .buttonStyle(.bordered)
+                    .controlSize(largerTapTargets ? .large : .regular)
                     .accessibilityIdentifier("benchOCRButton")
 
                     Button {
@@ -1510,6 +1675,7 @@ struct BenchModeView: View {
                         Label("Scan Stand", systemImage: "qrcode.viewfinder")
                     }
                     .buttonStyle(.bordered)
+                    .controlSize(largerTapTargets ? .large : .regular)
                     .accessibilityIdentifier("benchScanStandButton")
 
                     #if os(iOS)
@@ -1520,6 +1686,7 @@ struct BenchModeView: View {
                             Image(systemName: "camera.fill")
                         }
                         .buttonStyle(.bordered)
+                        .controlSize(largerTapTargets ? .large : .regular)
                         .accessibilityLabel("Take photo")
                         .accessibilityIdentifier("benchCameraButton")
                     }
@@ -1528,24 +1695,47 @@ struct BenchModeView: View {
                 .padding(12)
                 .background(.bar)
             } else {
-                VStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        TextField("Type a command (e.g. \"Start timer\", \"Note: lysed on ice\")", text: $manualCommandText)
-                            .textFieldStyle(.roundedBorder)
+                        #if os(iOS)
+                        TextField("Command", text: $manualCommandText)
+                            .accessibleInlineFieldStyle()
                             .focused($isCommandFieldFocused)
                             .tutorialAnchor("bench.commandField", setAccessibilityIdentifier: false)
                             .accessibilityLabel("Command")
+                            .accessibilityHint("Examples: Start timer, Note: lysed on ice")
                             .accessibilityIdentifier("benchCommandTextField")
                             .onSubmit {
                                 submitManualCommand()
                             }
-                        Button("Run") {
+                        #else
+                        TextField("Type a command (e.g. \"Start timer\", \"Note: lysed on ice\")", text: $manualCommandText)
+                            .accessibleInlineFieldStyle()
+                            .focused($isCommandFieldFocused)
+                            .tutorialAnchor("bench.commandField", setAccessibilityIdentifier: false)
+                            .accessibilityLabel("Command")
+                            .accessibilityHint("Examples: Start timer, Note: lysed on ice")
+                            .accessibilityIdentifier("benchCommandTextField")
+                            .onSubmit {
+                                submitManualCommand()
+                            }
+                        #endif
+                        Button {
                             submitManualCommand()
+                        } label: {
+                            Text("Run")
+                                .frame(minWidth: largerTapTargets ? minTapTarget : nil, minHeight: largerTapTargets ? minTapTarget : nil)
                         }
                         .buttonStyle(.bordered)
                         .disabled(manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("benchRunCommandButton")
                     }
+                    #if os(iOS)
+                    Text("Examples: \"Start timer\", \"Note: lysed on ice\"")
+                        .font(.caption)
+                        .foregroundStyle(Color(uiColor: .label))
+                        .fixedSize(horizontal: false, vertical: true)
+                    #endif
 
                     HStack(spacing: 10) {
                         Button {
@@ -1557,11 +1747,20 @@ struct BenchModeView: View {
                             )
                             .labelStyle(.iconOnly)
                             .font(.title2.weight(.semibold))
+                            .foregroundStyle(
+                                speechEngine.isListening
+                                    ? ReadingComfortColors.alertForeground(for: colorScheme, increasedContrast: isHighContrast)
+                                    : ReadingComfortColors.primaryForeground(for: colorScheme, increasedContrast: isHighContrast)
+                            )
                             .frame(maxWidth: .infinity)
-                            .frame(height: 52)
+                            .frame(height: primaryControlHeight)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(speechEngine.isListening ? .red : .accentColor)
+                        .tint(
+                            speechEngine.isListening
+                                ? ReadingComfortColors.alertFill(for: colorScheme, increasedContrast: isHighContrast)
+                                : ReadingComfortColors.primaryFill(for: colorScheme, increasedContrast: isHighContrast)
+                        )
                         .accessibilityIdentifier("benchPushToTalkButton")
 
                         Button {
@@ -1571,7 +1770,7 @@ struct BenchModeView: View {
                         } label: {
                             Image(systemName: "text.viewfinder")
                                 .font(.title2)
-                                .frame(width: 52, height: 52)
+                                .frame(width: primaryControlHeight, height: primaryControlHeight)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityLabel("Instrument Display OCR")
@@ -1583,7 +1782,7 @@ struct BenchModeView: View {
                         } label: {
                             Image(systemName: "qrcode.viewfinder")
                                 .font(.title2)
-                                .frame(width: 52, height: 52)
+                                .frame(width: primaryControlHeight, height: primaryControlHeight)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityLabel("Continuous Scan Stand")
@@ -1596,7 +1795,7 @@ struct BenchModeView: View {
                             } label: {
                                 Image(systemName: "camera.fill")
                                     .font(.title2)
-                                    .frame(width: 52, height: 52)
+                                    .frame(width: primaryControlHeight, height: primaryControlHeight)
                             }
                             .buttonStyle(.bordered)
                             .accessibilityLabel("Take photo")
@@ -1728,11 +1927,36 @@ struct BenchModeView: View {
                 isShowingCamera = true
             }
             #endif
+        case .logBLEReading:
+            let snapshot = bleController.latestReadings
+            if !snapshot.isEmpty {
+                Task { await saveBLESnapshotReadings(snapshot, transcript: "Log sensor reading") }
+            } else {
+                statusBanner = "No BLE sensor reading available to log"
+                feedback.playEarcon(.error, verbosity: verbosity)
+            }
+        case .captureOCR:
+            ocrCaptureMode = .staticDisplay
+            ocrCapturePreset = .general
+            isShowingOCRCapture = true
         case .confirm:
             Task { await commitPendingConfirmation() }
         case .cancel:
             cancelPendingConfirmation()
         }
+    }
+
+    private var isBenchPresentationActive: Bool {
+        isShowingCamera
+            || isShowingAudioRecorder
+            || isShowingOCRCapture
+            || isShowingScanStand
+            || isShowingBenchQRDeck
+            || isShowingBLESensors
+            || bindBarcodeTarget != nil
+            || registerReagentBarcodeTarget != nil
+            || isShowingTutorialExitConfirm
+            || appSession.pendingBenchModeInterruption != nil
     }
 
     private func contextualVocabulary() -> [String] {

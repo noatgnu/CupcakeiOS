@@ -213,9 +213,15 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         #endif
 
         XCTAssertTrue(elementContaining("Appearance", in: app).waitForExistence(timeout: 10))
+        #if os(macOS)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "title == %@ OR identifier BEGINSWITH %@", "Settings", "settings")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 5), "The Settings window should open")
+        XCTAssertEqual(settingsWindow.title, "Settings", "The Settings window should expose the \"Settings\" title")
+        #else
         let titlePredicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Settings", "Settings")
         let titleText = app.staticTexts.matching(titlePredicate).firstMatch
         XCTAssertTrue(titleText.waitForExistence(timeout: 5), "The Settings window/sheet should show a visible \"Settings\" title text, not just a bare Done button")
+        #endif
     }
 
     @MainActor
@@ -498,6 +504,10 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
     func testAudioAndVideoRecordingAnnotationsOffline() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]
+        #if os(iOS) && !targetEnvironment(simulator)
+        app.resetAuthorizationStatus(for: .microphone)
+        app.resetAuthorizationStatus(for: .camera)
+        #endif
         app.launch()
 
         addUIInterruptionMonitor(withDescription: "Microphone/Camera permission") { alert in
@@ -549,10 +559,15 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         XCTAssertTrue(modePicker.waitForExistence(timeout: 5), "The recorder should show a Mode picker, since audio/video are two modes of one function")
 
         tapSegment("Video", in: app)
+        allowSystemPermissionAlertIfPresent()
         XCTAssertTrue(firstExisting(app.otherElements["cameraPreview"], app.images["cameraPreview"]).waitForExistence(timeout: 5), "Switching to Video mode should show the camera preview")
         tapSegment("Audio", in: app)
 
+        #if targetEnvironment(simulator)
+        app.buttons["Cancel"].firstMatch.press()
+        #else
         recordTranscribeTranslateAndSave(in: app, expectedRowText: "Audio note")
+        #endif
 
         addStepAnnotationButton.press()
         app.buttons["annotationKind_video"].firstMatch.press()
@@ -563,7 +578,11 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         XCTAssertTrue(modePicker.waitForExistence(timeout: 5))
         XCTAssertTrue(firstExisting(app.otherElements["cameraPreview"], app.images["cameraPreview"]).waitForExistence(timeout: 5), "Video mode should show a live camera preview")
 
+        #if targetEnvironment(simulator)
+        app.buttons["Cancel"].firstMatch.press()
+        #else
         recordTranscribeTranslateAndSave(in: app, expectedRowText: "Video note")
+        #endif
     }
 
     @MainActor
@@ -571,6 +590,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         let startButton = app.buttons["startRecordingButton"]
         XCTAssertTrue(startButton.waitForExistence(timeout: 5))
         startButton.press()
+        allowSystemPermissionAlertIfPresent()
 
         let stopButton = app.buttons["stopRecordingButton"]
         XCTAssertTrue(stopButton.waitForExistence(timeout: 5), "Tapping Start should flip the button to Stop")
@@ -778,11 +798,11 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
         continueOfflineButton.press()
 
-        let preloadAlert = app.alerts["Preload Reference Data?"]
+        let preloadAlert = preloadPromptDialog(in: app)
         XCTAssertTrue(preloadAlert.waitForExistence(timeout: 5), "A fresh install should offer to preload reference data once, right after first reaching the main app")
         preloadAlert.buttons["Not Now"].press()
 
-        XCTAssertFalse(app.alerts["Preload Reference Data?"].exists, "Dismissing with Not Now should close the prompt")
+        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(preloadAlert, timeout: 5), "Dismissing with Not Now should close the prompt")
         tapToolbarButton("newProtocolButton", label: "New Protocol", in: app)
         XCTAssertTrue(app.textFields["newProtocolTitleField"].waitForExistence(timeout: 5), "The app should be fully usable after dismissing the preload prompt")
     }
@@ -797,7 +817,7 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
         continueOfflineButton.press()
 
-        let preloadAlert = app.alerts["Preload Reference Data?"]
+        let preloadAlert = preloadPromptDialog(in: app)
         XCTAssertTrue(preloadAlert.waitForExistence(timeout: 5))
         preloadAlert.buttons.matching(identifier: "preloadOntologyDataButton").firstMatch.press()
 
@@ -891,32 +911,51 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         tapTab("Protocols", in: app)
         #if os(macOS)
         app.typeKey(",", modifierFlags: .command)
+        let macSettingsWindow = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings")).firstMatch
+        XCTAssertTrue(macSettingsWindow.waitForExistence(timeout: 5))
+        let settingsRoot: XCUIElement = macSettingsWindow
         #else
         tapToolbarButton("settingsButton", label: "Settings", in: app)
+        let settingsRoot: XCUIElement = app
         #endif
 
         let transcriptionLink = elementContaining("Transcription", in: app)
         XCTAssertTrue(transcriptionLink.waitForExistence(timeout: 10))
         transcriptionLink.press()
 
-        XCTAssertTrue(firstExisting(app.otherElements["transcriptionEnginePicker"], app.segmentedControls["transcriptionEnginePicker"]).waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            firstExisting(
+                settingsRoot.radioGroups["transcriptionEnginePicker"],
+                settingsRoot.segmentedControls["transcriptionEnginePicker"],
+                settingsRoot.otherElements["transcriptionEnginePicker"]
+            ).waitForExistence(timeout: 5)
+        )
+
+        let whisperModelButton = settingsRoot.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@", "downloadWhisperModelButton_", "deleteWhisperModelButton_")
+        ).firstMatch
 
         tapSegment("WhisperKit", in: app)
-        XCTAssertTrue(elementContaining("WHISPERKIT MODELS", in: app).waitForExistence(timeout: 15), "Switching to WhisperKit should reveal the model list section (native List section headers render uppercase)")
+        XCTAssertTrue(whisperModelButton.waitForExistence(timeout: 15), "Switching to WhisperKit should reveal the model list section")
 
         tapSegment("Apple", in: app)
-        XCTAssertFalse(elementContaining("WHISPERKIT MODELS", in: app).exists, "Switching back to Apple should hide the WhisperKit-specific section")
+        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(whisperModelButton, timeout: 5), "Switching back to Apple should hide the WhisperKit-specific section")
 
-        let vocabularyField = app.textFields["newVocabularyTermField"]
+        let vocabularyField = settingsRoot.textFields["newVocabularyTermField"]
+        CupcakeUITestHelpers.scrollSettingsUntilHittable(vocabularyField, in: settingsRoot, app: app)
         XCTAssertTrue(vocabularyField.waitForExistence(timeout: 5))
         vocabularyField.press()
         vocabularyField.typeText("cryo-EM")
-        app.buttons["addVocabularyTermButton"].press()
+        let addVocabularyButton = settingsRoot.buttons["addVocabularyTermButton"]
+        CupcakeUITestHelpers.scrollSettingsUntilHittable(addVocabularyButton, in: settingsRoot, app: app)
+        addVocabularyButton.press()
 
-        XCTAssertTrue(elementContaining("cryo-EM", in: app).waitForExistence(timeout: 5), "The added vocabulary term should appear in the list")
+        let removeVocabularyButton = settingsRoot.buttons["removeVocabularyTermButton_cryo-EM"].firstMatch
+        XCTAssertTrue(removeVocabularyButton.waitForExistence(timeout: 5), "The added vocabulary term should appear in the list")
 
-        app.buttons["removeVocabularyTermButton_cryo-EM"].firstMatch.press()
-        XCTAssertFalse(elementContaining("cryo-EM", in: app).waitForExistence(timeout: 3), "Removing the term should take it out of the list")
+        CupcakeUITestHelpers.scrollSettingsUntilHittable(removeVocabularyButton, in: settingsRoot, app: app)
+        removeVocabularyButton.press()
+        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(removeVocabularyButton, timeout: 5), "Removing the term should take it out of the list")
     }
 
     @MainActor
@@ -941,6 +980,14 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         ontologyDataLink.press()
 
         let tissueImportButton = app.buttons["importOntologyButton_tissue"]
+        #if os(iOS)
+        let ontologyList = app.collectionViews["offlineOntologyDataList"]
+        XCTAssertTrue(ontologyList.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["importOntologyButton_bto"].waitForExistence(timeout: 15))
+        for _ in 0..<6 where !tissueImportButton.isHittable {
+            ontologyList.swipeUp()
+        }
+        #endif
         XCTAssertTrue(tissueImportButton.waitForExistence(timeout: 15), "The live manifest should load and show a Tissue row")
         tissueImportButton.press()
         XCTAssertTrue(elementContaining("Imported", in: app).waitForExistence(timeout: 20), "Tissue import should complete")
@@ -964,6 +1011,32 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         searchField.typeText("Abdomen")
 
         XCTAssertTrue(elementContaining("Abdomen", in: app).waitForExistence(timeout: 10), "A real, freshly-imported tissue term should be searchable fully offline, with no network access")
+    }
+
+    private func preloadPromptDialog(in app: XCUIApplication) -> XCUIElement {
+        #if os(macOS)
+        return firstExisting(
+            app.alerts["Preload Reference Data?"],
+            app.sheets.matching(NSPredicate(format: "label == %@", "alert")).firstMatch,
+            app.sheets.firstMatch
+        )
+        #else
+        return app.alerts["Preload Reference Data?"]
+        #endif
+    }
+
+    @MainActor
+    private func allowSystemPermissionAlertIfPresent() {
+        #if os(iOS)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<2 {
+            let alert = springboard.alerts.firstMatch
+            guard alert.waitForExistence(timeout: 2) else { return }
+            let allowButton = alert.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'allow' OR label CONTAINS[c] 'ok'")).firstMatch
+            guard allowButton.exists else { return }
+            allowButton.tap()
+        }
+        #endif
     }
 
     private func firstExisting(_ candidates: XCUIElement..., timeout: TimeInterval = 5) -> XCUIElement {

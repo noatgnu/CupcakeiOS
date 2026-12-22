@@ -106,29 +106,34 @@ struct ExplorerEmptyState: View {
     let message: String
 
     var body: some View {
-        #if os(iOS)
-        ContentUnavailableView(
-            title,
-            systemImage: systemImage,
-            description: Text(message).foregroundStyle(Color(uiColor: .label))
-        )
-        #else
         VStack(spacing: 6) {
             Image(systemName: systemImage)
-                .font(.system(size: 36))
+                .font(.title)
                 .foregroundStyle(.secondary)
-                .padding(.bottom, 6)
+                .padding(.bottom, 4)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.title3.weight(.semibold))
+                #if os(iOS)
+                .foregroundStyle(Color(uiColor: .label))
+                #else
                 .foregroundStyle(.primary)
-            Text(message)
-                .foregroundStyle(.primary)
+                #endif
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(message)
+                .font(.subheadline)
+                #if os(iOS)
+                .foregroundStyle(Color(uiColor: .label))
+                #else
+                .foregroundStyle(.primary)
+                #endif
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
-        .padding(24)
-        #endif
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 }
 

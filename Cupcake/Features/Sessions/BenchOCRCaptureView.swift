@@ -338,6 +338,21 @@ private struct BenchOCRROIOverlay: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                         .accessibilityLabel("Resize \(roi.label.isEmpty ? "ROI \(index + 1)" : roi.label)")
+                        .accessibilityAdjustableAction { direction in
+                            var updated = rois[index]
+                            switch direction {
+                            case .increment:
+                                updated.width += 0.05
+                                updated.height += 0.05
+                            case .decrement:
+                                updated.width -= 0.05
+                                updated.height -= 0.05
+                            @unknown default:
+                                break
+                            }
+                            rois[index] = updated.clamped()
+                            selectedROIID = roi.id
+                        }
                         .gesture(
                             DragGesture()
                                 .onChanged { value in
@@ -764,11 +779,40 @@ struct BenchOCRCaptureView: View {
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                     Spacer()
+                    Button {
+                        var updated = roi
+                        updated.width -= 0.05
+                        updated.height -= 0.05
+                        roi = updated.clamped()
+                        selectedROIID = roi.id
+                    } label: {
+                        Image(systemName: "minus")
+                            .accessibleTapTarget()
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Shrink \(roi.label.isEmpty ? "region" : roi.label)")
+                    .accessibilityIdentifier("benchOCRShrinkROIButton_\(roi.id.uuidString)")
+
+                    Button {
+                        var updated = roi
+                        updated.width += 0.05
+                        updated.height += 0.05
+                        roi = updated.clamped()
+                        selectedROIID = roi.id
+                    } label: {
+                        Image(systemName: "plus")
+                            .accessibleTapTarget()
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Expand \(roi.label.isEmpty ? "region" : roi.label)")
+                    .accessibilityIdentifier("benchOCRExpandROIButton_\(roi.id.uuidString)")
+
                     if rois.count > 1 {
                         Button(role: .destructive) {
                             rois.removeAll { $0.id == roi.id }
                         } label: {
                             Image(systemName: "trash")
+                                .accessibleTapTarget()
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Delete \(roi.label.isEmpty ? "region" : roi.label)")

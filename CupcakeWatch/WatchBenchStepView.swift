@@ -38,7 +38,7 @@ struct WatchBenchStepView: View {
                                 Text(step.sectionTitle)
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Text("Step \(step.stepNumber) of \(session.steps.count)")
                                     .font(.headline)
                             }
@@ -235,21 +235,39 @@ private struct WatchStepTimerCard: View {
                     .font(.caption2)
                     .foregroundStyle(isRunning ? Color.green : Color.secondary)
                     .accessibilityHidden(true)
-                HStack(spacing: 6) {
-                    Button(isRunning ? "Pause" : "Start") {
-                        onToggle()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(isRunning ? .orange : .green)
-                    .handGestureShortcut(.primaryAction)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        Button(isRunning ? "Pause" : "Start") {
+                            onToggle()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(isRunning ? .orange : .green)
+                        .handGestureShortcut(.primaryAction)
 
-                    Button {
-                        onReset()
-                    } label: {
-                        Image(systemName: "arrow.counterclockwise")
+                        Button {
+                            onReset()
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Reset timer")
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Reset timer")
+                    VStack(spacing: 6) {
+                        Button(isRunning ? "Pause" : "Start") {
+                            onToggle()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(isRunning ? .orange : .green)
+                        .handGestureShortcut(.primaryAction)
+
+                        Button {
+                            onReset()
+                        } label: {
+                            Label("Reset", systemImage: "arrow.counterclockwise")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Reset timer")
+                    }
                 }
             }
             .padding(8)

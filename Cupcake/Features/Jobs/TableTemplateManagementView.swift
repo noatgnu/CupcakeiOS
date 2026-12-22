@@ -178,6 +178,11 @@ struct TableTemplateManagementView: View {
             }
             .accessibilityIdentifier("duplicateTableTemplateMenuButton_\(template.name)")
         }
+        .accessibilityActions {
+            Button("Duplicate") {
+                Task { await duplicate(template) }
+            }
+        }
     }
 
     private func applyUpdate(_ dto: MetadataTableTemplateDTO, to cached: CachedMetadataTableTemplate) {

@@ -33,6 +33,8 @@ public enum BenchCommandTrigger: Sendable, Equatable {
     case previousStep
     case toggleTimer
     case takePhoto
+    case logBLEReading
+    case captureOCR
     case confirm
     case cancel
 }

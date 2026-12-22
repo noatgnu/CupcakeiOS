@@ -126,6 +126,13 @@ struct InstrumentDetailView: View {
                                 .accessibilityIdentifier("completeMaintenanceLogMenuButton")
                             }
                         }
+                        .accessibilityActions {
+                            if log.status != "completed" {
+                                Button("Complete") {
+                                    Task { await markComplete(log) }
+                                }
+                            }
+                        }
                     }
                 }
             }

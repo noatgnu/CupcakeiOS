@@ -1,27 +1,32 @@
 import CupcakeTranscription
 import Foundation
-#if os(iOS)
 import MediaPlayer
-#endif
 
 @MainActor
 final class BenchBluetoothTrigger {
     private var isActive = false
     private var onTrigger: ((BenchCommandTrigger) -> Void)?
+    private var resolveAction: @MainActor (BenchMediaButton) -> BenchCommandTrigger?
 
-    #if os(iOS)
     private var toggleTarget: Any?
     private var playTarget: Any?
     private var pauseTarget: Any?
     private var nextTarget: Any?
     private var previousTarget: Any?
-    #endif
+
+    init(
+        resolveAction: @escaping @MainActor (BenchMediaButton) -> BenchCommandTrigger? = { button in
+            BenchInputConfiguration.load().trigger(for: button)
+        }
+    ) {
+        self.resolveAction = resolveAction
+    }
 
     func activate(onTrigger: @escaping (BenchCommandTrigger) -> Void) {
         self.onTrigger = onTrigger
         guard !isActive else { return }
         isActive = true
-        #if os(iOS)
+
         let center = MPRemoteCommandCenter.shared()
         center.togglePlayPauseCommand.isEnabled = true
         center.playCommand.isEnabled = true
@@ -29,44 +34,51 @@ final class BenchBluetoothTrigger {
         center.nextTrackCommand.isEnabled = true
         center.previousTrackCommand.isEnabled = true
 
+        #if os(macOS)
+        MPNowPlayingInfoCenter.default().playbackState = .paused
+        #endif
+
         toggleTarget = center.togglePlayPauseCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.onTrigger?(.pushToTalkToggle)
+                self?.handleMediaButton(.togglePlayPause)
             }
             return .success
         }
         playTarget = center.playCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.onTrigger?(.pushToTalkStart)
+                self?.handleMediaButton(.play)
             }
             return .success
         }
         pauseTarget = center.pauseCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.onTrigger?(.pushToTalkStop)
+                self?.handleMediaButton(.pause)
             }
             return .success
         }
         nextTarget = center.nextTrackCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.onTrigger?(.nextStep)
+                self?.handleMediaButton(.nextTrack)
             }
             return .success
         }
         previousTarget = center.previousTrackCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.onTrigger?(.previousStep)
+                self?.handleMediaButton(.previousTrack)
             }
             return .success
         }
-        #endif
+    }
+
+    func handleMediaButton(_ button: BenchMediaButton) {
+        guard isActive, let trigger = resolveAction(button) else { return }
+        onTrigger?(trigger)
     }
 
     func deactivate() {
         guard isActive else { return }
         isActive = false
         onTrigger = nil
-        #if os(iOS)
         let center = MPRemoteCommandCenter.shared()
         if let toggleTarget { center.togglePlayPauseCommand.removeTarget(toggleTarget) }
         if let playTarget { center.playCommand.removeTarget(playTarget) }
@@ -78,6 +90,8 @@ final class BenchBluetoothTrigger {
         pauseTarget = nil
         nextTarget = nil
         previousTarget = nil
+        #if os(macOS)
+        MPNowPlayingInfoCenter.default().playbackState = .unknown
         #endif
     }
 }

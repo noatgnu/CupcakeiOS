@@ -133,6 +133,16 @@ struct BackupSettingsView: View {
                                 notebookPendingRemoval = notebook
                             }
                         }
+                        .accessibilityActions {
+                            if appSession.activeRestoredNotebook?.id != notebook.id {
+                                Button("Open") {
+                                    appSession.switchToRestoredNotebook(notebook)
+                                }
+                            }
+                            Button("Delete Restored Copy", role: .destructive) {
+                                notebookPendingRemoval = notebook
+                            }
+                        }
                     }
                 }
             }

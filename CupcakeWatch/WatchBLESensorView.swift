@@ -22,7 +22,7 @@ struct WatchBLESensorSheet: View {
                                     .foregroundStyle(.green)
                                 Text(bleController.stateSummary)
                                     .font(.caption.weight(.semibold))
-                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
 
                             if let primary = bleController.latestReadings.first {
@@ -40,7 +40,7 @@ struct WatchBLESensorSheet: View {
                                     Text(bleController.latestReadings.dropFirst().map(\.formattedValue).joined(separator: " · "))
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.green.opacity(0.85))
-                                        .lineLimit(1)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             } else {
                                 Text("Waiting for reading…")
@@ -122,7 +122,7 @@ struct WatchBLESensorSheet: View {
                             Text(bleController.stateSummary)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         if let err = bleController.lastError {
@@ -164,7 +164,7 @@ struct WatchBLESensorSheet: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(device.name)
                                             .font(.footnote.weight(.semibold))
-                                            .lineLimit(1)
+                                            .fixedSize(horizontal: false, vertical: true)
                                         Text("\(device.profileHint ?? "BLE Device") · \(device.rssi) dBm")
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
@@ -215,29 +215,42 @@ struct WatchLiveBLEBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
+            HStack(alignment: .top, spacing: 4) {
                 Image(systemName: "dot.radiowaves.left.and.right")
                     .font(.caption2)
                     .foregroundStyle(.green)
+                    .accessibilityHidden(true)
                 Text(bleController.connectionState.connectedDeviceName ?? "BLE Sensor")
                     .font(.caption2.weight(.semibold))
-                    .lineLimit(1)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
                 Button("Open", action: onOpenSheet)
                     .font(.caption2)
                     .buttonStyle(.plain)
                     .foregroundStyle(.blue)
             }
             if let primary = bleController.latestReadings.first {
-                HStack {
-                    Text(primary.formattedValue)
-                        .font(.footnote.monospacedDigit().weight(.bold))
-                        .foregroundStyle(.green)
-                    Spacer()
-                    Button("Log", action: onLog)
-                        .font(.caption2.weight(.semibold))
-                        .buttonStyle(.borderedProminent)
-                        .tint(.green)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(primary.formattedValue)
+                            .font(.footnote.monospacedDigit().weight(.bold))
+                            .foregroundStyle(.green)
+                        Spacer()
+                        Button("Log", action: onLog)
+                            .font(.caption2.weight(.semibold))
+                            .buttonStyle(.borderedProminent)
+                            .tint(.green)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(primary.formattedValue)
+                            .font(.footnote.monospacedDigit().weight(.bold))
+                            .foregroundStyle(.green)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Log", action: onLog)
+                            .font(.caption2.weight(.semibold))
+                            .buttonStyle(.borderedProminent)
+                            .tint(.green)
+                    }
                 }
             } else {
                 Text("Waiting for reading…")

@@ -383,9 +383,25 @@ struct MetadataTableDetailView: View {
                             .accessibilityIdentifier("metadataTableColumnFindReplaceMenuItem_\(column.name)")
                         } label: {
                             Image(systemName: "ellipsis.circle")
+                                .accessibleTapTarget()
                         }
+                        .accessibilityLabel("Column Actions")
                         .accessibilityIdentifier("metadataTableColumnMenu_\(column.name)")
                         .help("Column Actions")
+                    }
+                    .accessibilityActions {
+                        Button("Edit Value") {
+                            openCellEditor(column: column, sampleIndex: nil)
+                        }
+                        Button("Column Settings") {
+                            columnSettingsTarget = column
+                        }
+                        Button("Autofill") {
+                            autofillTarget = column
+                        }
+                        Button("Find & Replace") {
+                            findReplaceTarget = column
+                        }
                     }
                     .swipeActions(edge: .leading) {
                         Button {
@@ -456,7 +472,7 @@ struct MetadataTableDetailView: View {
                             ForEach(columns) { column in
                                 Text(column.displayName ?? column.name)
                                     .font(.caption.bold())
-                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         Divider().gridCellUnsizedAxes(.horizontal)
@@ -472,8 +488,9 @@ struct MetadataTableDetailView: View {
                                     } label: {
                                         Text(cellValue.isEmpty ? "-" : cellValue)
                                             .font(.caption)
-                                            .lineLimit(1)
+                                            .fixedSize(horizontal: false, vertical: true)
                                             .frame(minWidth: 80, alignment: .leading)
+                                            .accessibleTapTarget()
                                     }
                                     .buttonStyle(.plain)
                                     .disabled(!canEditCell(column))
@@ -503,7 +520,7 @@ struct MetadataTableDetailView: View {
                             ForEach(columns) { column in
                                 Text(column.displayName ?? column.name)
                                     .font(.caption.bold())
-                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         Divider().gridCellUnsizedAxes(.horizontal)
@@ -516,7 +533,7 @@ struct MetadataTableDetailView: View {
                                     let poolValue = (pool.metadataColumns ?? []).first(where: { $0.name == column.name })?.value ?? ""
                                     Text(poolValue.isEmpty ? "-" : poolValue)
                                         .font(.caption)
-                                        .lineLimit(1)
+                                        .fixedSize(horizontal: false, vertical: true)
                                         .frame(minWidth: 80, alignment: .leading)
                                 }
                             }

@@ -3,6 +3,30 @@ import UIKit
 
 final class UITestingSceneCleaner: NSObject, UIApplicationDelegate {
     private var hasCleanedStaleSessions = false
+    private var keyWindowObserver: NSObjectProtocol?
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-ax5") {
+            keyWindowObserver = NotificationCenter.default.addObserver(
+                forName: UIWindow.didBecomeKeyNotification,
+                object: nil,
+                queue: .main
+            ) { notification in
+                if let window = notification.object as? UIWindow {
+                    window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+                }
+            }
+            for scene in application.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+                for window in scene.windows {
+                    window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+                }
+            }
+        }
+        return true
+    }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         guard ProcessInfo.processInfo.arguments.contains("--ui-testing-reset-state"), !hasCleanedStaleSessions else { return }

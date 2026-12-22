@@ -199,6 +199,23 @@ struct ProtocolDetailView: View {
                 .buttonStyle(.plain)
                 .tutorialAnchor("protocol.section.\(section.clientID.uuidString.lowercased())", setAccessibilityIdentifier: false)
                 .accessibilityIdentifier("sectionRow_\(section.clientID)")
+                .accessibilityActions {
+                    if isEditable {
+                        Button("Add Step") {
+                            newStepTargetSection = section
+                        }
+                    }
+                    if isEditable, appSession.isEditableInContext(serverID: section.serverID) {
+                        Button("Edit Section") {
+                            renameSectionTarget = section
+                        }
+                    }
+                    if isEditable, section.serverID != nil, appSession.isEditableInContext(serverID: section.serverID) {
+                        Button("Delete Section", role: .destructive) {
+                            Task { await deleteSection(section) }
+                        }
+                    }
+                }
             }
         }
         .navigationDestination(item: $selectedSectionID) { sectionID in
@@ -223,6 +240,23 @@ struct ProtocolDetailView: View {
                     .tag(section.clientID)
                     .tutorialAnchor("protocol.section.\(section.clientID.uuidString.lowercased())", setAccessibilityIdentifier: false)
                     .accessibilityIdentifier("sectionRow_\(section.clientID)")
+                    .accessibilityActions {
+                        if isEditable {
+                            Button("Add Step") {
+                                newStepTargetSection = section
+                            }
+                        }
+                        if isEditable, appSession.isEditableInContext(serverID: section.serverID) {
+                            Button("Edit Section") {
+                                renameSectionTarget = section
+                            }
+                        }
+                        if isEditable, section.serverID != nil, appSession.isEditableInContext(serverID: section.serverID) {
+                            Button("Delete Section", role: .destructive) {
+                                Task { await deleteSection(section) }
+                            }
+                        }
+                    }
             }
         }
     }
@@ -277,6 +311,16 @@ struct ProtocolDetailView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("stepRow_\(step.clientID)")
                     .deleteDisabled(!appSession.isEditableInContext(serverID: step.serverID))
+                    .accessibilityActions {
+                        if appSession.isEditableInContext(serverID: step.serverID) {
+                            Button("Delete Step", role: .destructive) {
+                                let sortedSteps = section.steps.sorted { $0.order < $1.order }
+                                if let idx = sortedSteps.firstIndex(where: { $0.clientID == step.clientID }) {
+                                    Task { await deleteSteps(at: IndexSet(integer: idx), from: sortedSteps) }
+                                }
+                            }
+                        }
+                    }
                 }
                 .onDelete { offsets in
                     let sortedSteps = section.steps.sorted { $0.order < $1.order }

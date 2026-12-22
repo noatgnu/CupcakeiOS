@@ -12,8 +12,22 @@ struct StepTimerView: View {
 
     @Environment(AppSession.self) private var appSession
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+    @AppStorage(BenchInputKeys.largerTapTargets) private var largerTapTargets = false
+    #if os(iOS)
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #endif
     @Query private var timeKeepers: [CachedTimeKeeper]
     @State private var isBusy = false
+
+    private var isHighContrast: Bool {
+        colorSchemeContrast == .increased
+    }
+
+    private var timerButtonTargetSize: CGFloat {
+        AccessibleTapTargetMetrics.minimumDimension(largerTargets: largerTapTargets)
+    }
 
     private var timeKeeper: CachedTimeKeeper? {
         timeKeepers.first(where: { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID })
@@ -26,23 +40,32 @@ struct StepTimerView: View {
 
     var body: some View {
         if let stepDuration = step.stepDuration {
-            HStack {
-                Image(systemName: "timer")
+            let readout = HStack(spacing: 6) {
+                Image(systemName: timeKeeper?.started == true ? "timer.circle.fill" : "timer")
+                    .accessibilityHidden(true)
                 if let timeKeeper, timeKeeper.started {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         Text(Self.format(Self.remainingSeconds(for: timeKeeper)))
-                            .font(.body.monospacedDigit())
+                            .font(isHighContrast ? .body.monospacedDigit().weight(.bold) : .body.monospacedDigit())
+                            .foregroundStyle(.primary)
                     }
                     .accessibilityIdentifier("stepTimerRemaining_\(timerIdentifierSuffix)")
+                    if differentiateWithoutColor {
+                        Text("Running")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                    }
                 } else {
                     Text(Self.format(timeKeeper?.currentDuration ?? stepDuration))
-                        .font(.body.monospacedDigit())
+                        .font(isHighContrast ? .body.monospacedDigit().weight(.bold) : .body.monospacedDigit())
+                        .foregroundStyle(.primary)
                         .accessibilityIdentifier("stepTimerRemaining_\(timerIdentifierSuffix)")
                 }
-                Spacer()
+            }
+            let controls = HStack(spacing: 8) {
                 if !appSession.isEditableInContext(serverID: timeKeeper?.serverID) {
                     Image(systemName: "lock")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isHighContrast ? .primary : .secondary)
                         .accessibilityLabel("From backup, read-only")
                         .accessibilityIdentifier("stepTimerLocked_\(timerIdentifierSuffix)")
                 } else {
@@ -51,8 +74,11 @@ struct StepTimerView: View {
                             Task { await stop() }
                         } label: {
                             Text("Stop")
+                                .font(isHighContrast ? .body.weight(.semibold) : .body)
                                 #if os(iOS)
-                                .frame(minWidth: 44, minHeight: 44)
+                                .frame(minWidth: timerButtonTargetSize, minHeight: timerButtonTargetSize)
+                                #else
+                                .frame(minWidth: largerTapTargets ? timerButtonTargetSize : nil, minHeight: largerTapTargets ? timerButtonTargetSize : nil)
                                 #endif
                                 .contentShape(Rectangle())
                         }
@@ -62,8 +88,11 @@ struct StepTimerView: View {
                             Task { await start(stepDuration: stepDuration) }
                         } label: {
                             Text("Start")
+                                .font(isHighContrast ? .body.weight(.semibold) : .body)
                                 #if os(iOS)
-                                .frame(minWidth: 44, minHeight: 44)
+                                .frame(minWidth: timerButtonTargetSize, minHeight: timerButtonTargetSize)
+                                #else
+                                .frame(minWidth: largerTapTargets ? timerButtonTargetSize : nil, minHeight: largerTapTargets ? timerButtonTargetSize : nil)
                                 #endif
                                 .contentShape(Rectangle())
                         }
@@ -74,14 +103,38 @@ struct StepTimerView: View {
                             Task { await reset() }
                         } label: {
                             Text("Reset")
+                                .font(isHighContrast ? .body.weight(.semibold) : .body)
                                 #if os(iOS)
-                                .frame(minWidth: 44, minHeight: 44)
+                                .frame(minWidth: timerButtonTargetSize, minHeight: timerButtonTargetSize)
+                                #else
+                                .frame(minWidth: largerTapTargets ? timerButtonTargetSize : nil, minHeight: largerTapTargets ? timerButtonTargetSize : nil)
                                 #endif
                                 .contentShape(Rectangle())
                         }
                         .accessibilityIdentifier("resetStepTimerButton_\(timerIdentifierSuffix)")
                     }
                 }
+            }
+            Group {
+                #if os(iOS)
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+                layout {
+                    readout
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Spacer()
+                    }
+                    controls
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                #else
+                HStack {
+                    readout
+                    Spacer()
+                    controls
+                }
+                #endif
             }
             .buttonStyle(.borderless)
             .disabled(isBusy)
@@ -105,10 +158,81 @@ struct StepTimerView: View {
     private func start(stepDuration: Int) async {
         isBusy = true
         defer { isBusy = false }
+        await StepTimerActions.start(
+            existing: timeKeeper,
+            step: step,
+            stepDuration: stepDuration,
+            sessionClientID: sessionClientID,
+            sessionServerID: sessionServerID,
+            modelContext: modelContext,
+            appSession: appSession
+        )
+        await onTimeKeeperChanged()
+    }
 
+    private func stop() async {
+        guard let timeKeeper else { return }
+        isBusy = true
+        defer { isBusy = false }
+        await StepTimerActions.stop(
+            timeKeeper: timeKeeper,
+            step: step,
+            sessionServerID: sessionServerID,
+            modelContext: modelContext,
+            appSession: appSession
+        )
+        await onTimeKeeperChanged()
+    }
+
+    private func reset() async {
+        guard let timeKeeper else { return }
+        isBusy = true
+        defer { isBusy = false }
+        await StepTimerActions.reset(
+            timeKeeper: timeKeeper,
+            step: step,
+            sessionServerID: sessionServerID,
+            modelContext: modelContext,
+            appSession: appSession
+        )
+        await onTimeKeeperChanged()
+    }
+
+    private func syncOrEnqueue(clientID: UUID, action: TimeKeeperActionKind) async {
+        await StepTimerActions.syncOrEnqueue(
+            clientID: clientID,
+            action: action,
+            step: step,
+            sessionServerID: sessionServerID,
+            appSession: appSession
+        )
+        await onTimeKeeperChanged()
+    }
+}
+
+@MainActor
+enum StepTimerActions {
+    static func remainingSeconds(for timeKeeper: CachedTimeKeeper) -> Int {
+        guard timeKeeper.started, let startTimeString = timeKeeper.startTime else {
+            return timeKeeper.currentDuration
+        }
+        let startDate = Date.parsedISO8601(startTimeString)
+        let elapsed = Int(Date().timeIntervalSince(startDate))
+        return max(0, timeKeeper.currentDuration - elapsed)
+    }
+
+    static func start(
+        existing: CachedTimeKeeper?,
+        step: CachedProtocolStep,
+        stepDuration: Int,
+        sessionClientID: UUID,
+        sessionServerID: Int64?,
+        modelContext: ModelContext,
+        appSession: AppSession
+    ) async {
         let nowISO = ISO8601DateFormatter().string(from: Date())
         let target: CachedTimeKeeper
-        if let existing = timeKeeper {
+        if let existing {
             existing.started = true
             existing.startTime = nowISO
             target = existing
@@ -125,7 +249,7 @@ struct StepTimerView: View {
             target = created
         }
         try? modelContext.save()
-        let remaining = Self.remainingSeconds(for: target)
+        let remaining = remainingSeconds(for: target)
         if appSession.isTutorialNotebook {
             appSession.reportSimulatedTutorialAction("timer notification")
         } else {
@@ -135,15 +259,23 @@ struct StepTimerView: View {
                 remainingSeconds: remaining
             )
         }
-        await syncOrEnqueue(clientID: target.clientID, action: .start)
+        await syncOrEnqueue(
+            clientID: target.clientID,
+            action: .start,
+            step: step,
+            sessionServerID: sessionServerID,
+            appSession: appSession
+        )
     }
 
-    private func stop() async {
-        guard let timeKeeper else { return }
-        isBusy = true
-        defer { isBusy = false }
-
-        let remaining = Self.remainingSeconds(for: timeKeeper)
+    static func stop(
+        timeKeeper: CachedTimeKeeper,
+        step: CachedProtocolStep,
+        sessionServerID: Int64?,
+        modelContext: ModelContext,
+        appSession: AppSession
+    ) async {
+        let remaining = remainingSeconds(for: timeKeeper)
         timeKeeper.started = false
         timeKeeper.startTime = nil
         timeKeeper.currentDuration = remaining
@@ -151,14 +283,22 @@ struct StepTimerView: View {
         if !appSession.isTutorialNotebook {
             LocalTimerAlertScheduler.cancel(timerClientID: timeKeeper.clientID)
         }
-        await syncOrEnqueue(clientID: timeKeeper.clientID, action: .stop)
+        await syncOrEnqueue(
+            clientID: timeKeeper.clientID,
+            action: .stop,
+            step: step,
+            sessionServerID: sessionServerID,
+            appSession: appSession
+        )
     }
 
-    private func reset() async {
-        guard let timeKeeper else { return }
-        isBusy = true
-        defer { isBusy = false }
-
+    static func reset(
+        timeKeeper: CachedTimeKeeper,
+        step: CachedProtocolStep,
+        sessionServerID: Int64?,
+        modelContext: ModelContext,
+        appSession: AppSession
+    ) async {
         timeKeeper.started = false
         timeKeeper.startTime = nil
         timeKeeper.currentDuration = timeKeeper.originalDuration
@@ -166,10 +306,22 @@ struct StepTimerView: View {
         if !appSession.isTutorialNotebook {
             LocalTimerAlertScheduler.cancel(timerClientID: timeKeeper.clientID)
         }
-        await syncOrEnqueue(clientID: timeKeeper.clientID, action: .reset)
+        await syncOrEnqueue(
+            clientID: timeKeeper.clientID,
+            action: .reset,
+            step: step,
+            sessionServerID: sessionServerID,
+            appSession: appSession
+        )
     }
 
-    private func syncOrEnqueue(clientID: UUID, action: TimeKeeperActionKind) async {
+    static func syncOrEnqueue(
+        clientID: UUID,
+        action: TimeKeeperActionKind,
+        step: CachedProtocolStep,
+        sessionServerID: Int64?,
+        appSession: AppSession
+    ) async {
         guard appSession.isAuthenticated else { return }
         let services = appSession.makeSyncServices()
         if appSession.isForceOffline || sessionServerID == nil || step.serverID == nil {
@@ -178,7 +330,6 @@ struct StepTimerView: View {
         }
         do {
             try await services.timeKeeperSync.syncLocalAction(clientID: clientID, action: action)
-            await onTimeKeeperChanged()
         } catch let error as APIError {
             if case .transport = error {
                 try? await services.outboxSync.enqueueTimeKeeperAction(clientID: clientID, action: action)

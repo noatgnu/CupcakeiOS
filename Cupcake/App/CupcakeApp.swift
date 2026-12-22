@@ -24,12 +24,17 @@ struct CupcakeApp: App {
     }
 
     init() {
+        AtkinsonHyperlegibleFonts.registerIfNeeded()
         #if os(macOS)
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         #endif
         let isUITesting = ProcessInfo.processInfo.arguments.contains("--ui-testing-reset-state")
         if isUITesting {
             UserDefaults.standard.removeObject(forKey: BenchSLMEngine.enabledDefaultsKey)
+            UserDefaults.standard.removeObject(forKey: ReadingComfortKeys.protocolLineSpacing)
+            UserDefaults.standard.removeObject(forKey: ReadingComfortKeys.useAtkinsonHyperlegible)
+            UserDefaults.standard.removeObject(forKey: BenchInputKeys.configData)
+            UserDefaults.standard.removeObject(forKey: BenchInputKeys.largerTapTargets)
         }
         let store = Self.makeOntologyStore(inMemoryOnly: isUITesting)
         cupcakeOntologyStore = store
@@ -329,11 +334,11 @@ struct CupcakeApp: App {
                     .environment(referenceDataPreload)
                     .modelContainer(cupcakeOntologyStore)
                     #if os(macOS)
-                    .frame(minWidth: 560, minHeight: 620)
+                    .frame(minWidth: 620, minHeight: 620)
                     #endif
             }
         }
-        .defaultSize(width: 560, height: 620)
+        .defaultSize(width: 640, height: 620)
         #if os(macOS)
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)

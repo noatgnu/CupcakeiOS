@@ -203,6 +203,7 @@ struct TranscriptionSettingsView: View {
                             removeTerm(term)
                         } label: {
                             Image(systemName: "minus.circle")
+                                .accessibleTapTarget()
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Remove \(term.text)")

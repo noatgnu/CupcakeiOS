@@ -250,6 +250,16 @@ struct MetadataTablesBrowserView: View {
                 .accessibilityIdentifier("deleteMetadataTableMenuButton_\(table.name)")
             }
         }
+        .accessibilityActions {
+            if table.canEdit {
+                Button("Edit") {
+                    editingTable = table
+                }
+                Button("Delete", role: .destructive) {
+                    Task { await delete(table) }
+                }
+            }
+        }
     }
 
     private func reloadFromStart() async {

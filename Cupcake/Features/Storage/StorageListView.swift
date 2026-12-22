@@ -3,6 +3,9 @@ import CupcakeNetworking
 import CupcakeSync
 import SwiftData
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct StorageListView<SectionPicker: View>: View {
     let ontologyStore: ModelContainer
@@ -117,6 +120,131 @@ struct StorageListView<SectionPicker: View>: View {
         return text
     }
 
+    @ViewBuilder
+    private func storageLocationRow(_ object: CachedStorageObject) -> some View {
+        Button {
+            enterLocation(object)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(object.objectName, systemImage: "shippingbox")
+                Text(object.objectType)
+                    .font(.caption)
+                    .foregroundStyle(.primary.opacity(0.72))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("storageLocationRow_\(object.objectName)")
+        .tutorialAnchor("storage.location.\(object.serverID)", setAccessibilityIdentifier: false)
+        .contextMenu {
+            Button {
+                editLocationTarget = object
+            } label: {
+                Label("Edit", systemImage: "pencil")
+            }
+            Button {
+                accessLocationTarget = object
+            } label: {
+                Label("Manage Access", systemImage: "lock.shield")
+            }
+            if let url = CupcakeScanPayloadParser.shareURL(
+                serverBaseURLString: appSession.baseURL?.absoluteString,
+                storageObjectServerID: object.serverID
+            ) {
+                Button {
+                    copyLink(url)
+                } label: {
+                    Label("Copy Share Link", systemImage: "link")
+                }
+            }
+            Button {
+                qrLabelLocationTarget = object
+            } label: {
+                Label("Print / Export QR Label", systemImage: "qrcode")
+            }
+            if CupcakeNFCAvailability.isSupported {
+                Button {
+                    nfcLocationTarget = object
+                } label: {
+                    Label("Write NFC Tag", systemImage: "wave.3.right")
+                }
+            }
+            Button(role: .destructive) {
+                Task { await deleteLocation(object) }
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+        .accessibilityActions {
+            Button("Edit") {
+                editLocationTarget = object
+            }
+            Button("Manage Access") {
+                accessLocationTarget = object
+            }
+            if let url = CupcakeScanPayloadParser.shareURL(
+                serverBaseURLString: appSession.baseURL?.absoluteString,
+                storageObjectServerID: object.serverID
+            ) {
+                Button("Copy Share Link") {
+                    copyLink(url)
+                }
+            }
+            Button("Print / Export QR Label") {
+                qrLabelLocationTarget = object
+            }
+            if CupcakeNFCAvailability.isSupported {
+                Button("Write NFC Tag") {
+                    nfcLocationTarget = object
+                }
+            }
+            Button("Delete", role: .destructive) {
+                Task { await deleteLocation(object) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func storedReagentRow(_ reagent: CachedStoredReagent) -> some View {
+        NavigationLink(value: reagent.clientID) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(reagent.reagentName ?? "Unnamed Reagent")
+                if (includeSubStorage || currentLocationID == nil),
+                   reagent.storageObjectServerID != currentLocationID,
+                   let path = breadcrumbPath(for: reagent.storageObjectServerID) {
+                    Text(path)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Text(reagentSubtitle(reagent))
+                    .font(.caption)
+                    .foregroundStyle(reagent.currentQuantity != reagent.quantity ? .orange : .secondary)
+                if let barcode = reagent.barcode, !barcode.isEmpty {
+                    Label(barcode, systemImage: "barcode")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("storedReagentRow_\(reagent.reagentName ?? "")")
+        .tutorialAnchor("storage.reagent.\(reagent.clientID.uuidString.lowercased())", setAccessibilityIdentifier: false)
+        .accessibilityActions {
+            if let serverID = reagent.serverID,
+               let url = CupcakeScanPayloadParser.shareURL(
+                   serverBaseURLString: appSession.baseURL?.absoluteString,
+                   storedReagentServerID: serverID,
+                   storageObjectServerID: reagent.storageObjectServerID
+               ) {
+                Button("Copy Share Link") {
+                    copyLink(url)
+                }
+            }
+        }
+    }
+
     var body: some View {
         TwoPanelExplorerView(pathStack: $pathStack) {
             ExplorerList(
@@ -127,60 +255,7 @@ struct StorageListView<SectionPicker: View>: View {
                 accessibilityLabel: "Storage locations"
             ) {
                 ForEach(childObjects) { object in
-                    Button {
-                        enterLocation(object)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label(object.objectName, systemImage: "shippingbox")
-                            Text(object.objectType)
-                                .font(.caption)
-                                .foregroundStyle(.primary.opacity(0.72))
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("storageLocationRow_\(object.objectName)")
-                    .tutorialAnchor("storage.location.\(object.serverID)", setAccessibilityIdentifier: false)
-                    .contextMenu {
-                        Button {
-                            editLocationTarget = object
-                        } label: {
-                            Label("Edit", systemImage: "pencil")
-                        }
-                        Button {
-                            accessLocationTarget = object
-                        } label: {
-                            Label("Manage Access", systemImage: "lock.shield")
-                        }
-                        if let url = CupcakeScanPayloadParser.shareURL(
-                            serverBaseURLString: appSession.baseURL?.absoluteString,
-                            storageObjectServerID: object.serverID
-                        ) {
-                            Button {
-                                copyLink(url)
-                            } label: {
-                                Label("Copy Share Link", systemImage: "link")
-                            }
-                        }
-                        Button {
-                            qrLabelLocationTarget = object
-                        } label: {
-                            Label("Print / Export QR Label", systemImage: "qrcode")
-                        }
-                        if CupcakeNFCAvailability.isSupported {
-                            Button {
-                                nfcLocationTarget = object
-                            } label: {
-                                Label("Write NFC Tag", systemImage: "wave.3.right")
-                            }
-                        }
-                        Button(role: .destructive) {
-                            Task { await deleteLocation(object) }
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
+                    storageLocationRow(object)
                 }
             }
         } detail: {
@@ -191,21 +266,38 @@ struct StorageListView<SectionPicker: View>: View {
                         .foregroundStyle(.green)
                         .padding(.top, 6)
                 }
-                HStack(spacing: 8) {
-                    TextField(
-                        currentLocationID == nil ? "Search all reagents or barcodes" : "Search reagents or barcodes",
-                        text: $reagentSearchText
-                    )
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("Search reagents or barcodes")
-                    .accessibilityIdentifier("reagentSearchField")
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        #if os(iOS)
+                        let searchHint = currentLocationID == nil ? "Search all reagents or barcodes" : "Search reagents or barcodes"
+                        TextField("Search", text: $reagentSearchText)
+                            .accessibleInlineFieldStyle()
+                            .accessibilityLabel("Search reagents or barcodes")
+                            .accessibilityHint(searchHint)
+                            .accessibilityIdentifier("reagentSearchField")
+                        #else
+                        TextField(
+                            currentLocationID == nil ? "Search all reagents or barcodes" : "Search reagents or barcodes",
+                            text: $reagentSearchText
+                        )
+                        .accessibleInlineFieldStyle()
+                        .accessibilityLabel("Search reagents or barcodes")
+                        .accessibilityIdentifier("reagentSearchField")
+                        #endif
 
-                    if currentLocationID != nil {
-                        Toggle("Nested", isOn: $includeSubStorage)
-                            .toggleStyle(.button)
-                            .controlSize(.small)
-                            .accessibilityIdentifier("storageNestedToggle")
+                        if currentLocationID != nil {
+                            Toggle("Nested", isOn: $includeSubStorage)
+                                .toggleStyle(.button)
+                                .accessibleTapTarget()
+                                .accessibilityIdentifier("storageNestedToggle")
+                        }
                     }
+                    #if os(iOS)
+                    Text(currentLocationID == nil ? "Search all reagents or barcodes" : "Search reagents or barcodes")
+                        .font(.caption)
+                        .foregroundStyle(Color(uiColor: .label))
+                        .fixedSize(horizontal: false, vertical: true)
+                    #endif
                 }
                 .padding(.horizontal)
                 .padding(.top, 8)
@@ -220,30 +312,7 @@ struct StorageListView<SectionPicker: View>: View {
                         accessibilityLabel: "Reagents"
                 ) {
                     ForEach(reagentsHere) { reagent in
-                        NavigationLink(value: reagent.clientID) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(reagent.reagentName ?? "Unnamed Reagent")
-                                if (includeSubStorage || currentLocationID == nil),
-                                   reagent.storageObjectServerID != currentLocationID,
-                                   let path = breadcrumbPath(for: reagent.storageObjectServerID) {
-                                    Text(path)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Text(reagentSubtitle(reagent))
-                                    .font(.caption)
-                                    .foregroundStyle(reagent.currentQuantity != reagent.quantity ? .orange : .secondary)
-                                if let barcode = reagent.barcode, !barcode.isEmpty {
-                                    Label(barcode, systemImage: "barcode")
-                                        .font(.caption2.monospaced())
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .accessibilityIdentifier("storedReagentRow_\(reagent.reagentName ?? "")")
-                        .tutorialAnchor("storage.reagent.\(reagent.clientID.uuidString.lowercased())", setAccessibilityIdentifier: false)
+                        storedReagentRow(reagent)
                     }
                 }
             }

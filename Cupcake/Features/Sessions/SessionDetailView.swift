@@ -452,6 +452,16 @@ struct SessionDetailView: View {
                         .accessibilityIdentifier("deleteSessionAnnotationMenuButton")
                     }
                 }
+                .accessibilityActions {
+                    if appSession.isEditableInContext(serverID: annotation.serverID) {
+                        Button(scratchActionTitle(scratched: annotation.scratched)) {
+                            Task { await toggleSessionAnnotationScratched(annotation) }
+                        }
+                        Button("Delete", role: .destructive) {
+                            Task { await deleteSessionAnnotation(annotation) }
+                        }
+                    }
+                }
             }
             Button("Add Annotation…") {
                 isShowingSessionAnnotationSheet = true
@@ -518,6 +528,7 @@ struct SessionDetailView: View {
                                     openWindow(id: "step-session-window", value: StepSessionWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID, stepClientID: step.clientID))
                                 } label: {
                                     Image(systemName: "macwindow.badge.plus")
+                                        .accessibleTapTarget()
                                 }
                                 .buttonStyle(.borderless)
                                 .labelStyle(.iconOnly)
@@ -547,12 +558,16 @@ struct SessionDetailView: View {
                                 annotationTargetStep = step
                             } label: {
                                 Label("Add to Step…", systemImage: "plus")
+                                    .accessibleTapTarget()
                             }
                             .buttonStyle(.borderless)
                             .accessibilityIdentifier("addStepAnnotationButton")
                             .tutorialAnchor(index == 0 ? "session.addTextNote" : "", setAccessibilityIdentifier: false)
                             .tutorialAnchor(index == 0 ? "session.attachPhoto" : "", setAccessibilityIdentifier: false)
                         }
+                    }
+                    .accessibilityActions {
+                        stepRowAccessibilityActions(for: step)
                     }
                     .padding(showsNotebook ? 14 : 0)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -670,6 +685,16 @@ struct SessionDetailView: View {
                                 .accessibilityIdentifier("deleteStepAnnotationMenuButton")
                             }
                         }
+                        .accessibilityActions {
+                            if appSession.isEditableInContext(serverID: annotation.serverID) {
+                                Button(scratchActionTitle(scratched: annotation.scratched)) {
+                                    Task { await toggleStepAnnotationScratched(annotation) }
+                                }
+                                Button("Delete", role: .destructive) {
+                                    Task { await deleteStepAnnotation(annotation) }
+                                }
+                            }
+                        }
                     }
                     if showsNotebook, !variations.isEmpty {
                         notebookEntryHeading("Variations", identifier: "notebookVariationsHeading")
@@ -711,7 +736,11 @@ struct SessionDetailView: View {
                             if currentSession?.lastViewedStepClientID == step.clientID {
                                 Image(systemName: "bookmark.fill")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    #if os(iOS)
+                                    .foregroundStyle(Color(uiColor: .label))
+                                    #else
+                                    .foregroundStyle(Color.accentColor)
+                                    #endif
                                     .accessibilityLabel("Last viewed step")
                                     .accessibilityIdentifier("lastViewedStepBookmark")
                             }
@@ -737,6 +766,72 @@ struct SessionDetailView: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier(identifier)
             .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder
+    private func stepRowAccessibilityActions(for step: CachedProtocolStep) -> some View {
+        Button("Add Annotation") {
+            annotationTargetStep = step
+        }
+        if let stepDuration = step.stepDuration {
+            let existingTimer = allTimeKeepers.first(where: { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID })
+            if appSession.isEditableInContext(serverID: existingTimer?.serverID) {
+                if let existingTimer, existingTimer.started {
+                    Button("Stop Timer") {
+                        Task {
+                            await StepTimerActions.stop(
+                                timeKeeper: existingTimer,
+                                step: step,
+                                sessionServerID: sessionServerID,
+                                modelContext: modelContext,
+                                appSession: appSession
+                            )
+                            if let sessionServerID {
+                                await refreshTimeKeepers(sessionServerID: sessionServerID)
+                            }
+                        }
+                    }
+                } else {
+                    Button("Start Timer") {
+                        Task {
+                            await StepTimerActions.start(
+                                existing: existingTimer,
+                                step: step,
+                                stepDuration: stepDuration,
+                                sessionClientID: sessionClientID,
+                                sessionServerID: sessionServerID,
+                                modelContext: modelContext,
+                                appSession: appSession
+                            )
+                            if let sessionServerID {
+                                await refreshTimeKeepers(sessionServerID: sessionServerID)
+                            }
+                        }
+                    }
+                }
+                if let existingTimer {
+                    Button("Reset Timer") {
+                        Task {
+                            await StepTimerActions.reset(
+                                timeKeeper: existingTimer,
+                                step: step,
+                                sessionServerID: sessionServerID,
+                                modelContext: modelContext,
+                                appSession: appSession
+                            )
+                            if let sessionServerID {
+                                await refreshTimeKeepers(sessionServerID: sessionServerID)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !showsNotebook, focusedStepClientID == nil, PlatformWindowPreference.prefersSeparateWindow {
+            Button("Open Step in New Window") {
+                openWindow(id: "step-session-window", value: StepSessionWindowID(namespaceID: namespaceID, sessionClientID: sessionClientID, stepClientID: step.clientID))
+            }
+        }
     }
 
     private func stepTimer(for step: CachedProtocolStep) -> some View {

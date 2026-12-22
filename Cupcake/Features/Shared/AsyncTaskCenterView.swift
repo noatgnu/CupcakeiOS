@@ -167,6 +167,21 @@ struct AsyncTaskCenterView: View {
                 .accessibilityIdentifier("retryAsyncTaskMenuButton_\(task.id)")
             }
         }
+        .accessibilityActions {
+            Button(task.isTerminal ? "Delete" : "Cancel", role: .destructive) {
+                Task { await cancelOrDelete(task) }
+            }
+            if task.status == "SUCCESS", downloadingTaskID == nil {
+                Button("Download") {
+                    Task { await download(task) }
+                }
+            }
+            if task.status == "FAILURE", appSession.retryAction(forTaskID: task.id) != nil, retryingTaskID == nil {
+                Button("Retry") {
+                    Task { await retry(task) }
+                }
+            }
+        }
     }
 
     @ViewBuilder

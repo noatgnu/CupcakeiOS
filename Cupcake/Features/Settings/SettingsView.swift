@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     private enum Section: Hashable {
-        case appearance, account, deviceTokens, connection, backup, protocolsIOAccount, metadata, offlineOntologyData, ontologyBrowser, vocabularyBrowser, transcription, help
+        case appearance, accessibility, account, deviceTokens, connection, backup, protocolsIOAccount, metadata, offlineOntologyData, ontologyBrowser, vocabularyBrowser, transcription, help
     }
 
     @Environment(AppSession.self) private var appSession
@@ -36,71 +36,75 @@ struct SettingsView: View {
     }
     #endif
 
+    @ViewBuilder
+    private func sidebarRow(_ title: String, systemImage: String) -> some View {
+        #if os(macOS)
+        Label(title, systemImage: systemImage)
+        #else
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            Text(title)
+        }
+        #endif
+    }
+
     var body: some View {
         NavigationSplitView {
-            SelectableExplorerList(
-                selection: $selectedSection,
-                isEmpty: false,
-                emptyTitle: "",
-                emptySystemImage: "",
-                emptyMessage: "",
-                accessibilityLabel: "Settings sections"
-            ) {
-                Label("Appearance", systemImage: "circle.lefthalf.filled")
-                    .fixedSize(horizontal: false, vertical: true)
+            List(selection: $selectedSection) {
+                sidebarRow("Appearance", systemImage: "circle.lefthalf.filled")
                     .tag(Section.appearance)
                     .accessibilityIdentifier("settingsSidebarItem_appearance")
+                sidebarRow("Accessibility", systemImage: "accessibility")
+                    .tag(Section.accessibility)
+                    .accessibilityIdentifier("settingsSidebarItem_accessibility")
                 if appSession.isAuthenticated {
-                    Label("Account", systemImage: "person.crop.circle")
-                        .fixedSize(horizontal: false, vertical: true)
+                    sidebarRow("Account", systemImage: "person.crop.circle")
                         .tag(Section.account)
                         .accessibilityIdentifier("settingsSidebarItem_account")
-                    Label("API Tokens", systemImage: "key")
-                        .fixedSize(horizontal: false, vertical: true)
+                    sidebarRow("API Tokens", systemImage: "key")
                         .tag(Section.deviceTokens)
                         .accessibilityIdentifier("settingsSidebarItem_deviceTokens")
-                    Label("Connection", systemImage: "wifi.slash")
-                        .fixedSize(horizontal: false, vertical: true)
+                    sidebarRow("Connection", systemImage: "wifi.slash")
                         .tag(Section.connection)
                         .accessibilityIdentifier("settingsSidebarItem_connection")
-                    Label("protocols.io", systemImage: "link")
-                        .fixedSize(horizontal: false, vertical: true)
+                    sidebarRow("protocols.io", systemImage: "link")
                         .tag(Section.protocolsIOAccount)
                         .accessibilityIdentifier("settingsSidebarItem_protocolsIOAccount")
                 }
-                Label("Backup & Restore", systemImage: "lock.doc")
-                    .fixedSize(horizontal: false, vertical: true)
+                sidebarRow("Backup & Restore", systemImage: "lock.doc")
                     .tag(Section.backup)
                     .accessibilityIdentifier("settingsSidebarItem_backup")
-                Label("Metadata", systemImage: "tablecells")
-                    .fixedSize(horizontal: false, vertical: true)
+                sidebarRow("Metadata", systemImage: "tablecells")
                     .tag(Section.metadata)
                     .accessibilityIdentifier("settingsSidebarItem_metadata")
-                Label("Offline Ontology Data", systemImage: "arrow.down.circle")
-                    .fixedSize(horizontal: false, vertical: true)
+                sidebarRow("Offline Ontology Data", systemImage: "arrow.down.circle")
                     .tag(Section.offlineOntologyData)
                     .accessibilityIdentifier("settingsSidebarItem_offlineOntologyData")
-                Label("Ontology Browser", systemImage: "magnifyingglass")
-                    .fixedSize(horizontal: false, vertical: true)
+                sidebarRow("Ontology Browser", systemImage: "magnifyingglass")
                     .tag(Section.ontologyBrowser)
                     .accessibilityIdentifier("settingsSidebarItem_ontologyBrowser")
                 if appSession.isAuthenticated {
-                    Label("Vocabularies", systemImage: "character.book.closed")
-                        .fixedSize(horizontal: false, vertical: true)
+                    sidebarRow("Vocabularies", systemImage: "character.book.closed")
                         .tag(Section.vocabularyBrowser)
                         .accessibilityIdentifier("settingsSidebarItem_vocabularyBrowser")
                 }
-                Label("Transcription", systemImage: "waveform")
-                    .fixedSize(horizontal: false, vertical: true)
+                sidebarRow("Transcription", systemImage: "waveform")
                     .tag(Section.transcription)
                     .accessibilityIdentifier("settingsSidebarItem_transcription")
-                Label("Help", systemImage: "questionmark.circle")
-                    .fixedSize(horizontal: false, vertical: true)
+                sidebarRow("Help", systemImage: "questionmark.circle")
                     .tag(Section.help)
                     .accessibilityIdentifier("settingsSidebarItem_help")
             }
+            #if os(iOS)
+            .listStyle(.insetGrouped)
+            #else
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 280)
+            .accessibilityLabel(Text("Settings sections"))
+            #endif
             .accessibilityIdentifier("settingsSidebarList")
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
             .navigationTitle("Settings")
             #if os(macOS)
             .toolbar(removing: .title)
@@ -111,6 +115,8 @@ struct SettingsView: View {
                 switch selectedSection {
                 case .appearance:
                     AppearanceSettingsView()
+                case .accessibility:
+                    AccessibilitySettingsView()
                 case .account:
                     AccountSettingsView()
                 case .deviceTokens:

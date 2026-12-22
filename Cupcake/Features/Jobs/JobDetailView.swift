@@ -374,6 +374,23 @@ struct JobDetailView: View {
                                     .accessibilityIdentifier("columnSettingsMenuButton_\(column.name)")
                                 }
                             }
+                            .accessibilityActions {
+                                if canEditCell(column) {
+                                    Button("Edit Value") {
+                                        openCellEditor(column: column, sampleIndex: nil)
+                                    }
+                                }
+                                if !isLocked {
+                                    Button("Column Settings") {
+                                        columnSettingsTarget = column
+                                    }
+                                    Button("Delete Column", role: .destructive) {
+                                        if let idx = filteredColumns.firstIndex(where: { $0.id == column.id }) {
+                                            Task { await removeColumns(at: IndexSet(integer: idx)) }
+                                        }
+                                    }
+                                }
+                            }
                             .deleteDisabled(isLocked)
                         }
                         .onDelete { offsets in
@@ -623,7 +640,7 @@ struct JobDetailView: View {
                     ForEach(filteredColumns) { column in
                         Text(column.displayName ?? column.name)
                             .font(.caption.bold())
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Divider().gridCellUnsizedAxes(.horizontal)
@@ -639,8 +656,9 @@ struct JobDetailView: View {
                             } label: {
                                 Text(cellValue.isEmpty ? "-" : cellValue)
                                     .font(.caption)
-                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .frame(minWidth: 80, alignment: .leading)
+                                    .accessibleTapTarget()
                             }
                             .buttonStyle(.plain)
                             .disabled(!canEditCell(column))

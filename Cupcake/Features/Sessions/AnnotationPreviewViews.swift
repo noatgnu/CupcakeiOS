@@ -345,6 +345,7 @@ private struct MediaAnnotationPreview: View {
                 .help(controller.isPlaying ? "Pause" : "Play")
                 if kind == .audio {
                     Image(systemName: "waveform")
+                        .accessibilityHidden(true)
                 }
                 Text(transcription.map(WebVTTFormatter.extractPlainText) ?? noteLabel)
                     .textSelection(.enabled)
@@ -411,7 +412,7 @@ private struct MediaAnnotationPreview: View {
             } else if let language {
                 Text(language)
                     .font(.caption)
-                    .foregroundStyle(.primary.opacity(0.72))
+                    .foregroundStyle(.primary)
             }
         }
         .task {
@@ -577,9 +578,9 @@ struct VideoAnnotationPreview: View {
                         ShareLink(item: ocrCSVURL) {
                             Label("Export CSV", systemImage: "tablecells")
                                 .font(.caption)
+                                .accessibleTapTarget()
                         }
                         .buttonStyle(.bordered)
-                        .controlSize(.mini)
                     }
                 }
             }
