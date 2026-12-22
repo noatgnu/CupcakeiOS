@@ -5,6 +5,7 @@ import SwiftUI
 enum BenchInputKeys {
     static let configData = "accessibility.benchInputConfigData"
     static let largerTapTargets = "accessibility.largerTapTargets"
+    static let focusModeEnabled = "bench.focusModeEnabled"
 }
 
 enum BenchConfigurableAction: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -20,6 +21,9 @@ enum BenchConfigurableAction: String, CaseIterable, Identifiable, Codable, Senda
     case takePhoto
     case logBLEReading
     case captureOCR
+    case toggleStepComplete
+    case markReagentDone
+    case toggleFocusMode
 
     var id: String { rawValue }
 
@@ -37,6 +41,9 @@ enum BenchConfigurableAction: String, CaseIterable, Identifiable, Codable, Senda
         case .takePhoto: "Take Photo"
         case .logBLEReading: "Log BLE Reading"
         case .captureOCR: "Capture OCR"
+        case .toggleStepComplete: "Check Off Step"
+        case .markReagentDone: "Mark Next Reagent Done"
+        case .toggleFocusMode: "Toggle Focus Mode"
         }
     }
 
@@ -54,6 +61,9 @@ enum BenchConfigurableAction: String, CaseIterable, Identifiable, Codable, Senda
         case .takePhoto: .takePhoto
         case .logBLEReading: .logBLEReading
         case .captureOCR: .captureOCR
+        case .toggleStepComplete: .toggleStepComplete
+        case .markReagentDone: .markReagentDone
+        case .toggleFocusMode: .toggleFocusMode
         }
     }
 }
@@ -182,7 +192,10 @@ enum BenchRemappableKey: String, CaseIterable, Identifiable, Codable, Sendable {
         case .f18: .cancel
         case .f19: .logBLEReading
         case .f20: .captureOCR
-        case .f21, .f22, .f23, .f24: .disabled
+        case .f21: .toggleStepComplete
+        case .f22: .markReagentDone
+        case .f23: .toggleFocusMode
+        case .f24: .disabled
         }
     }
 

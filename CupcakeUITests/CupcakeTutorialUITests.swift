@@ -1119,6 +1119,10 @@ final class CupcakeTutorialUITests: XCTestCase {
         XCTAssertTrue(overnightReset.waitForExistence(timeout: 10))
         overnightReset.press()
 
+        let confirmOvernightReset = app.buttons["confirmResetTimerButton_\(Self.timedStepID)"].firstMatch
+        XCTAssertTrue(confirmOvernightReset.waitForExistence(timeout: 5))
+        confirmOvernightReset.press()
+
         XCTAssertTrue(waitForStepTitle("Alerts and live timer sync", in: app))
         let finishButton = app.buttons["tutorialNextButton"].firstMatch
         XCTAssertTrue(finishButton.waitForExistence(timeout: 5))

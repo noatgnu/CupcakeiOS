@@ -15,10 +15,11 @@
     "scan-a-reagent",
     "bench-mode",
     "bench-mode-commands",
+    "accessible-bench",
     "explore-instruments",
     "project-and-job",
     "describe-job-samples"
   ],
   "seedVersion": 4,
-  "seedSHA256": "4d04b37fea4eb0077da93d15b538344ad9191031238e9a371a5e455c37ba12ef"
+  "seedSHA256": "f0f58c6a149d34b4442d4755cd0834f04b910b3fc953fc59e2437ac95f674257"
 }

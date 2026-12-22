@@ -71,6 +71,7 @@ struct SyncServices {
     let protocolsIOBrowseSync: ProtocolsIOBrowseSyncService
     let protocolsIOExportSync: ProtocolsIOExportSyncService
     let vocabularySync: VocabularySyncService
+    let transcriptionTermSync: TranscriptionTermSyncService
 }
 
 @Observable
@@ -444,6 +445,9 @@ final class AppSession {
         try await services.labGroupSync.refetchAll()
         syncProgress = SyncProgress(direction: .pull, label: "Pulling table templates…")
         try await services.metadataTableTemplateSync.refetchAll()
+        syncProgress = SyncProgress(direction: .pull, label: "Pulling dictation terms…")
+        try await services.transcriptionTermSync.refetchAll()
+        await DictationTerms.importDeviceListIfNeeded(context: modelContainer.mainContext, appSession: self)
     }
 
     private func configureClient(baseURL: URL) {
@@ -666,6 +670,7 @@ final class AppSession {
             summary: summary,
             storeDirectory: CupcakeApp.applicationSupportDirectory
         )
+        BenchChecklistStore.shared.clearContext(summary.attachmentContextKey)
         restoredNotebooks = RestoredNotebookRegistry.allNotebooks()
     }
 
@@ -797,9 +802,9 @@ final class AppSession {
         KeychainStore(account: instance.keychainAccount).delete()
         let storeURL = CupcakeApp.applicationSupportDirectory.appendingPathComponent(instance.storeFileName)
         NotebookStoreUpdates.removeStoreFiles(at: storeURL)
-        PendingAnnotationFileStorage.removeContext(
-            PendingAnnotationFileStorage.contextKey(forStoreFileName: instance.storeFileName)
-        )
+        let contextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: instance.storeFileName)
+        PendingAnnotationFileStorage.removeContext(contextKey)
+        BenchChecklistStore.shared.clearContext(contextKey)
     }
 
     func hasUnsyncedOutboxEntries(for instance: KnownInstance) -> Bool {
@@ -894,6 +899,18 @@ final class AppSession {
             : nil
         let sourceServices = makeSyncServices(using: container, attachmentContextKey: sourceContextKey)
         await sourceServices.localNotebookImportSync.importAll()
+        if let sourceContextKey, sourceContextKey != activeAttachmentContextKey {
+            let standaloneSessions = BenchChecklistStore.shared.sessions(for: sourceContextKey)
+            for (sessionIDString, progress) in standaloneSessions {
+                if let sessionUUID = UUID(uuidString: sessionIDString) {
+                    BenchChecklistStore.shared.mergeProgress(
+                        progress,
+                        into: sessionUUID,
+                        contextKey: activeAttachmentContextKey
+                    )
+                }
+            }
+        }
         await sourceServices.outboxSync.replayPending(onProgress: { [weak self] progress in
             self?.syncProgress = progress
         })
@@ -1122,6 +1139,7 @@ final class AppSession {
             attachmentContextKey: attachmentContextKey
         )
         let timeKeeperSync = TimeKeeperSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
+        let transcriptionTermSync = TranscriptionTermSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let outboxSync = OutboxService(
             modelContainer: container,
             protocolSync: protocolSync,
@@ -1135,7 +1153,8 @@ final class AppSession {
             instrumentJobSync: instrumentJobSync,
             timeKeeperSync: timeKeeperSync,
             favouriteMetadataOptionSync: favouriteMetadataOptionSync,
-            metadataColumnSync: metadataColumnSync
+            metadataColumnSync: metadataColumnSync,
+            transcriptionTermSync: transcriptionTermSync
         )
         let localNotebookImportSync = LocalNotebookImportService(modelContainer: container, outboxSync: outboxSync)
         let maintenanceLogSync = MaintenanceLogSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
@@ -1187,7 +1206,8 @@ final class AppSession {
             protocolsIOAccountSync: protocolsIOAccountSync,
             protocolsIOBrowseSync: protocolsIOBrowseSync,
             protocolsIOExportSync: protocolsIOExportSync,
-            vocabularySync: vocabularySync
+            vocabularySync: vocabularySync,
+            transcriptionTermSync: transcriptionTermSync
         )
     }
 

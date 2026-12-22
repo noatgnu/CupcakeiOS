@@ -34,6 +34,7 @@ final class TutorialEngine {
     @ObservationIgnored private var visibleScreenCounts: [String: Int] = [:]
     @ObservationIgnored private var stepBaselineCount: Int?
     @ObservationIgnored private var saveObserver: NSObjectProtocol?
+    @ObservationIgnored private var checklistObserver: NSObjectProtocol?
 
     var visibleScreens: Set<String> {
         Set(visibleScreenCounts.filter { $0.value > 0 }.keys)
@@ -156,7 +157,8 @@ final class TutorialEngine {
             step.completion,
             visibleScreens: visibleScreens,
             baselineCount: stepBaselineCount,
-            in: appSession.modelContainer
+            in: appSession.modelContainer,
+            checklistContextKey: appSession.activeAttachmentContextKey
         ) {
             advanceStep()
         }
@@ -232,6 +234,7 @@ final class TutorialEngine {
         }
         let resumeID = appSession.isTutorialNotebook ? activeTutorialID : nil
         try await appSession.resetTutorial(seedURL: seedURL, bundle: bundle)
+        BenchChecklistStore.shared.clearContext(TutorialNotebook.attachmentContextKey)
         TutorialProgressStore.clear(defaults: defaults)
         completedTutorialIDs = []
         stepIndexByTutorial = [:]
@@ -279,7 +282,8 @@ final class TutorialEngine {
             stepBaselineCount = TutorialCompletionEvaluator.countMatching(
                 entity: entity,
                 whereConditions: whereConditions,
-                in: appSession.modelContainer
+                in: appSession.modelContainer,
+                checklistContextKey: appSession.activeAttachmentContextKey
             )
         default:
             stepBaselineCount = nil
@@ -297,12 +301,25 @@ final class TutorialEngine {
                 self?.evaluateNow()
             }
         }
+        checklistObserver = NotificationCenter.default.addObserver(
+            forName: .benchChecklistDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.evaluateNow()
+            }
+        }
     }
 
     private func stopObservingStoreSaves() {
         if let saveObserver {
             NotificationCenter.default.removeObserver(saveObserver)
             self.saveObserver = nil
+        }
+        if let checklistObserver {
+            NotificationCenter.default.removeObserver(checklistObserver)
+            self.checklistObserver = nil
         }
     }
 

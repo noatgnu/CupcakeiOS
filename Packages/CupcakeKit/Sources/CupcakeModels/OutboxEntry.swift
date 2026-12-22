@@ -72,6 +72,9 @@ public enum OutboxOperationType: String, Sendable {
     case updateStorageObjectAccess
     case createSessionTextAnnotation
     case setSessionAnnotationMetadataValue
+    case createTranscriptionTerm
+    case updateTranscriptionTerm
+    case deleteTranscriptionTerm
 }
 
 public struct CreateProtocolPayload: Codable, Sendable {
@@ -101,6 +104,14 @@ public struct TimeKeeperActionPayload: Codable, Sendable {
 
     public init(action: TimeKeeperActionKind) {
         self.action = action
+    }
+}
+
+public struct DeleteTranscriptionTermPayload: Codable, Sendable {
+    public var serverID: Int64
+
+    public init(serverID: Int64) {
+        self.serverID = serverID
     }
 }
 

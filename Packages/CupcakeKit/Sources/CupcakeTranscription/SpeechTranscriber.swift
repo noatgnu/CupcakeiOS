@@ -5,6 +5,12 @@ public struct TranscriptionSegment: Sendable {
     public let text: String
     public let timestamp: TimeInterval
     public let duration: TimeInterval
+
+    public init(text: String, timestamp: TimeInterval, duration: TimeInterval) {
+        self.text = text
+        self.timestamp = timestamp
+        self.duration = duration
+    }
 }
 
 public struct TranscriptionResult: Sendable {
@@ -43,8 +49,9 @@ public enum SpeechTranscriber {
 
         let request = SFSpeechURLRecognitionRequest(url: fileURL)
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
-        if !vocabulary.isEmpty {
-            request.contextualStrings = vocabulary
+        let contextualStrings = TranscriptionHints.appleContextualStrings(vocabulary)
+        if !contextualStrings.isEmpty {
+            request.contextualStrings = contextualStrings
         }
 
         return try await withCheckedThrowingContinuation { continuation in

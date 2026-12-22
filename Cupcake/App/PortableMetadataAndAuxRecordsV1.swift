@@ -597,3 +597,75 @@ nonisolated struct PortableNotebookProvenanceRecordV1: Codable, Equatable, Ident
         }
     }
 }
+
+nonisolated struct PortableTranscriptionTermRecordV1: Codable, Equatable, Identifiable {
+    let id: String
+    let sourceServerId: String?
+    let text: String
+    let spokenForm: String
+    let scope: String
+    let projectId: String?
+    let projectServerId: String?
+    let protocolId: String?
+    let protocolServerId: String?
+    let canEdit: Bool
+    let pendingDeletion: Bool
+    let pendingUpdate: Bool
+    let createdAtUnixMs: Int64
+
+    enum ValidationError: Error {
+        case invalidIdentifier
+        case invalidScope
+    }
+
+    init(exporting term: CachedTranscriptionTerm, resolvedProjectID: String?, resolvedProtocolID: String?) throws {
+        guard let created = PortableRecordValuesV1.milliseconds(term.createdAt) else { throw ValidationError.invalidIdentifier }
+        id = term.clientID.uuidString.lowercased()
+        sourceServerId = term.serverID.map(String.init)
+        text = term.text
+        spokenForm = term.spokenForm
+        scope = term.scope.rawValue
+        projectId = term.scope == .project ? resolvedProjectID : nil
+        projectServerId = term.scope == .project ? term.projectServerID.map(String.init) : nil
+        protocolId = term.scope == .protocol ? resolvedProtocolID : nil
+        protocolServerId = term.scope == .protocol ? term.protocolServerID.map(String.init) : nil
+        canEdit = term.canEdit
+        pendingDeletion = term.pendingDeletion
+        pendingUpdate = term.pendingUpdate
+        createdAtUnixMs = created
+        try validate()
+    }
+
+    static func decode(line: Data) throws -> Self {
+        let record = try JSONDecoder().decode(Self.self, from: line)
+        try record.validate()
+        return record
+    }
+
+    var termScope: TranscriptionTermScope? { TranscriptionTermScope(rawValue: scope) }
+
+    private func validate() throws {
+        let serverIDs = [sourceServerId, projectServerId, protocolServerId].compactMap { $0 }
+        guard PortableRecordValuesV1.isLocalID(id),
+              projectId.map(PortableRecordValuesV1.isLocalID) != false,
+              protocolId.map(PortableRecordValuesV1.isLocalID) != false,
+              serverIDs.allSatisfy(PortableRecordValuesV1.isServerID),
+              PortableRecordValuesV1.timestampRange.contains(createdAtUnixMs) else {
+            throw ValidationError.invalidIdentifier
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasProject = projectId != nil || projectServerId != nil
+        let hasProtocol = protocolId != nil || protocolServerId != nil
+        guard !trimmed.isEmpty, text.count <= 255, spokenForm.count <= 255, let termScope else {
+            throw ValidationError.invalidScope
+        }
+        switch termScope {
+        case .global:
+            guard !hasProject, !hasProtocol else { throw ValidationError.invalidScope }
+        case .project:
+            guard hasProject, !hasProtocol else { throw ValidationError.invalidScope }
+        case .protocol:
+            guard hasProtocol, !hasProject else { throw ValidationError.invalidScope }
+        }
+    }
+}

@@ -59,7 +59,8 @@ let package = Package(
                 "CBZip2",
                 .product(name: "WhisperKit", package: "argmax-oss-swift"),
                 .product(name: "sherpa-onnx", package: "sherpa-onnx"),
-            ]
+            ],
+            resources: [.copy("Resources/common-english-words.txt")]
         ),
         .target(name: "CupcakeWatchShared"),
 

@@ -1,0 +1,67 @@
+{
+  "id": "accessible-bench",
+  "version": 1,
+  "title": "Accessible & interruption-safe Bench Mode",
+  "summary": "Configure reading comfort and external controllers, track steps with checklists, switch to Focus Mode, and practice simulated hardware and safe confirmations.",
+  "topic": "Bench Mode",
+  "estimatedMinutes": 5,
+  "steps": [
+    {
+      "id": "open-accessibility-settings",
+      "title": "Open Accessibility Settings",
+      "body": "Open Settings and select Accessibility to review Protocol Line Spacing, Atkinson Hyperlegible, Larger Tap Targets, and External Controllers & Shortcuts.",
+      "bodyOverrides": {
+        "android": "Open the More tab, choose Settings, and open Accessibility to review Protocol Line Spacing, Atkinson Hyperlegible, Larger Tap Targets, and External Controllers & Shortcuts."
+      },
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "accessibilitySettings"
+      }
+    },
+    {
+      "id": "open-bench-for-accessibility",
+      "title": "Open Bench Mode",
+      "body": "Close Settings, open the Sessions tab, select \"Rab10 Prep, Batch 12\", and open Bench Mode.",
+      "anchor": "tab.sessions",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "benchMode:33333333-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "check-off-step-or-reagent",
+      "title": "Check off a step or reagent",
+      "body": "Mark the current step or one of its reagents done by tapping its checkbox, running \"check off step\", or pressing F21 / F22. Checklist progress stays saved offline if you are interrupted.",
+      "completion": {
+        "kind": "recordExists",
+        "entity": "bench_checklist",
+        "where": {
+          "sessionId": {
+            "equals": "33333333-0000-4000-8000-000000000001"
+          },
+          "hasCheckedItems": {
+            "equals": true
+          }
+        }
+      }
+    },
+    {
+      "id": "enter-focus-mode",
+      "title": "Switch to Focus Mode",
+      "body": "Select Focus Mode in the toolbar (or run \"focus mode\" / press F23) to strip the workspace down to the current step, checklist, timer, and Speak button.",
+      "anchor": "bench.focusMode",
+      "completion": {
+        "kind": "screenVisible",
+        "screen": "benchFocusMode:33333333-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "practice-simulated-hardware",
+      "title": "Practice simulated controllers & confirmations",
+      "body": "Open the Bench menu and choose Simulate Controller to test external controller buttons and simulated photo capture without physical hardware. Resetting a timer, clearing a sketch, or deleting a note always asks for confirmation that you can answer with C / Escape or your controller.",
+      "completion": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

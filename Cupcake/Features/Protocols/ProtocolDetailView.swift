@@ -50,6 +50,7 @@ struct ProtocolDetailView: View {
     @State private var exportURL: URL?
     @State private var isLoadingExport = false
     @State private var isShowingRatingSheet = false
+    @State private var isShowingDictationTermsSheet = false
     @State private var isShowingEditSheet = false
     @State private var isDeleting = false
     @State private var stepDetailTarget: UUID?
@@ -141,6 +142,9 @@ struct ProtocolDetailView: View {
         }
         .sheet(isPresented: $isShowingEditSheet) {
             EditProtocolSheet(protocolModel: protocolModel)
+        }
+        .sheet(isPresented: $isShowingDictationTermsSheet) {
+            DictationTermsSheet(protocolModel: protocolModel)
         }
         .sheet(isPresented: $isShowingAccessSheet) {
             if let protocolServerID = protocolModel.serverID {
@@ -412,6 +416,15 @@ struct ProtocolDetailView: View {
                 .disabled(isDeleting)
                 .accessibilityIdentifier("deleteProtocolButton")
             }
+        }
+        ToolbarItem {
+            Button {
+                isShowingDictationTermsSheet = true
+            } label: {
+                Label("Dictation Terms", systemImage: "text.bubble")
+            }
+            .accessibilityIdentifier("protocolDictationTermsButton")
+            .help("Dictation Terms")
         }
         ToolbarItem {
             Button {

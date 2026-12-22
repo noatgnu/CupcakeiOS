@@ -35,6 +35,7 @@ public enum BenchCommandParser {
         let lower = cleaned.lowercased()
 
         if let safety = parseSafety(lower) { return safety }
+        if let checklist = parseChecklistAndFocus(cleaned, lower: lower) { return checklist }
         if let nav = parseNavigation(lower) { return nav }
         if let timer = parseTimer(lower) { return timer }
         if let media = parseMedia(lower) { return media }
@@ -65,6 +66,65 @@ public enum BenchCommandParser {
             return .undoLast
         }
         return nil
+    }
+
+    private static func parseChecklistAndFocus(_ original: String, lower: String) -> BenchCommand? {
+        if ["focus mode", "toggle focus mode"].contains(lower) {
+            return .toggleFocusMode(enabled: nil)
+        }
+        if ["enter focus mode", "enable focus mode", "start focus mode", "turn on focus mode"].contains(lower) {
+            return .toggleFocusMode(enabled: true)
+        }
+        if ["exit focus mode", "disable focus mode", "leave focus mode", "turn off focus mode", "stop focus mode"].contains(lower) {
+            return .toggleFocusMode(enabled: false)
+        }
+        if ["check off step", "check off this step", "mark step done", "mark this step done", "step done", "complete step", "finish step", "check step"].contains(lower) {
+            return .toggleStepComplete(completed: true)
+        }
+        if ["uncheck step", "uncheck this step", "mark step not done", "mark this step not done", "uncomplete step", "undo step check"].contains(lower) {
+            return .toggleStepComplete(completed: false)
+        }
+        if ["toggle step", "toggle step checklist", "toggle step done"].contains(lower) {
+            return .toggleStepComplete(completed: nil)
+        }
+        if ["mark reagent done", "mark next reagent done", "check off reagent", "check off next reagent", "reagent done", "next reagent done", "check reagent"].contains(lower) {
+            return .markReagentDone(reagentQuery: nil)
+        }
+        let markPattern = #"^(?:mark|check\s+off|check)\s+(?:reagent\s+)?(.+?)\s+(?:done|complete|completed|checked)$"#
+        if let regex = try? NSRegularExpression(pattern: markPattern, options: .caseInsensitive) {
+            let range = NSRange(original.startIndex..., in: original)
+            if let match = regex.firstMatch(in: original, range: range),
+               let queryRange = Range(match.range(at: 1), in: original) {
+                let query = String(original[queryRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !query.isEmpty, !isStepPhrase(query.lowercased()) {
+                    return .markReagentDone(reagentQuery: query)
+                }
+            }
+        }
+        for prefix in ["check off reagent ", "check off "] {
+            if lower.hasPrefix(prefix) {
+                let query = String(original.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !query.isEmpty,
+                   !isStepPhrase(query.lowercased()),
+                   !["reagent", "next reagent"].contains(query.lowercased()) {
+                    return .markReagentDone(reagentQuery: query)
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func isStepPhrase(_ lower: String) -> Bool {
+        if ["step", "this step", "the step", "current step", "next step", "previous step", "last step", "prior step"].contains(lower) {
+            return true
+        }
+        for prefix in ["step ", "the step ", "step number "] where lower.hasPrefix(prefix) {
+            let remainder = String(lower.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !remainder.isEmpty, parseNumberToken(remainder) != nil {
+                return true
+            }
+        }
+        return false
     }
 
     private static func parseNavigation(_ lower: String) -> BenchCommand? {

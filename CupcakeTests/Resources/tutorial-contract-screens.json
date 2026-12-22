@@ -4,6 +4,8 @@
   "protocolSection": "sections",
   "sessionDetail": "sessions",
   "benchMode": "sessions",
+  "benchFocusMode": "sessions",
+  "accessibilitySettings": null,
   "sessionList": null,
   "storageList": null,
   "storageLocation": "storage_objects",

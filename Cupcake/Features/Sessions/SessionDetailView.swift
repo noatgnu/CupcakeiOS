@@ -172,8 +172,12 @@ struct SessionDetailView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.namespaceID) private var namespaceID
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @AppStorage("keepScreenOnDuringSession") private var keepScreenOnDuringSession = false
     @AppStorage("prefersSessionNotebook") private var prefersSessionNotebook = false
+    @AppStorage(BenchInputKeys.configData) private var benchInputConfigData = Data()
+    @AppStorage(BenchInputKeys.largerTapTargets) private var largerTapTargets = false
     let sessionClientID: UUID
     let protocols: [CachedProtocol]
     var highlightAnnotationServerID: Int64? = nil
@@ -208,6 +212,35 @@ struct SessionDetailView: View {
     @State private var isShowingProtocolsIOExportSheet = false
     @State private var isShowingBenchMode = false
     @State private var isShowingViewOptions = false
+    @State private var checklistStore = BenchChecklistStore.shared
+    @State private var annotationPendingDelete: PendingDeleteAnnotation?
+    @State private var stepTimerPendingReset: (timeKeeper: CachedTimeKeeper, step: CachedProtocolStep)?
+    @State private var gameControllerTrigger = BenchGameControllerTrigger()
+
+    private var checklistContextKey: String {
+        appSession.activeAttachmentContextKey
+    }
+
+    private var benchInputConfig: BenchInputConfiguration {
+        BenchInputConfiguration.decode(from: benchInputConfigData)
+    }
+
+    private var hasPendingConfirmation: Bool {
+        annotationPendingDelete != nil || stepTimerPendingReset != nil
+    }
+
+    private var confirmationButtonMinHeight: CGFloat {
+        AccessibleTapTargetMetrics.minimumDimension(largerTargets: largerTapTargets)
+    }
+
+    private var isHighContrast: Bool {
+        colorSchemeContrast == .increased
+    }
+
+    private enum PendingDeleteAnnotation {
+        case step(CachedStepAnnotation)
+        case session(CachedSessionAnnotation)
+    }
 
     var focusedStepClientID: UUID? = nil
 
@@ -317,15 +350,17 @@ struct SessionDetailView: View {
     }
 
     private func transcriptionVocabulary(for step: CachedProtocolStep?) -> [String] {
-        let additionalContextText = step.map {
+        let currentStepText = step.map {
             StepTemplateRenderer.renderPlainText(stepDescription: $0.stepDescription, reagents: stepReagents(for: $0))
         }
-        return ProtocolTranscriptionContext.vocabulary(
+        let automatic = ProtocolTranscriptionContext.vocabulary(
             protocols: protocols,
             stepReagents: allStepReagents,
             reagents: allReagents,
-            additionalContextText: additionalContextText
+            currentStep: step,
+            currentStepText: currentStepText
         )
+        return DictationTerms.vocabulary(in: modelContext, protocols: protocols, session: currentSession, automatic: automatic)
     }
 
     private func stepReagents(for step: CachedProtocolStep) -> [(stepReagent: CachedStepReagent, reagent: CachedReagent)] {
@@ -417,7 +452,7 @@ struct SessionDetailView: View {
                 .swipeActions(edge: .trailing) {
                     if appSession.isEditableInContext(serverID: annotation.serverID) {
                         Button(role: .destructive) {
-                            Task { await deleteSessionAnnotation(annotation) }
+                            annotationPendingDelete = .session(annotation)
                         } label: {
                             Label("Delete", systemImage: "trash")
                         }
@@ -445,7 +480,7 @@ struct SessionDetailView: View {
                         }
                         .accessibilityIdentifier("scratchSessionAnnotationMenuButton")
                         Button(role: .destructive) {
-                            Task { await deleteSessionAnnotation(annotation) }
+                            annotationPendingDelete = .session(annotation)
                         } label: {
                             Label("Delete", systemImage: "trash")
                         }
@@ -458,7 +493,7 @@ struct SessionDetailView: View {
                             Task { await toggleSessionAnnotationScratched(annotation) }
                         }
                         Button("Delete", role: .destructive) {
-                            Task { await deleteSessionAnnotation(annotation) }
+                            annotationPendingDelete = .session(annotation)
                         }
                     }
                 }
@@ -509,6 +544,8 @@ struct SessionDetailView: View {
                             .accessibilityIdentifier("notebookSectionHeading")
                             .listRowSeparator(.hidden)
                     }
+                    let stepIsDone = checklistStore.isStepCompleted(sessionClientID: sessionClientID, stepClientID: step.clientID, contextKey: checklistContextKey)
+                    let resolvedReagents = stepReagents(for: step)
                     VStack(alignment: .leading, spacing: showsNotebook ? 10 : 4) {
                         if showsNotebook {
                             Text("Step \(index + 1)")
@@ -517,8 +554,27 @@ struct SessionDetailView: View {
                                 .accessibilityAddTraits(.isHeader)
                                 .accessibilityIdentifier("notebookStepHeading")
                         }
-                        HStack(alignment: .top) {
-                            HTMLText(html: StepTemplateRenderer.render(stepDescription: step.stepDescription, reagents: stepReagents(for: step)))
+                        HStack(alignment: .top, spacing: 8) {
+                            Button {
+                                checklistStore.toggleStep(sessionClientID: sessionClientID, stepClientID: step.clientID, contextKey: checklistContextKey)
+                            } label: {
+                                Image(systemName: stepIsDone ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(stepIsDone ? Color.accentColor : Color.secondary)
+                                    .accessibleTapTarget()
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Step \(index + 1) checklist")
+                            .accessibilityValue(stepIsDone ? "Done" : "Not done")
+                            .accessibilityIdentifier("sessionStepCheck_\(step.clientID.uuidString.lowercased())")
+                            VStack(alignment: .leading, spacing: 2) {
+                                HTMLText(html: StepTemplateRenderer.render(stepDescription: step.stepDescription, reagents: resolvedReagents))
+                                    .opacity(stepIsDone ? 0.65 : 1)
+                                if stepIsDone {
+                                    Text("Done")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                             if hasRunningTimer(for: step) {
                                 PulsingTimerIndicator()
                             }
@@ -536,6 +592,59 @@ struct SessionDetailView: View {
                                 .accessibilityIdentifier("openStepSessionInWindowButton_\(step.clientID)")
                                 .help("Open Step in New Window")
                             }
+                        }
+                        if !resolvedReagents.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(resolvedReagents, id: \.stepReagent.clientID) { item in
+                                    let reagentDone = checklistStore.isReagentCompleted(
+                                        sessionClientID: sessionClientID,
+                                        stepReagentClientID: item.stepReagent.clientID,
+                                        contextKey: checklistContextKey
+                                    )
+                                    let qtyText = "\(StepTemplateRenderer.formatQuantity(item.stepReagent.quantity)) \(item.reagent.unit)"
+                                    Button {
+                                        checklistStore.toggleReagent(
+                                            sessionClientID: sessionClientID,
+                                            stepReagentClientID: item.stepReagent.clientID,
+                                            contextKey: checklistContextKey
+                                        )
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            Image(systemName: reagentDone ? "checkmark.square.fill" : "square")
+                                                .foregroundStyle(reagentDone ? Color.accentColor : Color.secondary)
+                                                .accessibilityHidden(true)
+                                            Text("\(item.reagent.name) (\(qtyText))")
+                                                .font(.callout)
+                                                .strikethrough(reagentDone)
+                                                .foregroundStyle(reagentDone ? .secondary : .primary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                            Spacer(minLength: 4)
+                                            if reagentDone {
+                                                Text("Done")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("\(item.reagent.name), \(qtyText)")
+                                    .accessibilityValue(reagentDone ? "Done" : "Not done")
+                                    .accessibilityIdentifier("sessionReagentCheck_\(item.stepReagent.clientID.uuidString.lowercased())")
+                                    .accessibilityActions {
+                                        Button(reagentDone ? "Mark not done" : "Mark done") {
+                                            checklistStore.setReagentCompleted(
+                                                !reagentDone,
+                                                sessionClientID: sessionClientID,
+                                                stepReagentClientID: item.stepReagent.clientID,
+                                                contextKey: checklistContextKey
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.leading, 8)
                         }
                         if showsNotebook, step.stepDuration != nil {
                             DisclosureGroup("Timer", isExpanded: Binding(
@@ -650,7 +759,7 @@ struct SessionDetailView: View {
                         .swipeActions(edge: .trailing) {
                             if appSession.isEditableInContext(serverID: annotation.serverID) {
                                 Button(role: .destructive) {
-                                    Task { await deleteStepAnnotation(annotation) }
+                                    annotationPendingDelete = .step(annotation)
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
@@ -678,7 +787,7 @@ struct SessionDetailView: View {
                                 }
                                 .accessibilityIdentifier("scratchStepAnnotationMenuButton")
                                 Button(role: .destructive) {
-                                    Task { await deleteStepAnnotation(annotation) }
+                                    annotationPendingDelete = .step(annotation)
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
@@ -691,7 +800,7 @@ struct SessionDetailView: View {
                                     Task { await toggleStepAnnotationScratched(annotation) }
                                 }
                                 Button("Delete", role: .destructive) {
-                                    Task { await deleteStepAnnotation(annotation) }
+                                    annotationPendingDelete = .step(annotation)
                                 }
                             }
                         }
@@ -770,6 +879,10 @@ struct SessionDetailView: View {
 
     @ViewBuilder
     private func stepRowAccessibilityActions(for step: CachedProtocolStep) -> some View {
+        let stepIsDone = checklistStore.isStepCompleted(sessionClientID: sessionClientID, stepClientID: step.clientID, contextKey: checklistContextKey)
+        Button(stepIsDone ? "Mark Step Not Done" : "Mark Step Done") {
+            checklistStore.setStepCompleted(!stepIsDone, sessionClientID: sessionClientID, stepClientID: step.clientID, contextKey: checklistContextKey)
+        }
         Button("Add Annotation") {
             annotationTargetStep = step
         }
@@ -811,18 +924,7 @@ struct SessionDetailView: View {
                 }
                 if let existingTimer {
                     Button("Reset Timer") {
-                        Task {
-                            await StepTimerActions.reset(
-                                timeKeeper: existingTimer,
-                                step: step,
-                                sessionServerID: sessionServerID,
-                                modelContext: modelContext,
-                                appSession: appSession
-                            )
-                            if let sessionServerID {
-                                await refreshTimeKeepers(sessionServerID: sessionServerID)
-                            }
-                        }
+                        stepTimerPendingReset = (existingTimer, step)
                     }
                 }
             }
@@ -835,10 +937,163 @@ struct SessionDetailView: View {
     }
 
     private func stepTimer(for step: CachedProtocolStep) -> some View {
-        StepTimerView(sessionServerID: sessionServerID, sessionClientID: sessionClientID, step: step) {
-            if let sessionServerID {
-                await refreshTimeKeepers(sessionServerID: sessionServerID)
+        StepTimerView(
+            sessionServerID: sessionServerID,
+            sessionClientID: sessionClientID,
+            step: step,
+            onTimeKeeperChanged: {
+                if let sessionServerID {
+                    await refreshTimeKeepers(sessionServerID: sessionServerID)
+                }
+            },
+            onRequestReset: {
+                if let tk = allTimeKeepers.first(where: { $0.sessionClientID == sessionClientID && $0.stepClientID == step.clientID }) {
+                    stepTimerPendingReset = (tk, step)
+                }
             }
+        )
+    }
+
+    private func timerIdentifierSuffix(for step: CachedProtocolStep) -> String {
+        if let serverID = step.serverID { return "\(serverID)" }
+        return step.clientID.uuidString
+    }
+
+    @ViewBuilder
+    private var pendingConfirmationBanner: some View {
+        if let target = annotationPendingDelete {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Delete Note? This can't be undone.")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.primary)
+                HStack(spacing: 12) {
+                    Button(role: .destructive) {
+                        commitPendingConfirmation()
+                    } label: {
+                        Text("Delete")
+                            .frame(maxWidth: .infinity, minHeight: confirmationButtonMinHeight)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(ReadingComfortColors.alertFill(for: colorScheme, increasedContrast: true))
+                    .accessibilityIdentifier("confirmDeleteNoteButton")
+
+                    Button("Cancel", role: .cancel) {
+                        cancelPendingConfirmation()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: confirmationButtonMinHeight)
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("cancelDeleteNoteButton")
+                }
+            }
+            .padding(12)
+            .background(
+                ReadingComfortColors.cardSurface(for: colorScheme, increasedContrast: isHighContrast),
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(ReadingComfortColors.cardBorder(for: colorScheme, increasedContrast: true), lineWidth: 1.5)
+            )
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.bar)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("deleteNoteConfirmationBanner")
+            .onAppear {
+                _ = target
+                AccessibilityNotification.Announcement("Delete Note? This can't be undone.").post()
+            }
+        } else if let target = stepTimerPendingReset {
+            let suffix = timerIdentifierSuffix(for: target.step)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Reset Timer? This resets the step timer back to its original duration.")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.primary)
+                HStack(spacing: 12) {
+                    Button(role: .destructive) {
+                        commitPendingConfirmation()
+                    } label: {
+                        Text("Reset")
+                            .frame(maxWidth: .infinity, minHeight: confirmationButtonMinHeight)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(ReadingComfortColors.alertFill(for: colorScheme, increasedContrast: true))
+                    .accessibilityIdentifier("confirmResetTimerButton_\(suffix)")
+
+                    Button("Cancel", role: .cancel) {
+                        cancelPendingConfirmation()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: confirmationButtonMinHeight)
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("cancelResetTimerButton_\(suffix)")
+                }
+            }
+            .padding(12)
+            .background(
+                ReadingComfortColors.cardSurface(for: colorScheme, increasedContrast: isHighContrast),
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(ReadingComfortColors.cardBorder(for: colorScheme, increasedContrast: true), lineWidth: 1.5)
+            )
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.bar)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("resetTimerConfirmationBanner_\(suffix)")
+            .onAppear {
+                AccessibilityNotification.Announcement("Reset Timer?").post()
+            }
+        }
+    }
+
+    private func commitPendingConfirmation() {
+        if let target = annotationPendingDelete {
+            annotationPendingDelete = nil
+            Task {
+                switch target {
+                case .step(let annotation):
+                    await deleteStepAnnotation(annotation)
+                case .session(let annotation):
+                    await deleteSessionAnnotation(annotation)
+                }
+            }
+            return
+        }
+        if let target = stepTimerPendingReset {
+            stepTimerPendingReset = nil
+            Task {
+                await StepTimerActions.reset(
+                    timeKeeper: target.timeKeeper,
+                    step: target.step,
+                    sessionServerID: sessionServerID,
+                    modelContext: modelContext,
+                    appSession: appSession
+                )
+                if let sessionServerID {
+                    await refreshTimeKeepers(sessionServerID: sessionServerID)
+                }
+            }
+        }
+    }
+
+    private func cancelPendingConfirmation() {
+        annotationPendingDelete = nil
+        stepTimerPendingReset = nil
+    }
+
+    private func handleConfirmationTrigger(_ trigger: BenchCommandTrigger) -> Bool {
+        guard hasPendingConfirmation else { return false }
+        switch trigger {
+        case .confirm:
+            commitPendingConfirmation()
+            return true
+        case .cancel:
+            cancelPendingConfirmation()
+            return true
+        default:
+            return false
         }
     }
 
@@ -1301,6 +1556,100 @@ struct SessionDetailView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .safeAreaInset(edge: .top) {
+            pendingConfirmationBanner
+        }
+        .onKeyPress(keys: [.escape], phases: .down) { press in
+            guard hasPendingConfirmation, press.modifiers.isEmpty else { return .ignored }
+            cancelPendingConfirmation()
+            return .handled
+        }
+        .onKeyPress(phases: .down) { press in
+            guard hasPendingConfirmation,
+                  let trigger = benchInputConfig.resolveKeyPress(
+                      keyEquivalent: press.key,
+                      characters: press.characters,
+                      modifiers: press.modifiers,
+                      isTextFieldFocused: false
+                  ) else {
+                return .ignored
+            }
+            return handleConfirmationTrigger(trigger) ? .handled : .ignored
+        }
+        #if os(iOS)
+        .background(
+            BenchHardwareKeyInterceptor(
+                shouldHoldFirstResponder: hasPendingConfirmation && !isShowingBenchMode,
+                priorityNavigationKeys: [],
+                onRemappableKey: { key, modifiers in
+                    guard hasPendingConfirmation,
+                          let trigger = benchInputConfig.resolveRemappableKey(
+                              key,
+                              modifiers: modifiers,
+                              isTextFieldFocused: false
+                          ) else {
+                        return false
+                    }
+                    return handleConfirmationTrigger(trigger)
+                },
+                onCharacterKey: { character, characters, modifiers in
+                    guard hasPendingConfirmation,
+                          let trigger = benchInputConfig.resolveKeyPress(
+                              keyCharacter: character,
+                              characters: characters,
+                              modifiers: modifiers,
+                              isTextFieldFocused: false
+                          ) else {
+                        return false
+                    }
+                    return handleConfirmationTrigger(trigger)
+                },
+                onDirectTrigger: { trigger in
+                    handleConfirmationTrigger(trigger)
+                },
+                onEscape: {
+                    guard hasPendingConfirmation else { return false }
+                    cancelPendingConfirmation()
+                    return true
+                }
+            )
+            .frame(width: 1, height: 1)
+        )
+        #elseif os(macOS)
+        .background(
+            BenchHardwareKeyInterceptor(
+                onRemappableKey: { key, modifiers, _ in
+                    guard hasPendingConfirmation,
+                          let trigger = benchInputConfig.resolveRemappableKey(
+                              key,
+                              modifiers: modifiers,
+                              isTextFieldFocused: false
+                          ) else {
+                        return false
+                    }
+                    return handleConfirmationTrigger(trigger)
+                },
+                onEscape: { _ in
+                    guard hasPendingConfirmation else { return false }
+                    cancelPendingConfirmation()
+                    return true
+                }
+            )
+            .frame(width: 0, height: 0)
+        )
+        #endif
+        .onChange(of: hasPendingConfirmation) { _, active in
+            if active {
+                gameControllerTrigger.activate { trigger in
+                    _ = handleConfirmationTrigger(trigger)
+                }
+            } else {
+                gameControllerTrigger.deactivate()
+            }
+        }
+        .onDisappear {
+            gameControllerTrigger.deactivate()
+        }
         .task(id: highlightAnnotationServerID) {
             guard let highlightAnnotationServerID else { return }
             try? await Task.sleep(for: .milliseconds(300))
@@ -1425,6 +1774,7 @@ struct SessionDetailView: View {
         defer { isDeleting = false }
         do {
             try await appSession.makeSyncServices().sessionSync.delete(serverID: serverID)
+            checklistStore.clearSession(sessionClientID: sessionClientID, contextKey: checklistContextKey)
         } catch {
             errorMessage = error.userFacingMessage
             isShowingError = true

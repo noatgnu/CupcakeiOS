@@ -13,6 +13,7 @@
   "scan-a-reagent",
   "bench-mode",
   "bench-mode-commands",
+  "accessible-bench",
   "explore-instruments",
   "project-and-job",
   "describe-job-samples"

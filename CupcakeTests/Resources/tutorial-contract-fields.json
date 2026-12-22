@@ -86,5 +86,12 @@
   "metadata_columns": {
     "name": "string",
     "value": "string"
+  },
+  "bench_checklist": {
+    "id": "sessions",
+    "sessionId": "sessions",
+    "hasCheckedItems": "boolean",
+    "completedStepCount": "number",
+    "completedReagentCount": "number"
   }
 }

@@ -560,10 +560,13 @@ final class WatchBenchSyncManager {
         let languageCode = UserDefaults.standard.string(forKey: "spokenLanguageCode") ?? Locale.current.identifier
         let engineKind = appSession.transcriptionEngineOverride ?? TranscriptionEngineFactory.selectedEngineKind
         let engine = TranscriptionEngineFactory.makeEngine(kind: engineKind)
-        let vocab = TranscriptionVocabularyStore.currentTexts()
+        let vocabularyContext = appSession.modelContainer.mainContext
+        let vocab = protocolVocabulary(for: action, context: vocabularyContext)
         if let result = try? await engine.transcribe(fileURL: fileURL, languageCode: languageCode, vocabulary: vocab),
            !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            vttTranscription = result.segments.isEmpty ? result.text : WebVTTFormatter.format(segments: result.segments)
+            let text = DictationTerms.normalized(result.text, vocabulary: vocab, in: vocabularyContext)
+            let segments = DictationTerms.normalized(result.segments, vocabulary: vocab, in: vocabularyContext)
+            vttTranscription = segments.isEmpty ? text : WebVTTFormatter.format(segments: segments)
             language = Locale(identifier: languageCode).language.languageCode?.identifier
         }
         guard let clientID = try? await services.stepAnnotationSync.createAudioAnnotation(
@@ -585,6 +588,31 @@ final class WatchBenchSyncManager {
                 try? await services.outboxSync.enqueueCreateStepAudioAnnotation(clientID: clientID)
             }
         }
+    }
+
+    private func protocolVocabulary(for action: WatchBenchAction, context: ModelContext) -> [String] {
+        let allSessions = (try? context.fetch(FetchDescriptor<CachedSession>())) ?? []
+        guard let session = allSessions.first(where: { $0.clientID == action.sessionClientID }) else {
+            return DictationTerms.globalTexts(in: context)
+        }
+        let allProtocols = (try? context.fetch(FetchDescriptor<CachedProtocol>())) ?? []
+        let byClientID = Dictionary(allProtocols.map { ($0.clientID, $0) }, uniquingKeysWith: { first, _ in first })
+        let byServerID: [Int64: CachedProtocol] = Dictionary(
+            allProtocols.compactMap { p in p.serverID.map { ($0, p) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let protocols = resolveProtocols(for: session, byClientID: byClientID, byServerID: byServerID)
+        let currentStep = protocols
+            .flatMap(\.sections)
+            .flatMap(\.steps)
+            .first { $0.clientID == action.stepClientID }
+        let automatic = ProtocolTranscriptionContext.vocabulary(
+            protocols: protocols,
+            stepReagents: (try? context.fetch(FetchDescriptor<CachedStepReagent>())) ?? [],
+            reagents: (try? context.fetch(FetchDescriptor<CachedReagent>())) ?? [],
+            currentStep: currentStep
+        )
+        return DictationTerms.vocabulary(in: context, protocols: protocols, session: session, automatic: automatic)
     }
 
     private func updateSessionStepCursor(sessionClientID: UUID, activeStepIndex: Int, context: ModelContext) {

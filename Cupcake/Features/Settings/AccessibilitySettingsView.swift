@@ -106,5 +106,6 @@ struct AccessibilitySettingsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Accessibility")
+        .tutorialScreen("accessibilitySettings")
     }
 }

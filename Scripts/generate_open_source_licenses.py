@@ -8,6 +8,10 @@ LICENSE_FILE_NAMES = ["LICENSE", "LICENSE.txt", "LICENSE.md", "LICENCE", "COPYIN
 
 
 def detect_license(text):
+    if "Permission to use, copy, modify, distribute and sell these word" in text:
+        return "SCOWL", "SCOWL License", "http://wordlist.aspell.net/scowl-readme/"
+    if "SIL OPEN FONT LICENSE" in text:
+        return "OFL-1.1", "SIL Open Font License 1.1", "https://openfontlicense.org"
     if "Apache License" in text and "Version 2.0" in text:
         return "Apache-2.0", "Apache License 2.0", "https://www.apache.org/licenses/LICENSE-2.0"
     if "Permission is hereby granted, free of charge" in text:
@@ -18,8 +22,6 @@ def detect_license(text):
         return "BSD-2-Clause", "BSD 2-Clause License", "https://opensource.org/license/bsd-2-clause"
     if "Mozilla Public License" in text and "2.0" in text:
         return "MPL-2.0", "Mozilla Public License 2.0", "https://www.mozilla.org/MPL/2.0/"
-    if "SIL OPEN FONT LICENSE" in text:
-        return "OFL-1.1", "SIL Open Font License 1.1", "https://openfontlicense.org"
     return "LicenseRef", "License", None
 
 

@@ -1,4 +1,5 @@
 import CupcakeTranscription
+import SwiftData
 import SwiftUI
 
 struct TranscriptionSettingsView: View {
@@ -14,8 +15,6 @@ struct TranscriptionSettingsView: View {
     @State private var errorMessage: String?
     @State private var isShowingError = false
 
-    @State private var vocabularyTerms: [TranscriptionVocabularyTerm] = TranscriptionVocabularyStore.allTerms()
-    @State private var newTermText = ""
 
     @AppStorage(BenchWakeWordModelStore.enabledDefaultsKey) private var wakeWordEnabled = false
     @AppStorage(BenchWakeWordModelStore.phraseDefaultsKey) private var wakeWordPhrase = BenchWakeWordModelStore.defaultPhrase
@@ -80,7 +79,7 @@ struct TranscriptionSettingsView: View {
                 } header: {
                     Text("This Instance")
                 } footer: {
-                    Text("Downloaded models and custom vocabulary are shared across all instances; only which engine is active can differ per instance.")
+                    Text("Downloaded models are shared across all instances; only which engine is active can differ per instance.")
                 }
             }
 
@@ -185,37 +184,17 @@ struct TranscriptionSettingsView: View {
                 Text("Generate a printable PDF sheet of 8 QR command cards for zero-battery, noise-immune control in Bench Mode Scan Stand.")
             }
 
-            Section("Custom Vocabulary") {
-                HStack {
-                    TextField("Add a term (e.g. cryo-EM, Rab10 GTPase)", text: $newTermText)
-                        .accessibilityIdentifier("newVocabularyTermField")
-                    Button("Add") {
-                        addTerm()
-                    }
-                    .disabled(newTermText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("addVocabularyTermButton")
-                }
-                ForEach(vocabularyTerms) { term in
-                    HStack {
-                        Text(term.text)
-                        Spacer()
-                        Button {
-                            removeTerm(term)
-                        } label: {
-                            Image(systemName: "minus.circle")
-                                .accessibleTapTarget()
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Remove \(term.text)")
-                        .accessibilityIdentifier("removeVocabularyTermButton_\(term.text)")
-                        .help("Remove Term")
-                    }
-                }
-            }
+            DictationTermsSection(
+                parent: .global,
+                title: "My Dictation Terms",
+                footer: "Your own terms, used in every session. Add terms to a project or protocol to share them with everyone working on it."
+            )
+            .modelContainer(appSession.modelContainer)
         }
         .formStyle(.grouped)
         .navigationTitle("Transcription")
         .task { await loadModelsIfNeeded() }
+        .task { await DictationTerms.importDeviceListIfNeeded(context: appSession.modelContainer.mainContext, appSession: appSession) }
         .alert("Couldn't complete", isPresented: $isShowingError) {
             Button("OK") {}
         } message: {
@@ -300,17 +279,6 @@ struct TranscriptionSettingsView: View {
     private func deleteModel(_ variant: String) {
         WhisperModelStore.markDeleted(variant)
         downloadedVariants = WhisperModelStore.knownDownloadedVariants
-    }
-
-    private func addTerm() {
-        TranscriptionVocabularyStore.add(newTermText)
-        vocabularyTerms = TranscriptionVocabularyStore.allTerms()
-        newTermText = ""
-    }
-
-    private func removeTerm(_ term: TranscriptionVocabularyTerm) {
-        TranscriptionVocabularyStore.remove(id: term.id)
-        vocabularyTerms = TranscriptionVocabularyStore.allTerms()
     }
 
     private func downloadWakeWordModel() async {

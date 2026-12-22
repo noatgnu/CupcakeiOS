@@ -111,6 +111,12 @@ struct SyncIssuesView: View {
                 return "Set session value"
             }
             return "Set \(payload.columnName) to \(payload.value)"
+        case .createTranscriptionTerm:
+            return "Add dictation term"
+        case .updateTranscriptionTerm:
+            return "Update dictation term"
+        case .deleteTranscriptionTerm:
+            return "Remove dictation term"
         }
     }
 

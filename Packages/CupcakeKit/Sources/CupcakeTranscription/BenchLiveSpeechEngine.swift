@@ -62,7 +62,7 @@ public final class BenchLiveSpeechEngine {
             request.shouldReportPartialResults = true
             request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
             if !vocabulary.isEmpty {
-                request.contextualStrings = Array(vocabulary.prefix(100))
+                request.contextualStrings = TranscriptionHints.appleContextualStrings(vocabulary)
             }
 
             let engine = AVAudioEngine()

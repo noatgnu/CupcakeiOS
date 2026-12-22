@@ -826,6 +826,72 @@ struct NotebookBackupRestoreTests {
         }
     }
 
+    @Test func dictationTermsSurviveBackupAndRestoreWithTheirParentsAndQueuedChanges() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-terms-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceStoreURL = root.appendingPathComponent("TermsSource.store")
+        var projectID = UUID()
+        var protocolID = UUID()
+        var localTermID = UUID()
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
+            let context = ModelContext(container)
+            let project = CachedProject(serverID: 101, projectName: "LRRK2 study")
+            let protocolModel = CachedProtocol(protocolTitle: "Rab10 blot", enabled: true)
+            projectID = project.clientID
+            protocolID = protocolModel.clientID
+            context.insert(project)
+            context.insert(protocolModel)
+            context.insert(CachedTranscriptionTerm(serverID: 701, text: "RAB8A", spokenForm: "rab eight a", scope: .global))
+            context.insert(CachedTranscriptionTerm(serverID: 702, text: "LRRK2", spokenForm: "lark two", scope: .project, projectServerID: 101, canEdit: false, pendingUpdate: true))
+            let local = CachedTranscriptionTerm(text: "Superdex 75", scope: .protocol, protocolClientID: protocolModel.clientID)
+            localTermID = local.clientID
+            context.insert(local)
+            context.insert(CachedTranscriptionTerm(text: "Orphan", scope: .project, projectClientID: UUID()))
+            context.insert(OutboxEntry(
+                operationType: OutboxOperationType.createTranscriptionTerm.rawValue,
+                payloadJSON: Data(),
+                relatedClientID: local.clientID,
+                sequence: 1
+            ))
+            try context.save()
+        }
+        let payloadURL = root.appendingPathComponent("terms.payload")
+        let backupURL = root.appendingPathComponent("terms.cupcakebackup")
+        try NotebookBackupSnapshot.writeSupportedPayload(from: sourceStoreURL, to: payloadURL, appVersion: "1.0")
+        try NotebookBackupEnvelope.encrypt(from: payloadURL, to: backupURL, passphrase: "dictation terms passphrase")
+        let restored = try NotebookBackupRestore.restore(
+            from: backupURL,
+            passphrase: "dictation terms passphrase",
+            into: root.appendingPathComponent("Restored", isDirectory: true)
+        )
+        defer { PendingAnnotationFileStorage.removeContext(restored.metadata.summary.attachmentContextKey) }
+
+        let paused = try #require(restored.metadata.pausedPendingOperations.first)
+        #expect(paused.operation == OutboxOperationType.createTranscriptionTerm.rawValue)
+        #expect(paused.relatedId == localTermID.uuidString.lowercased())
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
+            let context = ModelContext(container)
+            let terms = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<CachedTranscriptionTerm>()).map { ($0.text, $0) })
+            #expect(terms.count == 3)
+            #expect(terms["Orphan"] == nil)
+            #expect(terms["RAB8A"]?.scope == .global)
+            #expect(terms["RAB8A"]?.spokenForm == "rab eight a")
+            #expect(terms["RAB8A"]?.serverID == 701)
+            #expect(terms["LRRK2"]?.projectClientID == projectID)
+            #expect(terms["LRRK2"]?.projectServerID == 101)
+            #expect(terms["LRRK2"]?.canEdit == false)
+            #expect(terms["LRRK2"]?.pendingUpdate == true)
+            #expect(terms["Superdex 75"]?.clientID == localTermID)
+            #expect(terms["Superdex 75"]?.protocolClientID == protocolID)
+            #expect(terms["Superdex 75"]?.serverID == nil)
+        }
+    }
+
     private func createMinimalEncryptedBackup(in root: URL, passphrase: String) throws -> URL {
         let sourceStoreURL = root.appendingPathComponent("MinimalSource-\(UUID().uuidString).store")
         try autoreleasepool {
@@ -925,5 +991,70 @@ struct NotebookBackupRestoreTests {
             #expect(try Data(contentsOf: imageURL).count > 0)
             #expect(try Data(contentsOf: audioURL).count > 0)
         }
+    }
+
+    @Test func backupExportAndRestoreRoundTripPreservesChecklistProgressAndDropsUnknownIDs() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-checklist-rt-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let suiteName = "cupcake-checklist-rt-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let checklistStore = BenchChecklistStore(defaults: defaults)
+
+        let sourceStoreURL = root.appendingPathComponent("SourceChecklist.store")
+        let sourceContextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: sourceStoreURL.lastPathComponent)
+        let sessionID = UUID()
+        let stepID = UUID()
+        let stepReagentID = UUID()
+        let strayStepID = UUID()
+
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
+            let ctx = ModelContext(container)
+            let proto = CachedProtocol(protocolTitle: "Prep", enabled: true)
+            let section = CachedProtocolSection(sectionDescription: "Step 1", order: 0, protocolModel: proto)
+            let step = CachedProtocolStep(clientID: stepID, stepDescription: "Mix", order: 0, section: section)
+            proto.sections = [section]
+            section.steps = [step]
+            let reagent = CachedReagent(name: "Tris", unit: "mL")
+            let stepReagent = CachedStepReagent(clientID: stepReagentID, stepClientID: stepID, reagentClientID: reagent.clientID, quantity: 5)
+            let session = CachedSession(clientID: sessionID, name: "Run 1", enabled: true, isRunning: nil, status: "active", protocolClientIDs: [proto.clientID])
+            ctx.insert(proto)
+            ctx.insert(reagent)
+            ctx.insert(stepReagent)
+            ctx.insert(session)
+            try ctx.save()
+        }
+
+        checklistStore.setStepCompleted(true, sessionClientID: sessionID, stepClientID: stepID, contextKey: sourceContextKey)
+        checklistStore.setStepCompleted(true, sessionClientID: sessionID, stepClientID: strayStepID, contextKey: sourceContextKey)
+        checklistStore.setReagentCompleted(true, sessionClientID: sessionID, stepReagentClientID: stepReagentID, contextKey: sourceContextKey)
+
+        let payloadURL = root.appendingPathComponent("payload.bin")
+        let backupURL = root.appendingPathComponent("checklist.cupcakebackup")
+        try NotebookBackupSnapshot.writeSupportedPayload(
+            from: sourceStoreURL,
+            to: payloadURL,
+            appVersion: "1.3.0",
+            attachmentContextKey: sourceContextKey,
+            checklistStore: checklistStore
+        )
+        try NotebookBackupEnvelope.encrypt(from: payloadURL, to: backupURL, passphrase: "test-checklist-passphrase")
+
+        let restoredDir = root.appendingPathComponent("restored", isDirectory: true)
+        let restored = try NotebookBackupRestore.restore(
+            from: backupURL,
+            passphrase: "test-checklist-passphrase",
+            into: restoredDir,
+            checklistStore: checklistStore
+        )
+        let restoredKey = restored.metadata.summary.attachmentContextKey
+        #expect(checklistStore.isStepCompleted(sessionClientID: sessionID, stepClientID: stepID, contextKey: restoredKey) == true)
+        #expect(checklistStore.isStepCompleted(sessionClientID: sessionID, stepClientID: strayStepID, contextKey: restoredKey) == false)
+        #expect(checklistStore.isReagentCompleted(sessionClientID: sessionID, stepReagentClientID: stepReagentID, contextKey: restoredKey) == true)
+        #expect(checklistStore.hasAnyCheckedItems(sessionClientID: sessionID, contextKey: "other-instance") == false)
     }
 }

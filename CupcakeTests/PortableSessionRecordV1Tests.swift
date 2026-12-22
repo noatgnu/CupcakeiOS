@@ -33,4 +33,35 @@ struct PortableSessionRecordV1Tests {
             try PortableSessionRecordV1.decode(line: Data(damaged.utf8))
         }
     }
+
+    @Test @MainActor
+    func encodesAndValidatesOptionalChecklistProgressFields() throws {
+        let stepID = "10000000-0000-4000-8000-000000000015"
+        let reagentID = "10000000-0000-4000-8000-000000000019"
+        let session = CachedSession(
+            name: "Checklist Session",
+            enabled: true,
+            isRunning: nil,
+            status: "active"
+        )
+
+        let emptyRecord = try PortableSessionRecordV1(exporting: session)
+        #expect(emptyRecord.completedStepIds == nil)
+        #expect(emptyRecord.completedStepReagentIds == nil)
+
+        let populated = try PortableSessionRecordV1(
+            exporting: session,
+            completedStepIDs: [stepID.uppercased()],
+            completedStepReagentIDs: [reagentID]
+        )
+        #expect(populated.completedStepIds == [stepID])
+        #expect(populated.completedStepReagentIds == [reagentID])
+        let decoded = try PortableSessionRecordV1.decode(line: JSONEncoder().encode(populated))
+        #expect(decoded == populated)
+
+        let badJSON = #"{"id":"00000000-0000-4000-8000-000000000001","enabled":true,"status":"active","createdAtUnixMs":0,"protocolIds":[],"completedStepIds":["not-a-uuid"],"source":{"protocolServerIds":[]}}"#
+        #expect(throws: PortableSessionRecordV1.ValidationError.invalidIdentifier) {
+            try PortableSessionRecordV1.decode(line: Data(badJSON.utf8))
+        }
+    }
 }

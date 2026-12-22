@@ -136,6 +136,30 @@ struct BenchInputSettingsTests {
         )
         #expect(
             config.resolveKeyPress(
+                keyCharacter: BenchRemappableKey.f21.character,
+                characters: String(BenchRemappableKey.f21.character),
+                modifiers: [],
+                isTextFieldFocused: true
+            ) == .toggleStepComplete
+        )
+        #expect(
+            config.resolveKeyPress(
+                keyCharacter: BenchRemappableKey.f22.character,
+                characters: String(BenchRemappableKey.f22.character),
+                modifiers: [],
+                isTextFieldFocused: true
+            ) == .markReagentDone
+        )
+        #expect(
+            config.resolveKeyPress(
+                keyCharacter: BenchRemappableKey.f23.character,
+                characters: String(BenchRemappableKey.f23.character),
+                modifiers: [],
+                isTextFieldFocused: true
+            ) == .toggleFocusMode
+        )
+        #expect(
+            config.resolveKeyPress(
                 keyCharacter: BenchRemappableKey.f24.character,
                 characters: String(BenchRemappableKey.f24.character),
                 modifiers: [],
@@ -230,8 +254,7 @@ struct BenchInputSettingsTests {
             textField.removeFromSuperview()
         }
 
-        try? await Task.sleep(for: .milliseconds(150))
-        #expect(catcher.isFirstResponder == true)
+        #expect(await Self.waitUntil { catcher.isFirstResponder })
 
         catcher.shouldHoldFirstResponder = false
         _ = textField.becomeFirstResponder()
@@ -241,8 +264,7 @@ struct BenchInputSettingsTests {
         catcher.shouldHoldFirstResponder = true
         _ = textField.resignFirstResponder()
         NotificationCenter.default.post(name: UITextField.textDidEndEditingNotification, object: textField)
-        try? await Task.sleep(for: .milliseconds(150))
-        #expect(catcher.isFirstResponder == true)
+        #expect(await Self.waitUntil { catcher.isFirstResponder })
 
         var receivedKeys: [BenchRemappableKey] = []
         var escaped = false
@@ -260,6 +282,16 @@ struct BenchInputSettingsTests {
         #expect(catcher.handleHIDKey(usage: .keyboardEscape, charactersIgnoringModifiers: "", modifierFlags: []) == true)
         #expect(receivedKeys == [.f15, .f13, .pageDown])
         #expect(escaped == true)
+    }
+
+    private static func waitUntil(deadline: Duration = .seconds(3), _ condition: () -> Bool) async -> Bool {
+        let clock = ContinuousClock()
+        let end = clock.now.advanced(by: deadline)
+        while !condition() {
+            guard clock.now < end else { return false }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return true
     }
     #endif
 
@@ -292,5 +324,51 @@ struct BenchInputSettingsTests {
         #expect(AccessibleTapTargetMetrics.benchPrimaryControlHeight(largerTargets: true) > AccessibleTapTargetMetrics.benchPrimaryControlHeight(largerTargets: false))
         #expect(AccessibleTapTargetMetrics.benchStepButtonSize(largerTargets: true) > AccessibleTapTargetMetrics.benchStepButtonSize(largerTargets: false))
         #expect(AccessibleTapTargetMetrics.denseRowActionHeight(largerTargets: true) > AccessibleTapTargetMetrics.denseRowActionHeight(largerTargets: false))
+    }
+
+    @Test
+    func checklistStorePersistsStepAndReagentProgressAcrossReload() {
+        let suiteName = "BenchChecklistStoreTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let sessionID = UUID()
+        let stepA = UUID()
+        let stepB = UUID()
+        let reagentA = UUID()
+
+        let store = BenchChecklistStore(defaults: defaults)
+        #expect(store.hasAnyCheckedItems(sessionClientID: sessionID) == false)
+
+        #expect(store.toggleStep(sessionClientID: sessionID, stepClientID: stepA) == true)
+        #expect(store.toggleReagent(sessionClientID: sessionID, stepReagentClientID: reagentA) == true)
+        #expect(store.isStepCompleted(sessionClientID: sessionID, stepClientID: stepA) == true)
+        #expect(store.isReagentCompleted(sessionClientID: sessionID, stepReagentClientID: reagentA) == true)
+        #expect(store.completedStepCount(sessionClientID: sessionID, stepClientIDs: [stepA, stepB]) == 1)
+        #expect(store.completedReagentCount(sessionClientID: sessionID, reagentClientIDs: [reagentA]) == 1)
+        #expect(store.hasAnyCheckedItems(sessionClientID: sessionID) == true)
+
+        let reloaded = BenchChecklistStore(defaults: defaults)
+        #expect(reloaded.isStepCompleted(sessionClientID: sessionID, stepClientID: stepA) == true)
+        #expect(reloaded.isStepCompleted(sessionClientID: sessionID, stepClientID: stepB) == false)
+        #expect(reloaded.isReagentCompleted(sessionClientID: sessionID, stepReagentClientID: reagentA) == true)
+
+        #expect(reloaded.toggleStep(sessionClientID: sessionID, stepClientID: stepA) == false)
+        #expect(reloaded.hasAnyCheckedItems(sessionClientID: sessionID) == true)
+        reloaded.clearSession(sessionClientID: sessionID)
+        #expect(reloaded.hasAnyCheckedItems(sessionClientID: sessionID) == false)
+
+        store.reload()
+        #expect(store.hasAnyCheckedItems(sessionClientID: sessionID) == false)
+
+        store.setStepCompleted(true, sessionClientID: sessionID, stepClientID: stepA, contextKey: "server-a")
+        store.setStepCompleted(true, sessionClientID: sessionID, stepClientID: stepB, contextKey: "server-b")
+        #expect(store.isStepCompleted(sessionClientID: sessionID, stepClientID: stepA, contextKey: "server-a") == true)
+        #expect(store.isStepCompleted(sessionClientID: sessionID, stepClientID: stepB, contextKey: "server-a") == false)
+        #expect(store.isStepCompleted(sessionClientID: sessionID, stepClientID: stepB, contextKey: "server-b") == true)
+
+        store.clearContext("server-a")
+        #expect(store.hasAnyCheckedItems(sessionClientID: sessionID, contextKey: "server-a") == false)
+        #expect(store.isStepCompleted(sessionClientID: sessionID, stepClientID: stepB, contextKey: "server-b") == true)
     }
 }

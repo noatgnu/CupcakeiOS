@@ -19,19 +19,37 @@ enum TutorialCompletionEvaluator {
         _ completion: TutorialCompletion,
         visibleScreens: Set<String>,
         baselineCount: Int?,
-        in modelContainer: ModelContainer
+        in modelContainer: ModelContainer,
+        checklistContextKey: String = PendingAnnotationFileStorage.contextKey(forStoreFileName: TutorialNotebook.storeFileName)
     ) -> Bool {
         switch completion {
         case .screenVisible(let screen):
             return visibleScreens.contains(screen)
         case .recordExists(let entity, let whereConditions):
-            return countMatching(entity: entity, whereConditions: whereConditions, in: modelContainer) >= 1
+            return countMatching(
+                entity: entity,
+                whereConditions: whereConditions,
+                in: modelContainer,
+                checklistContextKey: checklistContextKey
+            ) >= 1
         case .recordCount(let entity, let whereConditions, let delta):
-            let current = countMatching(entity: entity, whereConditions: whereConditions, in: modelContainer)
+            let current = countMatching(
+                entity: entity,
+                whereConditions: whereConditions,
+                in: modelContainer,
+                checklistContextKey: checklistContextKey
+            )
             let baseline = baselineCount ?? current
             return (current - baseline) >= delta
         case .fieldEquals(let entity, let id, let field, let value):
-            return fieldEquals(entity: entity, id: id, field: field, value: value, in: modelContainer)
+            return fieldEquals(
+                entity: entity,
+                id: id,
+                field: field,
+                value: value,
+                in: modelContainer,
+                checklistContextKey: checklistContextKey
+            )
         case .manual:
             return false
         }
@@ -40,9 +58,10 @@ enum TutorialCompletionEvaluator {
     static func countMatching(
         entity: String,
         whereConditions: [String: TutorialPredicate],
-        in modelContainer: ModelContainer
+        in modelContainer: ModelContainer,
+        checklistContextKey: String = PendingAnnotationFileStorage.contextKey(forStoreFileName: TutorialNotebook.storeFileName)
     ) -> Int {
-        let records = fetchRecordSnapshots(entity: entity, in: modelContainer)
+        let records = fetchRecordSnapshots(entity: entity, in: modelContainer, checklistContextKey: checklistContextKey)
         return records.filter { matchesAll($0, conditions: whereConditions) }.count
     }
 
@@ -51,10 +70,11 @@ enum TutorialCompletionEvaluator {
         id: String,
         field: String,
         value: TutorialFieldValue,
-        in modelContainer: ModelContainer
+        in modelContainer: ModelContainer,
+        checklistContextKey: String
     ) -> Bool {
         let normalizedTargetID = id.lowercased()
-        let records = fetchRecordSnapshots(entity: entity, in: modelContainer)
+        let records = fetchRecordSnapshots(entity: entity, in: modelContainer, checklistContextKey: checklistContextKey)
         guard let target = records.first(where: { $0["id"] == .scalar(.string(normalizedTargetID)) }) else {
             return false
         }
@@ -103,7 +123,8 @@ enum TutorialCompletionEvaluator {
 
     private static func fetchRecordSnapshots(
         entity: String,
-        in modelContainer: ModelContainer
+        in modelContainer: ModelContainer,
+        checklistContextKey: String
     ) -> [[String: FieldLookupResult]] {
         let context = ModelContext(modelContainer)
         switch entity {
@@ -290,6 +311,16 @@ enum TutorialCompletionEvaluator {
                     map["value"] = .scalar(.string(value))
                 }
                 return map
+            }
+        case "bench_checklist":
+            return BenchChecklistStore.shared.sessions(for: checklistContextKey).map { sessionID, progress in
+                [
+                    "id": .scalar(.string(sessionID.lowercased())),
+                    "sessionId": .scalar(.string(sessionID.lowercased())),
+                    "hasCheckedItems": .scalar(.bool(!progress.isEmpty)),
+                    "completedStepCount": .scalar(.number(Double(progress.completedStepIDs.count))),
+                    "completedReagentCount": .scalar(.number(Double(progress.completedReagentIDs.count))),
+                ]
             }
         default:
             return []

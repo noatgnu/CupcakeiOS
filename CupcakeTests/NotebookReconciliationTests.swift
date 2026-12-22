@@ -970,4 +970,115 @@ struct NotebookReconciliationTests {
         #expect(applied.discardedOperationCount == 1)
         #expect(applied.updatedMetadata.pausedPendingOperations.count == 2)
     }
+
+    @Test func reconciliationRemapsChecklistProgressForRecreatedSessionAndRenumberedSteps() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-reconcile-checklist-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let suiteName = "cupcake-reconcile-checklist-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let checklistStore = BenchChecklistStore(defaults: defaults)
+
+        let targetInstance = KnownInstance(label: "Lab", baseURLString: "https://lab.example.org", lastUsername: "jane.doe")
+        let targetStoreURL = root.appendingPathComponent(targetInstance.storeFileName)
+        let targetContextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: targetInstance.storeFileName)
+        let restoredID = UUID()
+        let restoredStoreName = RestoredNotebookSummary.storeFileName(for: restoredID)
+        let restoredStoreURL = root.appendingPathComponent(restoredStoreName)
+        let restoredContextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: restoredStoreName)
+
+        let protocolID = UUID()
+        let restoredStepID = UUID()
+        let targetStepID = UUID()
+        let restoredStepReagentID = UUID()
+        let targetStepReagentID = UUID()
+        let unmappedStepID = UUID()
+        let originalSessionID = UUID()
+        let noteID = UUID()
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+
+        try autoreleasepool {
+            let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restoredStoreURL)]))
+            let proto = CachedProtocol(clientID: protocolID, serverID: 9, protocolTitle: "Lysis", enabled: true)
+            let sec = CachedProtocolSection(serverID: 19, order: 0, protocolModel: proto)
+            let step = CachedProtocolStep(clientID: restoredStepID, serverID: 29, stepDescription: "Mix", order: 0, section: sec)
+            let unmappedStep = CachedProtocolStep(clientID: unmappedStepID, serverID: 30, stepDescription: "Removed", order: 1, section: sec)
+            proto.sections = [sec]
+            sec.steps = [step, unmappedStep]
+            let reagent = CachedReagent(serverID: 40, name: "Buffer", unit: "mL")
+            let sr = CachedStepReagent(clientID: restoredStepReagentID, serverID: 50, stepClientID: restoredStepID, reagentClientID: reagent.clientID, quantity: 5)
+            ctx.insert(proto)
+            ctx.insert(reagent)
+            ctx.insert(sr)
+            ctx.insert(CachedSession(clientID: originalSessionID, serverID: 501, name: "Original", enabled: true, isRunning: nil, status: "active", protocolServerIDs: [9], protocolClientIDs: [protocolID]))
+            ctx.insert(CachedStepAnnotation(clientID: noteID, sessionClientID: originalSessionID, stepClientID: restoredStepID, annotationText: "Done", annotationType: "text"))
+            try ctx.save()
+        }
+
+        try autoreleasepool {
+            let ctx = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: targetStoreURL)]))
+            let proto = CachedProtocol(clientID: protocolID, serverID: 9, protocolTitle: "Lysis", enabled: true)
+            let sec = CachedProtocolSection(serverID: 19, order: 0, protocolModel: proto)
+            let step = CachedProtocolStep(clientID: targetStepID, serverID: 29, stepDescription: "Mix", order: 0, section: sec)
+            proto.sections = [sec]
+            sec.steps = [step]
+            let reagent = CachedReagent(serverID: 40, name: "Buffer", unit: "mL")
+            let sr = CachedStepReagent(clientID: targetStepReagentID, serverID: 50, stepClientID: targetStepID, reagentClientID: reagent.clientID, quantity: 5)
+            ctx.insert(proto)
+            ctx.insert(reagent)
+            ctx.insert(sr)
+            try ctx.save()
+        }
+
+        checklistStore.setStepCompleted(true, sessionClientID: originalSessionID, stepClientID: restoredStepID, contextKey: restoredContextKey)
+        checklistStore.setStepCompleted(true, sessionClientID: originalSessionID, stepClientID: unmappedStepID, contextKey: restoredContextKey)
+        checklistStore.setReagentCompleted(true, sessionClientID: originalSessionID, stepReagentClientID: restoredStepReagentID, contextKey: restoredContextKey)
+
+        let recreatedSession = CachedSession(clientID: originalSessionID, serverID: 501, name: "Original", enabled: true, isRunning: nil, status: "active", protocolServerIDs: [9], protocolClientIDs: [protocolID])
+        let recreation = NotebookReconciliation.recreation(restoredID: restoredID, session: recreatedSession)
+        let noteOp = try PortablePendingOperationV1(exporting: OutboxEntry(
+            operationType: OutboxOperationType.createTextAnnotation.rawValue,
+            payloadJSON: Data("{}".utf8),
+            relatedClientID: noteID,
+            sequence: 1
+        ))
+        let relink = NotebookReconciliation.Relink(
+            parentClientID: recreation.newSessionClientID,
+            parent: .init(type: "session", id: 501, needsChange: false),
+            label: "New Session: \(recreation.name)",
+            replacedParent: .init(type: "session", id: 501, needsChange: true),
+            recreation: recreation
+        )
+        let metadata = RestoredNotebookMetadata(
+            id: restoredID,
+            label: "Restored",
+            storeFileName: restoredStoreName,
+            restoredAt: Date(),
+            sourcePlatform: .apple,
+            sourceAppVersion: "1.3.0",
+            sourceSchemaVersion: "1.0.0",
+            sourceBaseURL: "https://lab.example.org",
+            sourceUsername: "jane.doe",
+            excludedAttachmentIDs: [],
+            pausedPendingOperations: [noteOp],
+            recordCounts: ["pending_operations": 1]
+        )
+        try metadata.save(forStoreURL: restoredStoreURL)
+
+        let applied = try NotebookReconciliation.apply(
+            restoredMetadata: metadata,
+            restoredStoreURL: restoredStoreURL,
+            targetInstance: targetInstance,
+            targetStoreURL: targetStoreURL,
+            approvedOperationIDs: [recreation.operationID, noteOp.id],
+            relinks: [noteOp.id: relink],
+            checklistStore: checklistStore
+        )
+        #expect(applied.recreatedSessionCount == 1)
+        #expect(checklistStore.isStepCompleted(sessionClientID: recreation.newSessionClientID, stepClientID: targetStepID, contextKey: targetContextKey) == true)
+        #expect(checklistStore.isStepCompleted(sessionClientID: recreation.newSessionClientID, stepClientID: unmappedStepID, contextKey: targetContextKey) == false)
+        #expect(checklistStore.isReagentCompleted(sessionClientID: recreation.newSessionClientID, stepReagentClientID: targetStepReagentID, contextKey: targetContextKey) == true)
+    }
 }

@@ -41,7 +41,8 @@ struct HTMLText: View {
         let unscaled = unscaledPointSize
         #if os(iOS)
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
-        return UIFontMetrics(forTextStyle: .body).scaledValue(for: unscaled, compatibleWith: traits)
+        let textStyle: UIFont.TextStyle = unscaled >= 19 ? .title3 : .body
+        return UIFontMetrics(forTextStyle: textStyle).scaledValue(for: unscaled, compatibleWith: traits)
         #else
         return unscaled
         #endif
@@ -284,7 +285,8 @@ struct HTMLText: View {
                 base = UIFont(descriptor: italicDescriptor, size: unscaledPointSize)
             }
         }
-        return UIFontMetrics(forTextStyle: .body).scaledFont(for: base, compatibleWith: traits)
+        let textStyle: UIFont.TextStyle = unscaledPointSize >= 19 ? .title3 : .body
+        return UIFontMetrics(forTextStyle: textStyle).scaledFont(for: base, compatibleWith: traits)
     }
     #elseif os(macOS)
     typealias PlatformFont = NSFont

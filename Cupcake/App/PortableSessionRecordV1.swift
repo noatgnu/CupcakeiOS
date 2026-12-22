@@ -21,6 +21,8 @@ nonisolated struct PortableSessionRecordV1: Codable, Equatable {
     let status: String
     let createdAtUnixMs: Int64
     let protocolIds: [String]
+    let completedStepIds: [String]?
+    let completedStepReagentIds: [String]?
     var source: Source
 
     enum ValidationError: Error {
@@ -28,7 +30,12 @@ nonisolated struct PortableSessionRecordV1: Codable, Equatable {
         case invalidTimestamp
     }
 
-    init(exporting session: CachedSession, resolvedProtocols: [UUID] = []) throws {
+    init(
+        exporting session: CachedSession,
+        resolvedProtocols: [UUID] = [],
+        completedStepIDs: [String] = [],
+        completedStepReagentIDs: [String] = []
+    ) throws {
         guard let milliseconds = PortableRecordValuesV1.milliseconds(session.createdAt) else {
             throw ValidationError.invalidTimestamp
         }
@@ -46,6 +53,10 @@ nonisolated struct PortableSessionRecordV1: Codable, Equatable {
         var seen = Set(protocols)
         protocolIds = (protocols + resolvedProtocols.filter { seen.insert($0).inserted })
             .map { $0.uuidString.lowercased() }
+        let normalizedSteps = Array(Set(completedStepIDs.map { $0.lowercased() })).sorted()
+        let normalizedReagents = Array(Set(completedStepReagentIDs.map { $0.lowercased() })).sorted()
+        completedStepIds = normalizedSteps.isEmpty ? nil : normalizedSteps
+        completedStepReagentIds = normalizedReagents.isEmpty ? nil : normalizedReagents
         source = Source(
             serverId: session.serverID.map(String.init),
             uniqueId: session.uniqueID,
@@ -68,7 +79,8 @@ nonisolated struct PortableSessionRecordV1: Codable, Equatable {
         guard PortableRecordValuesV1.timestampRange.contains(createdAtUnixMs) else {
             throw ValidationError.invalidTimestamp
         }
-        guard ([id] + protocolIds).allSatisfy(PortableRecordValuesV1.isLocalID) else {
+        guard ([id] + protocolIds + (completedStepIds ?? []) + (completedStepReagentIds ?? []))
+            .allSatisfy(PortableRecordValuesV1.isLocalID) else {
             throw ValidationError.invalidIdentifier
         }
 

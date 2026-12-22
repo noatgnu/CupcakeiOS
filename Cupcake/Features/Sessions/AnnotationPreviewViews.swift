@@ -3,6 +3,7 @@ import CupcakeModels
 import CupcakeNetworking
 import CupcakeSync
 import CupcakeTranscription
+import SwiftData
 import SwiftUI
 
 #if canImport(UIKit)
@@ -301,6 +302,7 @@ private struct MediaAnnotationPreview: View {
     let loadData: () async throws -> (data: Data, suggestedFilename: String?)
 
     @Environment(AppSession.self) private var appSession
+    @Environment(\.modelContext) private var modelContext
     @State private var controller = MediaPlayerController()
     @State private var isLoading = false
     @State private var tempFileURL: URL?
@@ -527,14 +529,16 @@ private struct MediaAnnotationPreview: View {
             defer { try? FileManager.default.removeItem(at: url) }
             let engine = TranscriptionEngineFactory.makeEngine(kind: appSession.transcriptionEngineOverride ?? TranscriptionEngineFactory.selectedEngineKind)
             let languageCode = language ?? Locale.current.identifier
-            let vocabulary = TranscriptionVocabularyStore.currentTexts() + contextualVocabulary
+            let vocabulary = contextualVocabulary.isEmpty ? DictationTerms.globalTexts(in: modelContext) : contextualVocabulary
             var transcribed = try await engine.transcribe(fileURL: url, languageCode: languageCode, vocabulary: vocabulary)
             var usedUnprimedFallback = false
             if transcribed.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !vocabulary.isEmpty {
                 transcribed = try await engine.transcribe(fileURL: url, languageCode: languageCode, vocabulary: [])
                 usedUnprimedFallback = !transcribed.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
-            guard let vtt = await makeTranscriptVTT(text: transcribed.text, segments: transcribed.segments, mediaURL: url) else {
+            let normalizedText = DictationTerms.normalized(transcribed.text, vocabulary: vocabulary, in: modelContext)
+            let normalizedSegments = DictationTerms.normalized(transcribed.segments, vocabulary: vocabulary, in: modelContext)
+            guard let vtt = await makeTranscriptVTT(text: normalizedText, segments: normalizedSegments, mediaURL: url) else {
                 loadErrorMessage = "Retranscription produced no text, even without vocabulary hints. The recording may be silent, too quiet, or too short."
                 return
             }

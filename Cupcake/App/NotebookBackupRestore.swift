@@ -50,6 +50,7 @@ enum NotebookBackupRestore {
         "folder_annotations",
         "time_keepers",
         "pending_operations",
+        "transcription_terms",
     ]
 
     static func restore(
@@ -57,7 +58,8 @@ enum NotebookBackupRestore {
         passphrase: String,
         into storeDirectory: URL,
         label: String? = nil,
-        maximumPlaintextBytes: UInt64 = NotebookBackupEnvelope.maximumPayloadBytes
+        maximumPlaintextBytes: UInt64 = NotebookBackupEnvelope.maximumPayloadBytes,
+        checklistStore: BenchChecklistStore = .shared
     ) throws -> Result {
         let files = FileManager.default
         let sourceSize = try backupURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -107,6 +109,7 @@ enum NotebookBackupRestore {
         defer {
             if !published {
                 PendingAnnotationFileStorage.removeContext(contextKey)
+                checklistStore.clearContext(contextKey)
                 NotebookStoreUpdates.removeStoreFiles(at: finalStoreURL)
                 try? files.removeItem(at: RestoredNotebookMetadata.sidecarURL(forStoreURL: finalStoreURL))
             }
@@ -171,6 +174,23 @@ enum NotebookBackupRestore {
             recordCounts: decoded.counts
         )
         try metadata.save(forStoreURL: finalStoreURL)
+        let validStepIDs = Set(decoded.protocols.flatMap { $0.sections.flatMap { $0.steps.map(\.id) } })
+        let validStepReagentIDs = Set(decoded.stepReagents.map(\.id))
+        for session in decoded.sessions {
+            guard let sessionUUID = UUID(uuidString: session.id) else { continue }
+            let filteredSteps = Set((session.completedStepIds ?? []).map { $0.lowercased() }.filter { validStepIDs.contains($0) })
+            let filteredReagents = Set((session.completedStepReagentIds ?? []).map { $0.lowercased() }.filter { validStepReagentIDs.contains($0) })
+            if !filteredSteps.isEmpty || !filteredReagents.isEmpty {
+                checklistStore.setProgress(
+                    BenchSessionChecklistProgress(
+                        completedStepIDs: filteredSteps,
+                        completedReagentIDs: filteredReagents
+                    ),
+                    for: sessionUUID,
+                    contextKey: contextKey
+                )
+            }
+        }
         published = true
         return Result(storeURL: finalStoreURL, metadata: metadata)
     }
@@ -192,6 +212,7 @@ enum NotebookBackupRestore {
         let metadataTables: [PortableMetadataTableRecordV1]
         let metadataTableTemplates: [PortableMetadataTableTemplateRecordV1]
         let favouriteMetadataOptions: [PortableFavouriteMetadataOptionRecordV1]
+        let transcriptionTerms: [PortableTranscriptionTermRecordV1]
         let samplePools: [PortableSamplePoolRecordV1]
         let protocols: [PortableProtocolRecordV1]
         let protocolRatings: [PortableProtocolRatingRecordV1]
@@ -237,6 +258,7 @@ enum NotebookBackupRestore {
                 ("folder_annotations", folderAnnotations.count),
                 ("time_keepers", timeKeepers.count),
                 ("pending_operations", pendingOperations.count),
+                ("transcription_terms", transcriptionTerms.count),
             ]
             for (key, value) in pairs where value > 0 {
                 dict[key] = value
@@ -277,6 +299,7 @@ enum NotebookBackupRestore {
         let folderAnnotations = try readNDJSON("folder_annotations", in: extractedDir, decode: PortableFolderAnnotationRecordV1.decode)
         let timeKeepers = try readNDJSON("time_keepers", in: extractedDir, decode: PortableTimeKeeperRecordV1.decode)
         let pendingOperations = try readNDJSON("pending_operations", in: extractedDir, decode: PortablePendingOperationV1.decode)
+        let transcriptionTerms = try readNDJSON("transcription_terms", in: extractedDir, decode: PortableTranscriptionTermRecordV1.decode)
 
         let projectIDs = try uniqueIDs(projects.map(\.id))
         let labGroupIDs = try uniqueIDs(labGroups.map(\.id))
@@ -307,6 +330,7 @@ enum NotebookBackupRestore {
         _ = try uniqueIDs(timeKeepers.map(\.id))
         _ = try uniqueIDs(pendingOperations.map(\.id))
         _ = try uniqueIDs(provenance.map(\.id))
+        _ = try uniqueIDs(transcriptionTerms.map(\.id))
 
         guard labGroups.allSatisfy({ $0.parentGroupId.map(labGroupIDs.contains) != false }),
               storageObjects.allSatisfy({ $0.parentStorageObjectId.map(storageObjectIDs.contains) != false }),
@@ -321,7 +345,8 @@ enum NotebookBackupRestore {
               metadataTables.allSatisfy({ $0.instrumentJobId.map(instrumentJobIDs.contains) != false }),
               metadataTables.allSatisfy({ table in
                   table.sessionAnnotationId.map { id in annotations.contains { $0.id == id && $0.stepId == nil } } != false
-              }) else {
+              }),
+              transcriptionTerms.allSatisfy({ $0.projectId.map(projectIDs.contains) != false && $0.protocolId.map(protocolIDs.contains) != false }) else {
             throw Failure.danglingReference
         }
 
@@ -359,6 +384,7 @@ enum NotebookBackupRestore {
             metadataTables: metadataTables,
             metadataTableTemplates: metadataTableTemplates,
             favouriteMetadataOptions: favouriteMetadataOptions,
+            transcriptionTerms: transcriptionTerms,
             samplePools: samplePools,
             protocols: protocols,
             protocolRatings: protocolRatings,
@@ -752,6 +778,25 @@ enum NotebookBackupRestore {
                 labGroupName: record.labGroupName,
                 isGlobal: record.isGlobal,
                 pendingDeletion: record.pendingDeletion
+            ))
+        }
+
+        for record in decoded.transcriptionTerms {
+            guard let clientID = UUID(uuidString: record.id), let scope = record.termScope else { throw Failure.malformedBackup }
+            context.insert(CachedTranscriptionTerm(
+                clientID: clientID,
+                serverID: record.sourceServerId.flatMap(Int64.init),
+                text: record.text,
+                spokenForm: record.spokenForm,
+                scope: scope,
+                projectClientID: record.projectId.flatMap(UUID.init(uuidString:)),
+                projectServerID: record.projectServerId.flatMap(Int64.init),
+                protocolClientID: record.protocolId.flatMap(UUID.init(uuidString:)),
+                protocolServerID: record.protocolServerId.flatMap(Int64.init),
+                canEdit: record.canEdit,
+                pendingDeletion: record.pendingDeletion,
+                pendingUpdate: record.pendingUpdate,
+                createdAt: date(fromUnixMs: record.createdAtUnixMs)
             ))
         }
 

@@ -36,6 +36,7 @@ public actor OutboxService {
     private let timeKeeperSync: TimeKeeperSyncService?
     private let favouriteMetadataOptionSync: FavouriteMetadataOptionSyncService?
     private let metadataColumnSync: MetadataColumnSyncService?
+    private let transcriptionTermSync: TranscriptionTermSyncService?
     private let store: OutboxStore
 
     public init(
@@ -51,7 +52,8 @@ public actor OutboxService {
         instrumentJobSync: InstrumentJobSyncService,
         timeKeeperSync: TimeKeeperSyncService? = nil,
         favouriteMetadataOptionSync: FavouriteMetadataOptionSyncService? = nil,
-        metadataColumnSync: MetadataColumnSyncService? = nil
+        metadataColumnSync: MetadataColumnSyncService? = nil,
+        transcriptionTermSync: TranscriptionTermSyncService? = nil
     ) {
         self.protocolSync = protocolSync
         self.sessionSync = sessionSync
@@ -65,6 +67,7 @@ public actor OutboxService {
         self.timeKeeperSync = timeKeeperSync
         self.favouriteMetadataOptionSync = favouriteMetadataOptionSync
         self.metadataColumnSync = metadataColumnSync
+        self.transcriptionTermSync = transcriptionTermSync
         self.store = OutboxStore(modelContainer: modelContainer)
     }
 
@@ -184,6 +187,21 @@ public actor OutboxService {
     public func enqueueCreateFavouriteMetadataOption(clientID: UUID) async throws {
         let data = try JSONEncoder().encode(EmptyOutboxPayload())
         try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.createFavouriteMetadataOption.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
+    public func enqueueCreateTranscriptionTerm(clientID: UUID) async throws {
+        let data = try JSONEncoder().encode(EmptyOutboxPayload())
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.createTranscriptionTerm.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
+    public func enqueueUpdateTranscriptionTerm(clientID: UUID) async throws {
+        let data = try JSONEncoder().encode(EmptyOutboxPayload())
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.updateTranscriptionTerm.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
+    public func enqueueDeleteTranscriptionTerm(clientID: UUID, serverID: Int64) async throws {
+        let data = try JSONEncoder().encode(DeleteTranscriptionTermPayload(serverID: serverID))
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.deleteTranscriptionTerm.rawValue, payloadJSON: data, relatedClientID: clientID))
     }
 
     public func enqueueDeleteFavouriteMetadataOption(clientID: UUID, serverID: Int64) async throws {
@@ -382,6 +400,13 @@ public actor OutboxService {
         case .deleteFavouriteMetadataOption:
             let payload = try JSONDecoder().decode(DeleteFavouriteMetadataOptionPayload.self, from: entry.payloadJSON)
             try await favouriteMetadataOptionSync?.deleteFavourite(id: payload.serverID)
+        case .createTranscriptionTerm:
+            try await transcriptionTermSync?.syncLocallyCreatedTerm(clientID: entry.relatedClientID)
+        case .updateTranscriptionTerm:
+            try await transcriptionTermSync?.syncLocalUpdate(clientID: entry.relatedClientID)
+        case .deleteTranscriptionTerm:
+            let payload = try JSONDecoder().decode(DeleteTranscriptionTermPayload.self, from: entry.payloadJSON)
+            try await transcriptionTermSync?.deleteTerm(serverID: payload.serverID)
         case .updateMetadataColumnValue:
             var payload = try JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON)
             if let remappedID = remappedColumnIDs[payload.columnServerID] {
@@ -542,6 +567,9 @@ actor OutboxStore {
             return Set([row.sessionClientID, row.stepClientID].compactMap { $0 })
         case .setSessionAnnotationMetadataValue:
             return [id]
+        case .createTranscriptionTerm:
+            guard let row = try modelContext.fetch(FetchDescriptor<CachedTranscriptionTerm>(predicate: #Predicate { $0.clientID == id })).first else { return [] }
+            return Set([row.projectClientID, row.protocolClientID].compactMap { $0 })
         default:
             return []
         }

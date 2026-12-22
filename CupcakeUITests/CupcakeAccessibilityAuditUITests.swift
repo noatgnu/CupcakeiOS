@@ -271,6 +271,12 @@ final class CupcakeAccessibilityAuditUITests: XCTestCase {
                 reason: "Stock SwiftUI toolbar Menu; macOS exposes it as a menu button that opens with the show-menu action"
             ),
             KnownAuditException(
+                screen: "BenchFocusMode",
+                auditType: .action,
+                elementIdentifier: "benchVerbosityMenu",
+                reason: "Stock SwiftUI toolbar Menu shared with BenchMode; macOS exposes it as a menu button that opens with the show-menu action"
+            ),
+            KnownAuditException(
                 screen: "Storage",
                 auditType: .action,
                 elementIdentifier: "scanStorageBarcodeButton",
@@ -352,6 +358,13 @@ final class CupcakeAccessibilityAuditUITests: XCTestCase {
                 elementIdentifier: "closeBenchModeButton",
                 elementLabel: "Done",
                 reason: "Stock iOS navigation bar toolbar item caps Dynamic Type scaling"
+            ),
+            KnownAuditException(
+                screen: "BenchFocusMode",
+                auditType: .dynamicType,
+                elementIdentifier: "closeBenchModeButton",
+                elementLabel: "Done",
+                reason: "Stock iOS navigation bar toolbar item shared with BenchMode caps Dynamic Type scaling"
             ),
         ])
         #endif
@@ -517,8 +530,18 @@ final class CupcakeAccessibilityAuditUITests: XCTestCase {
         #if os(macOS)
         let benchWindow = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "bench-mode-window")).firstMatch
         allFailures.append(contentsOf: try collectAuditFailures(screen: "BenchMode", in: app, frontWindow: benchWindow))
+        let focusButton = benchWindow.buttons["benchFocusModeButton"].firstMatch
+        XCTAssertTrue(focusButton.waitForExistence(timeout: 5))
+        focusButton.press()
+        XCTAssertTrue(benchWindow.descendants(matching: .any)["benchFocusModeContainer"].firstMatch.waitForExistence(timeout: 5))
+        allFailures.append(contentsOf: try collectAuditFailures(screen: "BenchFocusMode", in: app, frontWindow: benchWindow))
         #else
         allFailures.append(contentsOf: try collectAuditFailures(screen: "BenchMode", in: app))
+        let focusButton = app.buttons["benchFocusModeButton"].firstMatch
+        XCTAssertTrue(focusButton.waitForExistence(timeout: 5))
+        focusButton.press()
+        XCTAssertTrue(app.descendants(matching: .any)["benchFocusModeContainer"].firstMatch.waitForExistence(timeout: 5))
+        allFailures.append(contentsOf: try collectAuditFailures(screen: "BenchFocusMode", in: app))
         #endif
 
         if !allFailures.isEmpty {
@@ -645,6 +668,37 @@ final class CupcakeAccessibilityAuditUITests: XCTestCase {
 
         benchWindow.typeKey(XCUIKeyboardKey.F17.rawValue, modifierFlags: [])
         XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(confirmButton, timeout: 5))
+
+        let stepToggle = benchWindow.buttons["benchStepCompleteToggle"].firstMatch
+        XCTAssertTrue(stepToggle.waitForExistence(timeout: 5))
+        stepToggle.press()
+        let stepChecked = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", "done", "done"),
+            object: statusBanner
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [stepChecked], timeout: 5), .completed)
+
+        commandField.press()
+        commandField.typeText("Reset timer\r")
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 5))
+        benchWindow.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(confirmButton, timeout: 5))
+
+        commandField.press()
+        commandField.typeText("Reset timer\r")
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 5))
+        benchWindow.typeKey(XCUIKeyboardKey.F17.rawValue, modifierFlags: [])
+        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(confirmButton, timeout: 5))
+
+        let focusModeButton = benchWindow.buttons["benchFocusModeButton"].firstMatch
+        XCTAssertTrue(focusModeButton.waitForExistence(timeout: 5))
+        focusModeButton.press()
+        let focusSpeakButton = benchWindow.buttons["benchFocusPushToTalkButton"].firstMatch
+        XCTAssertTrue(focusSpeakButton.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(focusSpeakButton.frame.height, 56)
+
+        focusModeButton.press()
+        XCTAssertTrue(commandField.waitForExistence(timeout: 5))
         #else
         let nextButton = app.buttons["benchNextStepButton"].firstMatch
         XCTAssertTrue(nextButton.waitForExistence(timeout: 5))
@@ -688,20 +742,308 @@ final class CupcakeAccessibilityAuditUITests: XCTestCase {
         let benchMenu = app.buttons["benchVerbosityMenu"].firstMatch
         XCTAssertTrue(benchMenu.waitForExistence(timeout: 5))
         benchMenu.press()
-        let qrDeckButton = app.buttons["benchMenuExportQRDeckButton"].firstMatch
-        XCTAssertTrue(qrDeckButton.waitForExistence(timeout: 5))
-        qrDeckButton.press()
-        let closeQRDeckButton = app.buttons["closeQRLabelExportButton"].firstMatch
-        XCTAssertTrue(closeQRDeckButton.waitForExistence(timeout: 5))
+        let simControllerButton = app.buttons["benchMenuSimulateControllerButton"].firstMatch
+        XCTAssertTrue(simControllerButton.waitForExistence(timeout: 5))
+        simControllerButton.press()
+        let closeSimControllerButton = app.buttons["closeSimulatedControllerButton"].firstMatch
+        XCTAssertTrue(closeSimControllerButton.waitForExistence(timeout: 5))
 
         app.typeKey("c", modifierFlags: [])
-        closeQRDeckButton.press()
-        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(closeQRDeckButton, timeout: 5))
+        closeSimControllerButton.press()
+        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(closeSimControllerButton, timeout: 5))
         XCTAssertTrue(confirmButton.waitForExistence(timeout: 5), "Bench shortcuts must not fire behind a presented sheet")
 
         app.typeKey("c", modifierFlags: [])
         XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(confirmButton, timeout: 5), "The confirm shortcut should work again after the sheet closes")
+
+        let stepToggle = app.buttons["benchStepCompleteToggle"].firstMatch
+        XCTAssertTrue(stepToggle.waitForExistence(timeout: 5))
+        stepToggle.press()
+        let stepChecked = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", "done", "done"),
+            object: statusBanner
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [stepChecked], timeout: 5), .completed)
+
+        nextButton.press()
+        let movedToStep2 = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Step 2 of", "Step 2 of"),
+            object: stepCounter
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [movedToStep2], timeout: 5), .completed)
+
+        commandField.press()
+        commandField.typeText("Reset timer\n")
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 5))
+        app.typeKey("c", modifierFlags: [])
+        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(confirmButton, timeout: 5))
+
+        let focusModeButton = app.buttons["benchFocusModeButton"].firstMatch
+        XCTAssertTrue(focusModeButton.waitForExistence(timeout: 5))
+        focusModeButton.press()
+        let focusSpeakButton = app.buttons["benchFocusPushToTalkButton"].firstMatch
+        XCTAssertTrue(focusSpeakButton.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(focusSpeakButton.frame.height, 56)
+
+        focusModeButton.press()
+        XCTAssertTrue(commandField.waitForExistence(timeout: 5))
         #endif
+    }
+
+    @MainActor
+    func testChecklistPersistenceSketchClearAndDeleteNoteConfirmations() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        let continueOffline = app.buttons["continueOfflineButton"].firstMatch
+        for _ in 0..<4 where !(continueOffline.exists && continueOffline.isHittable) {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(continueOffline.waitForExistence(timeout: 10))
+        continueOffline.press()
+
+        openSettings(in: app)
+        let settingsRoot = CupcakeUITestHelpers.settingsWindowRoot(in: app)
+        let accessibilityItem = CupcakeUITestHelpers.firstExisting(
+            settingsRoot.staticTexts["settingsSidebarItem_accessibility"].firstMatch,
+            settingsRoot.buttons["settingsSidebarItem_accessibility"].firstMatch,
+            CupcakeUITestHelpers.elementContaining("Accessibility", in: settingsRoot)
+        )
+        XCTAssertTrue(accessibilityItem.waitForExistence(timeout: 10))
+        accessibilityItem.press()
+
+        let benchInputLink = CupcakeUITestHelpers.firstExisting(
+            settingsRoot.buttons["benchInputSettingsLink"].firstMatch,
+            settingsRoot.staticTexts["benchInputSettingsLink"].firstMatch,
+            CupcakeUITestHelpers.elementContaining("External Controllers & Shortcuts", in: settingsRoot)
+        )
+        CupcakeUITestHelpers.scrollSettingsUntilHittable(benchInputLink, in: settingsRoot, app: app)
+        XCTAssertTrue(benchInputLink.waitForExistence(timeout: 10))
+        benchInputLink.press()
+
+        let singleKeyToggle = CupcakeUITestHelpers.firstExisting(
+            settingsRoot.switches["singleKeyShortcutsToggle"].firstMatch,
+            settingsRoot.checkBoxes["singleKeyShortcutsToggle"].firstMatch
+        )
+        XCTAssertTrue(singleKeyToggle.waitForExistence(timeout: 10))
+        #if os(iOS)
+        let singleKeySwitch = singleKeyToggle.switches.firstMatch
+        (singleKeySwitch.exists ? singleKeySwitch : singleKeyToggle).press()
+        CupcakeUITestHelpers.navigateBack(in: app)
+        CupcakeUITestHelpers.navigateBack(in: app)
+        #else
+        singleKeyToggle.press()
+        #endif
+
+        openTutorialsFromOpenSettings(in: app)
+        let startButton = settingsRoot.buttons["tutorialStartButton_find-your-way-around"].firstMatch
+        CupcakeUITestHelpers.scrollSettingsUntilHittable(startButton, in: settingsRoot, app: app)
+        XCTAssertTrue(startButton.waitForExistence(timeout: 10))
+        startButton.press()
+
+        let stepTitle = app.staticTexts["tutorialStepTitle"].firstMatch
+        XCTAssertTrue(stepTitle.waitForExistence(timeout: 10))
+        for _ in 0..<8 {
+            if app.buttons["tutorialFinishKeepExploringButton"].firstMatch.waitForExistence(timeout: 1) {
+                break
+            }
+            if app.buttons["tutorialNextButton"].firstMatch.exists {
+                app.buttons["tutorialNextButton"].firstMatch.press()
+            } else if app.buttons["tutorialSkipButton"].firstMatch.exists {
+                app.buttons["tutorialSkipButton"].firstMatch.press()
+            }
+        }
+        let keepExploring = app.buttons["tutorialFinishKeepExploringButton"].firstMatch
+        XCTAssertTrue(keepExploring.waitForExistence(timeout: 10))
+        keepExploring.press()
+
+        CupcakeUITestHelpers.ensureTabBarVisible(in: app)
+        CupcakeUITestHelpers.tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+        let sessionRow = CupcakeUITestHelpers.elementContainingExcludingTutorialCard(Self.seededSessionName, in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 10))
+        sessionRow.press()
+
+        let step1ID = "11111111-0002-4000-8000-000000010001"
+        let reagent1ID = "22222222-0002-4000-8000-000000000001"
+
+        CupcakeUITestHelpers.tapToolbarButton("openBenchModeButton", label: "Bench Mode", in: app)
+        #if os(macOS)
+        let benchRoot: XCUIElement = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "bench-mode-window")).firstMatch
+        XCTAssertTrue(benchRoot.waitForExistence(timeout: 10))
+        #else
+        let benchRoot: XCUIElement = app
+        #endif
+
+        let benchStepToggle = benchRoot.buttons["benchStepCompleteToggle"].firstMatch
+        XCTAssertTrue(benchStepToggle.waitForExistence(timeout: 10))
+        benchStepToggle.press()
+
+        let benchReagentCheck = benchRoot.buttons["benchReagentCheck_\(reagent1ID)"].firstMatch
+        XCTAssertTrue(benchReagentCheck.waitForExistence(timeout: 5))
+        benchReagentCheck.press()
+        XCTAssertEqual(benchReagentCheck.value as? String, "Done")
+
+        let focusModeButton = benchRoot.buttons["benchFocusModeButton"].firstMatch
+        XCTAssertTrue(focusModeButton.waitForExistence(timeout: 5))
+        focusModeButton.press()
+        let typedFallbackToggle = benchRoot.buttons["benchFocusToggleCommandFieldButton"].firstMatch
+        XCTAssertTrue(typedFallbackToggle.waitForExistence(timeout: 5))
+        typedFallbackToggle.press()
+        XCTAssertTrue(benchRoot.textFields["benchFocusCommandTextField"].firstMatch.waitForExistence(timeout: 5))
+
+        let closeBench = benchRoot.buttons["closeBenchModeButton"].firstMatch
+        XCTAssertTrue(closeBench.waitForExistence(timeout: 5))
+        closeBench.press()
+
+        let sessionStepCheck = app.buttons["sessionStepCheck_\(step1ID)"].firstMatch
+        let sessionReagentCheck = app.buttons["sessionReagentCheck_\(reagent1ID)"].firstMatch
+        XCTAssertTrue(sessionStepCheck.waitForExistence(timeout: 10))
+        XCTAssertEqual(sessionStepCheck.value as? String, "Done")
+        XCTAssertTrue(sessionReagentCheck.waitForExistence(timeout: 5))
+        XCTAssertEqual(sessionReagentCheck.value as? String, "Done")
+
+        CupcakeUITestHelpers.tapToolbarButton("openBenchModeButton", label: "Bench Mode", in: app)
+        XCTAssertTrue(benchRoot.buttons["benchFocusToggleCommandFieldButton"].firstMatch.waitForExistence(timeout: 10))
+        let exitFocusButton = benchRoot.buttons["benchFocusModeButton"].firstMatch
+        XCTAssertTrue(exitFocusButton.waitForExistence(timeout: 5))
+        exitFocusButton.press()
+        XCTAssertTrue(benchRoot.buttons["closeBenchModeButton"].firstMatch.waitForExistence(timeout: 5))
+        benchRoot.buttons["closeBenchModeButton"].firstMatch.press()
+
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+
+        let relaunchContinueOffline = app.buttons["continueOfflineButton"].firstMatch
+        if relaunchContinueOffline.waitForExistence(timeout: 5) {
+            for _ in 0..<4 where !(relaunchContinueOffline.exists && relaunchContinueOffline.isHittable) {
+                app.swipeUp(velocity: .slow)
+            }
+            relaunchContinueOffline.press()
+        }
+        openSettings(in: app)
+        let relaunchSettingsRoot = CupcakeUITestHelpers.settingsWindowRoot(in: app)
+        openTutorialsFromOpenSettings(in: app)
+        let relaunchStartButton = relaunchSettingsRoot.buttons["tutorialStartButton_find-your-way-around"].firstMatch
+        CupcakeUITestHelpers.scrollSettingsUntilHittable(relaunchStartButton, in: relaunchSettingsRoot, app: app)
+        XCTAssertTrue(relaunchStartButton.waitForExistence(timeout: 10))
+        relaunchStartButton.press()
+        XCTAssertTrue(app.staticTexts["tutorialStepTitle"].firstMatch.waitForExistence(timeout: 10))
+        for _ in 0..<8 {
+            if app.buttons["tutorialFinishKeepExploringButton"].firstMatch.waitForExistence(timeout: 1) {
+                break
+            }
+            if app.buttons["tutorialNextButton"].firstMatch.exists {
+                app.buttons["tutorialNextButton"].firstMatch.press()
+            } else if app.buttons["tutorialSkipButton"].firstMatch.exists {
+                app.buttons["tutorialSkipButton"].firstMatch.press()
+            }
+        }
+        let relaunchKeepExploring = app.buttons["tutorialFinishKeepExploringButton"].firstMatch
+        XCTAssertTrue(relaunchKeepExploring.waitForExistence(timeout: 10))
+        relaunchKeepExploring.press()
+
+        CupcakeUITestHelpers.ensureTabBarVisible(in: app)
+        CupcakeUITestHelpers.tapTab("tab_Sessions", fallbackLabel: "Sessions", in: app)
+        let sessionRowAfterRelaunch = CupcakeUITestHelpers.elementContainingExcludingTutorialCard(Self.seededSessionName, in: app)
+        XCTAssertTrue(sessionRowAfterRelaunch.waitForExistence(timeout: 10))
+        sessionRowAfterRelaunch.press()
+
+        let stepAfterRelaunch = app.buttons["sessionStepCheck_\(step1ID)"].firstMatch
+        let reagentAfterRelaunch = app.buttons["sessionReagentCheck_\(reagent1ID)"].firstMatch
+        XCTAssertTrue(stepAfterRelaunch.waitForExistence(timeout: 10))
+        XCTAssertEqual(stepAfterRelaunch.value as? String, "Done")
+        XCTAssertTrue(reagentAfterRelaunch.waitForExistence(timeout: 5))
+        XCTAssertEqual(reagentAfterRelaunch.value as? String, "Done")
+
+        let seededNote = CupcakeUITestHelpers.elementContainingExcludingTutorialCard("Inoculated 300 mL", in: app)
+        XCTAssertTrue(seededNote.waitForExistence(timeout: 10))
+        #if os(macOS)
+        let matches = app.staticTexts.matching(NSPredicate(format: "value CONTAINS[c] %@ OR label CONTAINS[c] %@", "Inoculated 300 mL", "Inoculated 300 mL"))
+        let detailCoord = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        var hittableNote: XCUIElement?
+        for _ in 0..<15 {
+            hittableNote = matches.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable && $0.frame.width > 0 && $0.frame.height > 0 })
+            if hittableNote != nil { break }
+            detailCoord.scroll(byDeltaX: 0, deltaY: -180)
+        }
+        if hittableNote == nil {
+            for _ in 0..<15 {
+                hittableNote = matches.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable && $0.frame.width > 0 && $0.frame.height > 0 })
+                if hittableNote != nil { break }
+                detailCoord.scroll(byDeltaX: 0, deltaY: 180)
+            }
+        }
+        let targetNote = hittableNote ?? seededNote
+        let framesSummary = matches.allElementsBoundByIndex.map { "\($0.frame)(h:\($0.isHittable))" }.joined(separator: ", ")
+        XCTAssertTrue(
+            targetNote.isHittable,
+            "matches=[\(framesSummary)] step=\(stepAfterRelaunch.frame) window=\(app.windows.firstMatch.frame)"
+        )
+        targetNote.rightClick()
+        let deleteMenuBtn = CupcakeUITestHelpers.firstExisting(
+            app.menuItems["Delete"].firstMatch,
+            app.buttons["deleteStepAnnotationMenuButton"].firstMatch,
+            app.menuItems["deleteStepAnnotationMenuButton"].firstMatch
+        )
+        XCTAssertTrue(deleteMenuBtn.waitForExistence(timeout: 5))
+        deleteMenuBtn.press()
+        #else
+        seededNote.swipeLeft()
+        let deleteSwipeBtn = app.buttons["deleteStepAnnotationButton"].firstMatch
+        XCTAssertTrue(deleteSwipeBtn.waitForExistence(timeout: 5))
+        deleteSwipeBtn.press()
+        #endif
+        let cancelDeleteBtn = app.buttons["cancelDeleteNoteButton"].firstMatch
+        XCTAssertTrue(cancelDeleteBtn.waitForExistence(timeout: 5))
+        app.typeKey("c", modifierFlags: [])
+        XCTAssertTrue(cancelDeleteBtn.exists)
+        cancelDeleteBtn.press()
+        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(cancelDeleteBtn, timeout: 5))
+        XCTAssertTrue(seededNote.waitForExistence(timeout: 5))
+
+        let addStepAnn = app.buttons["addStepAnnotationButton"].firstMatch
+        XCTAssertTrue(addStepAnn.waitForExistence(timeout: 5))
+        addStepAnn.press()
+        let sketchKindButton = CupcakeUITestHelpers.firstExisting(
+            app.buttons["Sketch"].firstMatch,
+            CupcakeUITestHelpers.elementContaining("Sketch", in: app)
+        )
+        XCTAssertTrue(sketchKindButton.waitForExistence(timeout: 5))
+        sketchKindButton.press()
+
+        let canvas = app.descendants(matching: .any)["sketchCanvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35))
+        let end = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.65))
+        start.press(forDuration: 0.1, thenDragTo: end)
+        let strokeDrawn = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "1 strokes"),
+            object: canvas
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [strokeDrawn], timeout: 5), .completed)
+
+        let sketchClear = app.buttons["sketchClearButton"].firstMatch
+        XCTAssertTrue(sketchClear.waitForExistence(timeout: 5))
+        sketchClear.press()
+        let cancelClear = app.buttons["cancelClearSketchButton"].firstMatch
+        XCTAssertTrue(cancelClear.waitForExistence(timeout: 5))
+        app.typeKey("c", modifierFlags: [])
+        XCTAssertTrue(cancelClear.exists)
+        cancelClear.press()
+        XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(cancelClear, timeout: 5))
+        XCTAssertEqual(canvas.value as? String, "1 strokes")
+
+        sketchClear.press()
+        let confirmClear = app.buttons["confirmClearSketchButton"].firstMatch
+        XCTAssertTrue(confirmClear.waitForExistence(timeout: 5))
+        confirmClear.press()
+        let cleared = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "0 strokes"),
+            object: canvas
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 5), .completed)
     }
 
     @MainActor
@@ -717,6 +1059,9 @@ final class CupcakeAccessibilityAuditUITests: XCTestCase {
         let navigationBar = app.navigationBars.firstMatch
         let navigationBarFrame = navigationBar.exists ? navigationBar.frame : .zero
         let navigationBarElements = navigationBar.exists ? try Self.elementKeys(in: navigationBar.snapshot()) : []
+        let primaryScrollView = app.scrollViews.firstMatch
+        let primaryScrollViewFrame = primaryScrollView.exists ? primaryScrollView.frame : .zero
+        let primaryScrollViewElements = primaryScrollView.exists ? try Self.elementKeys(in: primaryScrollView.snapshot()) : []
         #endif
         let screenExceptions = Self.knownSystemExceptions.filter { $0.screen == screen || $0.screen == "*" }
         var failures: [String] = []
@@ -740,9 +1085,16 @@ final class CupcakeAccessibilityAuditUITests: XCTestCase {
                     return true
                 }
                 #else
-                if issue.auditType == .contrast, let element, element.frame.intersects(navigationBarFrame),
-                   !navigationBarElements.contains(Self.elementKey(type: element.elementType, frame: element.frame)) {
-                    return true
+                if issue.auditType == .contrast, let element {
+                    let key = Self.elementKey(type: element.elementType, frame: element.frame)
+                    if element.frame.intersects(navigationBarFrame), !navigationBarElements.contains(key) {
+                        return true
+                    }
+                    if primaryScrollViewFrame != .zero,
+                       primaryScrollViewElements.contains(key),
+                       element.frame.maxY > primaryScrollViewFrame.maxY + 1 {
+                        return true
+                    }
                 }
                 #endif
                 let hasElement = element != nil

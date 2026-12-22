@@ -123,11 +123,35 @@ struct BenchCommandParserTests {
     func confirmationPolicyAndUnknowns() {
         #expect(BenchCommand.nextStep.requiresConfirmation == false)
         #expect(BenchCommand.startTimer.requiresConfirmation == false)
+        #expect(BenchCommand.resetTimer.requiresConfirmation == true)
+        #expect(BenchCommand.toggleStepComplete(completed: true).requiresConfirmation == false)
+        #expect(BenchCommand.markReagentDone(reagentQuery: nil).requiresConfirmation == false)
+        #expect(BenchCommand.toggleFocusMode(enabled: true).requiresConfirmation == false)
         #expect(BenchCommand.deductReagent(quantity: 20, unit: "µg", reagentQuery: "Trypsin").requiresConfirmation == true)
         #expect(BenchCommand.setMetadata(columnQuery: "instrument", valueQuery: "Velos").requiresConfirmation == true)
         #expect(BenchCommand.addVariation(text: "25 min").requiresConfirmation == true)
         #expect(BenchCommandParser.parse("hello bench") == .unknown(transcript: "hello bench"))
         #expect(BenchCommandParser.parse("   ") == .unknown(transcript: ""))
+    }
+
+    @Test("Parses checklist and Focus Mode commands")
+    func parsesChecklistAndFocusCommands() {
+        #expect(BenchCommandParser.parse("Check off step") == .toggleStepComplete(completed: true))
+        #expect(BenchCommandParser.parse("Mark step done") == .toggleStepComplete(completed: true))
+        #expect(BenchCommandParser.parse("Uncheck step") == .toggleStepComplete(completed: false))
+        #expect(BenchCommandParser.parse("Mark step not done") == .toggleStepComplete(completed: false))
+        #expect(BenchCommandParser.parse("Toggle step") == .toggleStepComplete(completed: nil))
+        #expect(BenchCommandParser.parse("Mark reagent done") == .markReagentDone(reagentQuery: nil))
+        #expect(BenchCommandParser.parse("Check off reagent") == .markReagentDone(reagentQuery: nil))
+        #expect(BenchCommandParser.parse("Mark LB Broth done") == .markReagentDone(reagentQuery: "LB Broth"))
+        #expect(BenchCommandParser.parse("Check off Kanamycin") == .markReagentDone(reagentQuery: "Kanamycin"))
+        #expect(BenchCommandParser.parse("Focus mode") == .toggleFocusMode(enabled: nil))
+        #expect(BenchCommandParser.parse("Enter focus mode") == .toggleFocusMode(enabled: true))
+        #expect(BenchCommandParser.parse("Exit focus mode") == .toggleFocusMode(enabled: false))
+        #expect(BenchCommandParser.parse("Leave focus mode") == .toggleFocusMode(enabled: false))
+        #expect(BenchCommandParser.parse("check step 3 done") == .unknown(transcript: "check step 3 done"))
+        #expect(BenchCommandParser.parse("mark step 2 complete") == .unknown(transcript: "mark step 2 complete"))
+        #expect(BenchCommandParser.parse("check off step 1") == .unknown(transcript: "check off step 1"))
     }
 
     @Test("Parses BLE sensor connect and log reading commands")
@@ -205,8 +229,25 @@ struct BenchCommandParserTests {
             favouriteDisplayNames: ["SDRF tool version"]
         )
         #expect(vocab.contains("Next step"))
+        #expect(vocab.contains("Check off step"))
+        #expect(vocab.contains("Mark reagent done"))
+        #expect(vocab.contains("Focus mode"))
         #expect(vocab.contains("HEp-3 Cell Lysis"))
         #expect(vocab.contains("SDRF tool version"))
         #expect(vocab.filter { $0.lowercased() == "trypsin gold" }.count == 1)
+    }
+
+    @Test("Contextual vocabulary keeps every command and fills the rest of the 100 slots with protocol terms first")
+    func contextualVocabularyIsCapped() {
+        let protocolTerms = (0..<200).map { "Protocol\($0)" }
+        let vocab = BenchContextualVocabulary.build(
+            protocolTerms: protocolTerms,
+            storedReagentNames: ["Stored reagent"],
+            favouriteDisplayNames: []
+        )
+        #expect(vocab.count == 100)
+        #expect(BenchContextualVocabulary.staticCommandTerms.allSatisfy(vocab.contains))
+        #expect(vocab.contains("Protocol0"))
+        #expect(!vocab.contains("Stored reagent"))
     }
 }

@@ -1,4 +1,5 @@
 import CupcakeModels
+import CupcakeTranscription
 import SwiftUI
 
 @Observable
@@ -60,6 +61,24 @@ struct SketchCanvasView: View {
 
     @State private var model = SketchEditorModel()
     @State private var canvasSize: CGSize = .zero
+    @State private var isConfirmingClear = false
+    @State private var gameControllerTrigger = BenchGameControllerTrigger()
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @AppStorage(BenchInputKeys.configData) private var benchInputConfigData = Data()
+    @AppStorage(BenchInputKeys.largerTapTargets) private var largerTapTargets = false
+
+    private var benchInputConfig: BenchInputConfiguration {
+        BenchInputConfiguration.decode(from: benchInputConfigData)
+    }
+
+    private var isHighContrast: Bool {
+        colorSchemeContrast == .increased
+    }
+
+    private var minTapTarget: CGFloat {
+        AccessibleTapTargetMetrics.minimumDimension(largerTargets: largerTapTargets)
+    }
 
     private let colors: [(hex: String, name: String)] = [
         ("#000000", "Black"),
@@ -99,8 +118,150 @@ struct SketchCanvasView: View {
                     .accessibilityAddTraits(.allowsDirectInteraction)
                     .accessibilityIdentifier("sketchCanvas")
                 }
+                if isConfirmingClear {
+                    clearConfirmationBanner
+                }
                 controls
             }
+            .onKeyPress(keys: [.escape], phases: .down) { press in
+                guard isConfirmingClear, press.modifiers.isEmpty else { return .ignored }
+                isConfirmingClear = false
+                return .handled
+            }
+            .onKeyPress(phases: .down) { press in
+                guard isConfirmingClear,
+                      let trigger = benchInputConfig.resolveKeyPress(
+                          keyEquivalent: press.key,
+                          characters: press.characters,
+                          modifiers: press.modifiers,
+                          isTextFieldFocused: false
+                      ) else {
+                    return .ignored
+                }
+                if trigger == .confirm {
+                    model.clear()
+                    isConfirmingClear = false
+                    return .handled
+                }
+                if trigger == .cancel {
+                    isConfirmingClear = false
+                    return .handled
+                }
+                return .ignored
+            }
+            .onAppear {
+                gameControllerTrigger.activate { trigger in
+                    guard isConfirmingClear else { return }
+                    if trigger == .confirm {
+                        model.clear()
+                        isConfirmingClear = false
+                    } else if trigger == .cancel {
+                        isConfirmingClear = false
+                    }
+                }
+            }
+            .onDisappear {
+                gameControllerTrigger.deactivate()
+            }
+            #if os(iOS)
+            .background(
+                BenchHardwareKeyInterceptor(
+                    shouldHoldFirstResponder: isConfirmingClear,
+                    priorityNavigationKeys: [],
+                    onRemappableKey: { key, modifiers in
+                        guard isConfirmingClear,
+                              let trigger = benchInputConfig.resolveRemappableKey(
+                                  key,
+                                  modifiers: modifiers,
+                                  isTextFieldFocused: false
+                              ) else {
+                            return false
+                        }
+                        if trigger == .confirm {
+                            model.clear()
+                            isConfirmingClear = false
+                            return true
+                        }
+                        if trigger == .cancel {
+                            isConfirmingClear = false
+                            return true
+                        }
+                        return false
+                    },
+                    onCharacterKey: { character, characters, modifiers in
+                        guard isConfirmingClear,
+                              let trigger = benchInputConfig.resolveKeyPress(
+                                  keyCharacter: character,
+                                  characters: characters,
+                                  modifiers: modifiers,
+                                  isTextFieldFocused: false
+                              ) else {
+                            return false
+                        }
+                        if trigger == .confirm {
+                            model.clear()
+                            isConfirmingClear = false
+                            return true
+                        }
+                        if trigger == .cancel {
+                            isConfirmingClear = false
+                            return true
+                        }
+                        return false
+                    },
+                    onDirectTrigger: { trigger in
+                        guard isConfirmingClear else { return false }
+                        if trigger == .confirm {
+                            model.clear()
+                            isConfirmingClear = false
+                            return true
+                        }
+                        if trigger == .cancel {
+                            isConfirmingClear = false
+                            return true
+                        }
+                        return false
+                    },
+                    onEscape: {
+                        guard isConfirmingClear else { return false }
+                        isConfirmingClear = false
+                        return true
+                    }
+                )
+                .frame(width: 1, height: 1)
+            )
+            #elseif os(macOS)
+            .background(
+                BenchHardwareKeyInterceptor(
+                    onRemappableKey: { key, modifiers, _ in
+                        guard isConfirmingClear,
+                              let trigger = benchInputConfig.resolveRemappableKey(
+                                  key,
+                                  modifiers: modifiers,
+                                  isTextFieldFocused: false
+                              ) else {
+                            return false
+                        }
+                        if trigger == .confirm {
+                            model.clear()
+                            isConfirmingClear = false
+                            return true
+                        }
+                        if trigger == .cancel {
+                            isConfirmingClear = false
+                            return true
+                        }
+                        return false
+                    },
+                    onEscape: { _ in
+                        guard isConfirmingClear else { return false }
+                        isConfirmingClear = false
+                        return true
+                    }
+                )
+                .frame(width: 0, height: 0)
+            )
+            #endif
             .navigationTitle("Sketch")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -116,6 +277,46 @@ struct SketchCanvasView: View {
         #if os(macOS)
         .frame(minWidth: 360, minHeight: 480)
         #endif
+    }
+
+    private var clearConfirmationBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Clear all \(model.strokes.count) stroke\(model.strokes.count == 1 ? "" : "s")?")
+                .font(.headline)
+                .foregroundStyle(.primary)
+            HStack(spacing: 12) {
+                Button(role: .destructive) {
+                    model.clear()
+                    isConfirmingClear = false
+                } label: {
+                    Text("Clear Sketch")
+                        .frame(maxWidth: .infinity, minHeight: minTapTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ReadingComfortColors.alertFill(for: colorScheme, increasedContrast: true))
+                .accessibilityIdentifier("confirmClearSketchButton")
+
+                Button("Cancel", role: .cancel) {
+                    isConfirmingClear = false
+                }
+                .frame(maxWidth: .infinity, minHeight: minTapTarget)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("cancelClearSketchButton")
+            }
+        }
+        .padding(12)
+        .background(
+            ReadingComfortColors.cardSurface(for: colorScheme, increasedContrast: isHighContrast),
+            in: RoundedRectangle(cornerRadius: 10)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(ReadingComfortColors.cardBorder(for: colorScheme, increasedContrast: true), lineWidth: 1.5)
+        )
+        .padding(.horizontal)
+        .padding(.top, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sketchClearConfirmationBanner")
     }
 
     private var controls: some View {
@@ -164,8 +365,9 @@ struct SketchCanvasView: View {
                 .labelsHidden()
                 .accessibilityLabel("Stroke width")
                 Button("Clear") {
-                    model.clear()
+                    isConfirmingClear = true
                 }
+                .disabled(model.isEmpty)
                 .accessibilityIdentifier("sketchClearButton")
                 Button("Undo") {
                     model.undo()

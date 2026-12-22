@@ -65,6 +65,8 @@ enum NotebookReconciliation {
         .createReagentAction,
         .createInstrumentUsage,
         .deleteFavouriteMetadataOption,
+        .updateTranscriptionTerm,
+        .deleteTranscriptionTerm,
         .updateMetadataColumnValue,
         .addMetadataColumn,
         .updateStorageObjectAccess,
@@ -658,7 +660,8 @@ enum NotebookReconciliation {
         discardedOperationIDs: Set<String> = [],
         accountApprovedOperationIDs: Set<String> = [],
         parentBlockReasons: [String: String] = [:],
-        relinks: [String: Relink] = [:]
+        relinks: [String: Relink] = [:],
+        checklistStore: BenchChecklistStore = .shared
     ) throws -> ApplyResult {
         let plan = try evaluate(
             restoredMetadata: restoredMetadata,
@@ -696,7 +699,9 @@ enum NotebookReconciliation {
         var relinkedCount = 0
         var recreatedCount = 0
 
-        if !toEnqueue.isEmpty || !recreationsToCreate.isEmpty || plan.newLocalRecordCount > 0 {
+        let hasRestoredChecklistProgress = !checklistStore.sessions(for: restoredContextKey).isEmpty
+
+        if !toEnqueue.isEmpty || !recreationsToCreate.isEmpty || plan.newLocalRecordCount > 0 || hasRestoredChecklistProgress {
             try autoreleasepool {
                 let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
                 let sourceContainer = try ModelContainer(
@@ -780,6 +785,17 @@ enum NotebookReconciliation {
                     enqueuedIDs.append(op.id)
                 }
                 try targetCtx.save()
+                if hasRestoredChecklistProgress {
+                    try transferChecklistProgress(
+                        from: sourceCtx,
+                        to: targetCtx,
+                        sourceContextKey: restoredContextKey,
+                        targetContextKey: targetContextKey,
+                        recreations: recreationsToCreate,
+                        sharesServer: plan.serverMatch.sharesServer,
+                        checklistStore: checklistStore
+                    )
+                }
             }
         }
 
@@ -803,6 +819,119 @@ enum NotebookReconciliation {
             recreatedSessionCount: recreatedCount,
             enqueuedOperationIDs: enqueuedIDs
         )
+    }
+
+    private static func transferChecklistProgress(
+        from source: ModelContext,
+        to target: ModelContext,
+        sourceContextKey: String,
+        targetContextKey: String,
+        recreations: [Recreation],
+        sharesServer: Bool,
+        checklistStore: BenchChecklistStore
+    ) throws {
+        let sourceProgressBySession = checklistStore.sessions(for: sourceContextKey)
+        guard !sourceProgressBySession.isEmpty else { return }
+
+        let targetSteps = try target.fetch(FetchDescriptor<CachedProtocolStep>())
+        let targetStepClientIDs = Set(targetSteps.map { $0.clientID.uuidString.lowercased() })
+        var targetStepIDByServerID: [Int64: String] = [:]
+        for step in targetSteps {
+            if let serverID = step.serverID {
+                targetStepIDByServerID[serverID] = step.clientID.uuidString.lowercased()
+            }
+        }
+
+        let sourceSteps = try source.fetch(FetchDescriptor<CachedProtocolStep>())
+        var sourceStepServerIDByClientID: [String: Int64] = [:]
+        for step in sourceSteps {
+            if let serverID = step.serverID {
+                sourceStepServerIDByClientID[step.clientID.uuidString.lowercased()] = serverID
+            }
+        }
+
+        let targetReagents = try target.fetch(FetchDescriptor<CachedStepReagent>())
+        let targetReagentClientIDs = Set(targetReagents.map { $0.clientID.uuidString.lowercased() })
+        var targetReagentIDByServerID: [Int64: String] = [:]
+        for reagent in targetReagents {
+            if let serverID = reagent.serverID {
+                targetReagentIDByServerID[serverID] = reagent.clientID.uuidString.lowercased()
+            }
+        }
+
+        let sourceReagents = try source.fetch(FetchDescriptor<CachedStepReagent>())
+        var sourceReagentServerIDByClientID: [String: Int64] = [:]
+        for reagent in sourceReagents {
+            if let serverID = reagent.serverID {
+                sourceReagentServerIDByClientID[reagent.clientID.uuidString.lowercased()] = serverID
+            }
+        }
+
+        func remapStepID(_ rawID: String) -> String? {
+            let lowered = rawID.lowercased()
+            if targetStepClientIDs.contains(lowered) { return lowered }
+            if sharesServer,
+               let serverID = sourceStepServerIDByClientID[lowered],
+               let mapped = targetStepIDByServerID[serverID] {
+                return mapped
+            }
+            return nil
+        }
+
+        func remapReagentID(_ rawID: String) -> String? {
+            let lowered = rawID.lowercased()
+            if targetReagentClientIDs.contains(lowered) { return lowered }
+            if sharesServer,
+               let serverID = sourceReagentServerIDByClientID[lowered],
+               let mapped = targetReagentIDByServerID[serverID] {
+                return mapped
+            }
+            return nil
+        }
+
+        func remapProgress(_ progress: BenchSessionChecklistProgress) -> BenchSessionChecklistProgress {
+            BenchSessionChecklistProgress(
+                completedStepIDs: Set(progress.completedStepIDs.compactMap(remapStepID)),
+                completedReagentIDs: Set(progress.completedReagentIDs.compactMap(remapReagentID))
+            )
+        }
+
+        let targetSessions = try target.fetch(FetchDescriptor<CachedSession>())
+        let targetSessionIDs = Set(targetSessions.map(\.clientID))
+        var targetSessionByServerID: [Int64: UUID] = [:]
+        for session in targetSessions {
+            if let serverID = session.serverID {
+                targetSessionByServerID[serverID] = session.clientID
+            }
+        }
+
+        let recreationsByOriginal = Dictionary(
+            grouping: recreations,
+            by: \.originalSessionClientID
+        )
+
+        for sourceSession in try source.fetch(FetchDescriptor<CachedSession>()) {
+            let progress = checklistStore.progress(for: sourceSession.clientID, contextKey: sourceContextKey)
+            guard !progress.isEmpty else { continue }
+            let remapped = remapProgress(progress)
+            guard !remapped.isEmpty else { continue }
+
+            var targetDestinations: [UUID] = []
+            if let created = recreationsByOriginal[sourceSession.clientID] {
+                targetDestinations.append(contentsOf: created.map(\.newSessionClientID))
+            }
+            if targetSessionIDs.contains(sourceSession.clientID) {
+                targetDestinations.append(sourceSession.clientID)
+            } else if sharesServer,
+                      let serverID = sourceSession.serverID,
+                      let matchedTargetID = targetSessionByServerID[serverID] {
+                targetDestinations.append(matchedTargetID)
+            }
+
+            for destinationID in Set(targetDestinations) {
+                checklistStore.mergeProgress(remapped, into: destinationID, contextKey: targetContextKey)
+            }
+        }
     }
 
     private static func insertRecreatedSession(_ recreation: Recreation, from source: ModelContext, into target: ModelContext) throws -> Bool {
@@ -1024,6 +1153,7 @@ enum NotebookReconciliation {
             present.formUnion(try target.fetch(FetchDescriptor<CachedInstrumentJob>()).map(\.clientID))
             present.formUnion(try target.fetch(FetchDescriptor<CachedInstrumentUsage>()).map(\.clientID))
             present.formUnion(try target.fetch(FetchDescriptor<CachedFavouriteMetadataOption>()).map(\.clientID))
+            present.formUnion(try target.fetch(FetchDescriptor<CachedTranscriptionTerm>()).map(\.clientID))
         }
         var selection = CopySelection()
 
@@ -1081,6 +1211,12 @@ enum NotebookReconciliation {
         }
         for item in try source.fetch(FetchDescriptor<CachedFavouriteMetadataOption>()) {
             consider(item.clientID, serverID: item.serverID, parents: [])
+        }
+        for item in try source.fetch(FetchDescriptor<CachedTranscriptionTerm>()) {
+            let serverOnlyParent = (item.scope == .project && item.projectClientID == nil)
+                || (item.scope == .protocol && item.protocolClientID == nil)
+            let parents = [item.projectClientID, item.protocolClientID] + (serverOnlyParent && !sharesServer ? [otherServer] : [])
+            consider(item.clientID, serverID: item.serverID, parents: parents)
         }
         selection.linkableIDs = present
         return selection
@@ -1365,6 +1501,25 @@ enum NotebookReconciliation {
                 labGroupName: refs ? item.labGroupName : nil,
                 isGlobal: item.isGlobal,
                 pendingDeletion: false
+            ))
+            records += 1
+        }
+
+        for item in try source.fetch(FetchDescriptor<CachedTranscriptionTerm>()) where selection.toCopy.contains(item.clientID) {
+            target.insert(CachedTranscriptionTerm(
+                clientID: item.clientID,
+                serverID: nil,
+                text: item.text,
+                spokenForm: item.spokenForm,
+                scope: item.scope,
+                projectClientID: item.projectClientID,
+                projectServerID: refs ? item.projectServerID : nil,
+                protocolClientID: item.protocolClientID,
+                protocolServerID: refs ? item.protocolServerID : nil,
+                canEdit: true,
+                pendingDeletion: false,
+                pendingUpdate: false,
+                createdAt: item.createdAt
             ))
             records += 1
         }

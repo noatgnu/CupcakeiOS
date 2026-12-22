@@ -35,6 +35,9 @@ struct CupcakeApp: App {
             UserDefaults.standard.removeObject(forKey: ReadingComfortKeys.useAtkinsonHyperlegible)
             UserDefaults.standard.removeObject(forKey: BenchInputKeys.configData)
             UserDefaults.standard.removeObject(forKey: BenchInputKeys.largerTapTargets)
+            UserDefaults.standard.removeObject(forKey: BenchInputKeys.focusModeEnabled)
+            UserDefaults.standard.removeObject(forKey: BenchChecklistKeys.progressData)
+            BenchChecklistStore.shared.reload()
         }
         let store = Self.makeOntologyStore(inMemoryOnly: isUITesting)
         cupcakeOntologyStore = store

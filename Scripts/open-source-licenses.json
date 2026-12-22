@@ -37,6 +37,15 @@
       "website": "https://www.brailleinstitute.org/freefont/",
       "organization": "Braille Institute of America, Inc.",
       "licenseFile": "Scripts/licenses/atkinson-hyperlegible-OFL.txt"
+    },
+    {
+      "uniqueId": "kevina/scowl",
+      "name": "SCOWL word lists",
+      "version": "2020.12.07",
+      "description": "Common English word list used to pick out specialist protocol terms for transcription hints.",
+      "website": "http://wordlist.aspell.net/",
+      "organization": "Kevin Atkinson",
+      "licenseFile": "Scripts/licenses/scowl-Copyright.txt"
     }
   ]
 }

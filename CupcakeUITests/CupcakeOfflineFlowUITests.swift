@@ -941,16 +941,16 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
         tapSegment("Apple", in: app)
         XCTAssertTrue(CupcakeUITestHelpers.waitForDisappearance(whisperModelButton, timeout: 5), "Switching back to Apple should hide the WhisperKit-specific section")
 
-        let vocabularyField = settingsRoot.textFields["newVocabularyTermField"]
+        let vocabularyField = settingsRoot.textFields["newDictationTermField_global"]
         CupcakeUITestHelpers.scrollSettingsUntilHittable(vocabularyField, in: settingsRoot, app: app)
         XCTAssertTrue(vocabularyField.waitForExistence(timeout: 5))
         vocabularyField.press()
         vocabularyField.typeText("cryo-EM")
-        let addVocabularyButton = settingsRoot.buttons["addVocabularyTermButton"]
+        let addVocabularyButton = settingsRoot.buttons["addDictationTermButton_global"]
         CupcakeUITestHelpers.scrollSettingsUntilHittable(addVocabularyButton, in: settingsRoot, app: app)
         addVocabularyButton.press()
 
-        let removeVocabularyButton = settingsRoot.buttons["removeVocabularyTermButton_cryo-EM"].firstMatch
+        let removeVocabularyButton = settingsRoot.buttons["removeDictationTermButton_cryo-EM"].firstMatch
         XCTAssertTrue(removeVocabularyButton.waitForExistence(timeout: 5), "The added vocabulary term should appear in the list")
 
         CupcakeUITestHelpers.scrollSettingsUntilHittable(removeVocabularyButton, in: settingsRoot, app: app)

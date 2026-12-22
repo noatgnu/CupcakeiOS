@@ -43,6 +43,9 @@ public extension OutboxOperationType {
         case .updateStorageObjectAccess: return "storage access"
         case .createSessionTextAnnotation: return "session note"
         case .setSessionAnnotationMetadataValue: return "bench value"
+        case .createTranscriptionTerm: return "dictation term"
+        case .updateTranscriptionTerm: return "dictation term edit"
+        case .deleteTranscriptionTerm: return "dictation term removal"
         }
     }
 }

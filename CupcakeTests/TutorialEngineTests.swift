@@ -38,11 +38,12 @@ struct TutorialEngineTests {
             "scan-a-reagent",
             "bench-mode",
             "bench-mode-commands",
+            "accessible-bench",
             "explore-instruments",
             "project-and-job",
             "describe-job-samples",
         ])
-        #expect(tutorials.map { $0.steps.count } == [6, 4, 8, 5, 5, 5, 5, 6, 5, 5, 6, 5, 5, 6, 4, 5, 4])
+        #expect(tutorials.map { $0.steps.count } == [6, 4, 8, 5, 5, 5, 5, 6, 5, 5, 6, 5, 5, 6, 5, 4, 5, 4])
         #expect(tutorials[9].steps[0].resolvedAnchor == "tab.inventory")
         #expect(tutorials[9].steps[0].resolvedBody == "Open the Inventory tab to browse your lab's storage locations.")
     }
@@ -60,7 +61,7 @@ struct TutorialEngineTests {
         let ids = { (query: String) in tutorials.filter { $0.matches(search: query) }.map(\.id) }
         #expect(ids("").count == tutorials.count)
         #expect(ids("   ").count == tutorials.count)
-        #expect(ids("bench mode") == ["bench-mode", "bench-mode-commands"])
+        #expect(ids("bench mode") == ["bench-mode", "bench-mode-commands", "accessible-bench"])
         #expect(ids("MOLARITY") == ["lab-annotations"])
         #expect(ids("stock kanamycin") == ["use-a-reagent"])
         #expect(ids("instruments").contains("explore-instruments"))

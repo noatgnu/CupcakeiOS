@@ -35,6 +35,9 @@ public enum BenchCommandTrigger: Sendable, Equatable {
     case takePhoto
     case logBLEReading
     case captureOCR
+    case toggleStepComplete
+    case markReagentDone
+    case toggleFocusMode
     case confirm
     case cancel
 }
@@ -59,6 +62,9 @@ public enum BenchCommand: Equatable, Sendable {
     case deductReagent(quantity: Double, unit: String, reagentQuery: String)
     case setMetadata(columnQuery: String, valueQuery: String)
     case calculateMolarity(concentration: Double, concentrationUnit: String, volume: Double, volumeUnit: String, reagentQuery: String)
+    case toggleStepComplete(completed: Bool?)
+    case markReagentDone(reagentQuery: String?)
+    case toggleFocusMode(enabled: Bool?)
     case confirm
     case cancel
     case undoLast
@@ -66,7 +72,7 @@ public enum BenchCommand: Equatable, Sendable {
 
     public var requiresConfirmation: Bool {
         switch self {
-        case .deductReagent, .setMetadata, .addVariation:
+        case .deductReagent, .setMetadata, .addVariation, .resetTimer:
             return true
         default:
             return false
@@ -195,6 +201,11 @@ public enum BenchContextualVocabulary {
         "Confirm",
         "Cancel",
         "Undo last",
+        "Check off step",
+        "Mark step done",
+        "Mark reagent done",
+        "Focus mode",
+        "Exit focus mode",
         "microliters",
         "milliliters",
         "micrograms",
@@ -207,20 +218,12 @@ public enum BenchContextualVocabulary {
         protocolTerms: [String],
         storedReagentNames: [String],
         favouriteDisplayNames: [String],
-        ontologyTerms: [String] = []
+        ontologyTerms: [String] = [],
+        limit: Int = TranscriptionHints.appleContextualStringLimit
     ) -> [String] {
-        var seen = Set<String>()
-        var result: [String] = []
-        for group in [staticCommandTerms, protocolTerms, storedReagentNames, favouriteDisplayNames, ontologyTerms] {
-            for term in group {
-                let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
-                let key = trimmed.lowercased()
-                if seen.insert(key).inserted {
-                    result.append(trimmed)
-                }
-            }
-        }
-        return result
+        let ordered = TranscriptionHints.deduplicated(
+            staticCommandTerms + protocolTerms + storedReagentNames + favouriteDisplayNames + ontologyTerms
+        )
+        return Array(ordered.prefix(limit))
     }
 }

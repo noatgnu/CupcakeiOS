@@ -64,6 +64,10 @@ struct ProjectListView: View {
                             Text(description)
                         }
                     }
+                    DictationTermsSection(
+                        parent: .project(project),
+                        footer: "Shared with everyone in this project and used when dictating notes in its sessions."
+                    )
                     Section {
                         Button("Delete Project", role: .destructive) {
                             Task { await delete(project) }

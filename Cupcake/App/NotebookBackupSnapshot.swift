@@ -16,7 +16,8 @@ enum NotebookBackupSnapshot {
         appVersion: String,
         attachmentContextKey: String? = nil,
         allowLegacyAttachmentFallback: Bool = true,
-        downloadedServerAttachments: [String: URL] = [:]
+        downloadedServerAttachments: [String: URL] = [:],
+        checklistStore: BenchChecklistStore = .shared
     ) throws {
         let files = FileManager.default
         let directory = files.temporaryDirectory.appendingPathComponent("cupcake-backup-\(UUID().uuidString)", isDirectory: true)
@@ -35,7 +36,8 @@ enum NotebookBackupSnapshot {
                 in: directory,
                 attachmentContextKey: resolvedContextKey,
                 allowLegacyAttachmentFallback: allowLegacyAttachmentFallback,
-                downloadedServerAttachments: downloadedServerAttachments
+                downloadedServerAttachments: downloadedServerAttachments,
+                checklistStore: checklistStore
             )
         }
 
@@ -67,7 +69,8 @@ enum NotebookBackupSnapshot {
             records("annotation_folders", contents.annotationFolders, in: directory),
             records("folder_annotations", contents.folderAnnotations, in: directory),
             records("time_keepers", contents.timeKeepers, in: directory),
-            records("pending_operations", contents.pendingOperations, in: directory, orderedBy: PortablePendingOperationV1.sequenceOrder)
+            records("pending_operations", contents.pendingOperations, in: directory, orderedBy: PortablePendingOperationV1.sequenceOrder),
+            records("transcription_terms", contents.transcriptionTerms, in: directory)
         ].compactMap { $0 } + contents.attachments
         let metadata = NotebookBackupPayload.Metadata(
             platform: .apple, appVersion: appVersion, schemaVersion: CupcakeNotebookCurrentSchema.versionIdentifier.description,
@@ -81,7 +84,8 @@ enum NotebookBackupSnapshot {
         in directory: URL,
         attachmentContextKey: String,
         allowLegacyAttachmentFallback: Bool,
-        downloadedServerAttachments: [String: URL]
+        downloadedServerAttachments: [String: URL],
+        checklistStore: BenchChecklistStore
     ) throws -> Contents {
         let provenance = try context.fetch(FetchDescriptor<InstanceMetadata>()).map {
             try PortableNotebookProvenanceRecordV1(exporting: $0)
@@ -139,6 +143,14 @@ enum NotebookBackupSnapshot {
             }
         }
 
+        let reagents = try context.fetch(FetchDescriptor<CachedReagent>()).map { try PortableReagentRecordV1(exporting: $0) }
+        let reagentIDs = try uniqueIDs(reagents.map(\.id))
+        let links = try context.fetch(FetchDescriptor<CachedStepReagent>()).map { try PortableStepReagentRecordV1(exporting: $0) }
+        let stepReagentIDs = try uniqueIDs(links.map(\.id))
+        guard links.allSatisfy({ stepIDs.contains($0.stepId) && reagentIDs.contains($0.reagentId) }) else {
+            throw Failure.danglingReference
+        }
+
         let sessionModels = try context.fetch(FetchDescriptor<CachedSession>())
         var sessionIDsByServerID: [Int64: String] = [:]
         for session in sessionModels {
@@ -148,23 +160,20 @@ enum NotebookBackupSnapshot {
         }
         let sessionAuthors = context.recordAuthors(.session)
         let sessions = try sessionModels.map { session in
+            let progress = checklistStore.progress(for: session.clientID, contextKey: attachmentContextKey)
+            let completedSteps = progress.completedStepIDs.filter { stepIDs.contains($0) }.sorted()
+            let completedReagents = progress.completedReagentIDs.filter { stepReagentIDs.contains($0) }.sorted()
             var record = try PortableSessionRecordV1(
                 exporting: session,
-                resolvedProtocols: session.protocolServerIDs.compactMap { protocolsByServerID[$0] }
+                resolvedProtocols: session.protocolServerIDs.compactMap { protocolsByServerID[$0] },
+                completedStepIDs: completedSteps,
+                completedStepReagentIDs: completedReagents
             )
             record.source.ownerUsername = session.serverID.flatMap { sessionAuthors[$0]?.authorUsername }
             return record
         }
         let sessionIDs = try uniqueIDs(sessions.map(\.id))
         guard sessions.allSatisfy({ $0.protocolIds.allSatisfy(protocolIDs.contains) }) else { throw Failure.danglingReference }
-
-        let reagents = try context.fetch(FetchDescriptor<CachedReagent>()).map { try PortableReagentRecordV1(exporting: $0) }
-        let reagentIDs = try uniqueIDs(reagents.map(\.id))
-        let links = try context.fetch(FetchDescriptor<CachedStepReagent>()).map { try PortableStepReagentRecordV1(exporting: $0) }
-        _ = try uniqueIDs(links.map(\.id))
-        guard links.allSatisfy({ stepIDs.contains($0.stepId) && reagentIDs.contains($0.reagentId) }) else {
-            throw Failure.danglingReference
-        }
 
         let sessionAnnotationAuthors = context.recordAuthors(.sessionAnnotation)
         let stepAnnotationAuthors = context.recordAuthors(.stepAnnotation)
@@ -351,6 +360,28 @@ enum NotebookBackupSnapshot {
         }
         _ = try uniqueIDs(favouriteMetadataOptions.map(\.id))
 
+        let projectIDsByServerID = Dictionary(projectModels.compactMap { model in
+            model.serverID.map { ($0, model.clientID.uuidString.lowercased()) }
+        }, uniquingKeysWith: { first, _ in first })
+        let protocolIDsByServerID = Dictionary(models.compactMap { model in
+            model.serverID.map { ($0, model.clientID.uuidString.lowercased()) }
+        }, uniquingKeysWith: { first, _ in first })
+        let transcriptionTerms = try context.fetch(FetchDescriptor<CachedTranscriptionTerm>()).compactMap { term -> PortableTranscriptionTermRecordV1? in
+            let projectID = term.projectClientID.map { $0.uuidString.lowercased() }.flatMap { projectIDs.contains($0) ? $0 : nil }
+                ?? term.projectServerID.flatMap { projectIDsByServerID[$0] }
+            let protocolID = term.protocolClientID.map { $0.uuidString.lowercased() }.flatMap { protocolIDs.contains($0) ? $0 : nil }
+                ?? term.protocolServerID.flatMap { protocolIDsByServerID[$0] }
+            switch term.scope {
+            case .project where projectID == nil && term.projectServerID == nil:
+                return nil
+            case .protocol where protocolID == nil && term.protocolServerID == nil:
+                return nil
+            default:
+                return try PortableTranscriptionTermRecordV1(exporting: term, resolvedProjectID: projectID, resolvedProtocolID: protocolID)
+            }
+        }
+        _ = try uniqueIDs(transcriptionTerms.map(\.id))
+
         let samplePools = try context.fetch(FetchDescriptor<CachedSamplePool>()).map { pool in
             try PortableSamplePoolRecordV1(
                 exporting: pool,
@@ -458,7 +489,7 @@ enum NotebookBackupSnapshot {
             instruments: instruments, instrumentUsages: instrumentUsages, maintenanceLogs: maintenanceLogs,
             instrumentJobs: instrumentJobs, instrumentJobAnnotations: instrumentJobAnnotations,
             metadataTables: metadataTables, metadataTableTemplates: metadataTableTemplates,
-            favouriteMetadataOptions: favouriteMetadataOptions, samplePools: samplePools,
+            favouriteMetadataOptions: favouriteMetadataOptions, transcriptionTerms: transcriptionTerms, samplePools: samplePools,
             protocols: protocols, protocolRatings: protocolRatings, stepVariations: stepVariations,
             sessions: sessions, reagents: reagents, stepReagents: links,
             annotations: annotations, annotationFolders: annotationFolders, folderAnnotations: folderAnnotations,
@@ -511,6 +542,7 @@ enum NotebookBackupSnapshot {
         let metadataTables: [PortableMetadataTableRecordV1]
         let metadataTableTemplates: [PortableMetadataTableTemplateRecordV1]
         let favouriteMetadataOptions: [PortableFavouriteMetadataOptionRecordV1]
+        let transcriptionTerms: [PortableTranscriptionTermRecordV1]
         let samplePools: [PortableSamplePoolRecordV1]
         let protocols: [PortableProtocolRecordV1]
         let protocolRatings: [PortableProtocolRatingRecordV1]

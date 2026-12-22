@@ -1,6 +1,7 @@
 import AVFoundation
 import CupcakeNetworking
 import CupcakeTranscription
+import SwiftData
 import SwiftUI
 import Translation
 
@@ -106,6 +107,7 @@ enum RecordingMode: String, CaseIterable, Identifiable {
 struct RecordMediaAnnotationSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSession.self) private var appSession
+    @Environment(\.modelContext) private var modelContext
 
     let onSaveLocally: (RecordingMode, URL, String?, String?, String?) async throws -> Void
     let onSaved: () -> Void
@@ -390,14 +392,14 @@ struct RecordMediaAnnotationSheet: View {
             guard let fileURL else { return }
             do {
                 let engine = TranscriptionEngineFactory.makeEngine(kind: appSession.transcriptionEngineOverride ?? TranscriptionEngineFactory.selectedEngineKind)
-                let vocabulary = TranscriptionVocabularyStore.currentTexts() + contextualVocabulary
+                let vocabulary = contextualVocabulary.isEmpty ? DictationTerms.globalTexts(in: modelContext) : contextualVocabulary
                 let result = try await engine.transcribe(
                     fileURL: fileURL,
                     languageCode: localeIdentifier,
                     vocabulary: vocabulary
                 )
-                transcript = result.text
-                transcriptSegments = result.segments
+                transcript = DictationTerms.normalized(result.text, vocabulary: vocabulary, in: modelContext)
+                transcriptSegments = DictationTerms.normalized(result.segments, vocabulary: vocabulary, in: modelContext)
             } catch {
                 onDeviceTranscriptionUnavailable = true
             }

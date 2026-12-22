@@ -290,20 +290,24 @@ import AppKit
 
 struct BenchHardwareKeyInterceptor: NSViewRepresentable {
     let onRemappableKey: (BenchRemappableKey, EventModifiers, Bool) -> Bool
+    var onEscape: ((Bool) -> Bool)? = nil
 
     func makeNSView(context: Context) -> BenchMacKeyMonitorView {
         let view = BenchMacKeyMonitorView()
         view.onRemappableKey = onRemappableKey
+        view.onEscape = onEscape
         return view
     }
 
     func updateNSView(_ nsView: BenchMacKeyMonitorView, context: Context) {
         nsView.onRemappableKey = onRemappableKey
+        nsView.onEscape = onEscape
     }
 }
 
 final class BenchMacKeyMonitorView: NSView {
     var onRemappableKey: ((BenchRemappableKey, EventModifiers, Bool) -> Bool)?
+    var onEscape: ((Bool) -> Bool)?
     private var monitor: Any?
 
     override func viewDidMoveToWindow() {
@@ -326,10 +330,7 @@ final class BenchMacKeyMonitorView: NSView {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self,
                   let window = self.window,
-                  window.isKeyWindow,
-                  let characters = event.charactersIgnoringModifiers,
-                  let first = characters.first,
-                  let remappable = BenchRemappableKey.from(character: first) else {
+                  window.isKeyWindow else {
                 return event
             }
             var modifiers: EventModifiers = []
@@ -338,6 +339,16 @@ final class BenchMacKeyMonitorView: NSView {
             if event.modifierFlags.contains(.command) { modifiers.insert(.command) }
             if event.modifierFlags.contains(.shift) { modifiers.insert(.shift) }
             let isEditingText = window.firstResponder is NSTextView
+            if event.keyCode == 53,
+               modifiers.intersection([.control, .option, .command]).isEmpty,
+               self.onEscape?(isEditingText) == true {
+                return nil
+            }
+            guard let characters = event.charactersIgnoringModifiers,
+                  let first = characters.first,
+                  let remappable = BenchRemappableKey.from(character: first) else {
+                return event
+            }
             if self.onRemappableKey?(remappable, modifiers, isEditingText) == true {
                 return nil
             }

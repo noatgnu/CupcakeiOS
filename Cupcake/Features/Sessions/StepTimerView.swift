@@ -1,6 +1,7 @@
 import CupcakeModels
 import CupcakeNetworking
 import CupcakeSync
+import CupcakeTranscription
 import SwiftData
 import SwiftUI
 
@@ -9,17 +10,26 @@ struct StepTimerView: View {
     let sessionClientID: UUID
     let step: CachedProtocolStep
     let onTimeKeeperChanged: () async -> Void
+    var onRequestReset: (() -> Void)? = nil
 
     @Environment(AppSession.self) private var appSession
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @AppStorage(BenchInputKeys.largerTapTargets) private var largerTapTargets = false
+    @AppStorage(BenchInputKeys.configData) private var benchInputConfigData = Data()
     #if os(iOS)
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #endif
     @Query private var timeKeepers: [CachedTimeKeeper]
     @State private var isBusy = false
+    @State private var isConfirmingReset = false
+    @State private var gameControllerTrigger = BenchGameControllerTrigger()
+
+    private var benchInputConfig: BenchInputConfiguration {
+        BenchInputConfiguration.decode(from: benchInputConfigData)
+    }
 
     private var isHighContrast: Bool {
         colorSchemeContrast == .increased
@@ -100,7 +110,11 @@ struct StepTimerView: View {
                     }
                     if timeKeeper != nil {
                         Button {
-                            Task { await reset() }
+                            if let onRequestReset {
+                                onRequestReset()
+                            } else {
+                                isConfirmingReset = true
+                            }
                         } label: {
                             Text("Reset")
                                 .font(isHighContrast ? .body.weight(.semibold) : .body)
@@ -115,26 +129,103 @@ struct StepTimerView: View {
                     }
                 }
             }
-            Group {
-                #if os(iOS)
-                let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                    : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-                layout {
-                    readout
-                    if !dynamicTypeSize.isAccessibilitySize {
-                        Spacer()
+            VStack(alignment: .leading, spacing: 8) {
+                Group {
+                    #if os(iOS)
+                    let layout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                        : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+                    layout {
+                        readout
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            Spacer()
+                        }
+                        controls
                     }
-                    controls
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    #else
+                    HStack {
+                        readout
+                        Spacer()
+                        controls
+                    }
+                    #endif
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                #else
-                HStack {
-                    readout
-                    Spacer()
-                    controls
+                if isConfirmingReset {
+                    HStack(spacing: 10) {
+                        Text("Reset timer?")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Button(role: .destructive) {
+                            isConfirmingReset = false
+                            Task { await reset() }
+                        } label: {
+                            Text("Reset")
+                                .frame(minWidth: timerButtonTargetSize, minHeight: timerButtonTargetSize)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(ReadingComfortColors.alertFill(for: colorScheme, increasedContrast: true))
+                        .accessibilityIdentifier("confirmResetTimerButton_\(timerIdentifierSuffix)")
+                        Button("Cancel", role: .cancel) {
+                            isConfirmingReset = false
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("cancelResetTimerButton_\(timerIdentifierSuffix)")
+                    }
+                    .padding(10)
+                    .background(
+                        ReadingComfortColors.cardSurface(for: colorScheme, increasedContrast: isHighContrast),
+                        in: RoundedRectangle(cornerRadius: 8)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(ReadingComfortColors.cardBorder(for: colorScheme, increasedContrast: true), lineWidth: 1.5)
+                    )
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("resetTimerConfirmationBanner_\(timerIdentifierSuffix)")
+                    .onKeyPress(keys: [.escape], phases: .down) { press in
+                        guard isConfirmingReset, press.modifiers.isEmpty else { return .ignored }
+                        isConfirmingReset = false
+                        return .handled
+                    }
+                    .onKeyPress(phases: .down) { press in
+                        guard isConfirmingReset,
+                              let trigger = benchInputConfig.resolveKeyPress(
+                                  keyEquivalent: press.key,
+                                  characters: press.characters,
+                                  modifiers: press.modifiers,
+                                  isTextFieldFocused: false
+                              ) else {
+                            return .ignored
+                        }
+                        if trigger == .confirm {
+                            isConfirmingReset = false
+                            Task { await reset() }
+                            return .handled
+                        }
+                        if trigger == .cancel {
+                            isConfirmingReset = false
+                            return .handled
+                        }
+                        return .ignored
+                    }
+                    .onAppear {
+                        gameControllerTrigger.activate { trigger in
+                            guard isConfirmingReset else { return }
+                            if trigger == .confirm {
+                                isConfirmingReset = false
+                                Task { await reset() }
+                            } else if trigger == .cancel {
+                                isConfirmingReset = false
+                            }
+                        }
+                    }
+                    .onDisappear {
+                        gameControllerTrigger.deactivate()
+                    }
                 }
-                #endif
             }
             .buttonStyle(.borderless)
             .disabled(isBusy)

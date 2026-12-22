@@ -258,6 +258,14 @@ struct BenchModeView: View {
     @State private var gameControllerTrigger = BenchGameControllerTrigger()
     @State private var statusBanner = "Ready for voice or hotkey command"
     @State private var auditLog: [BenchAuditEntry] = []
+    @State private var checklistStore = BenchChecklistStore.shared
+    @AppStorage(BenchInputKeys.focusModeEnabled) private var isFocusMode = false
+    @State private var isShowingFocusCommandField = false
+    @State private var isShowingSimulatedController = false
+
+    private var checklistContextKey: String {
+        appSession.activeAttachmentContextKey
+    }
     @State private var pendingConfirmation: PendingBenchMutation?
     @State private var lastUndoAction: BenchUndoAction?
     @State private var manualCommandText = ""
@@ -323,6 +331,7 @@ struct BenchModeView: View {
         case deductReagent(storedReagentClientID: UUID, reagentName: String, quantity: Double, unit: String, spoken: String, stepClientID: UUID?, transcript: String)
         case setMetadata(columnName: String, value: String, sourceLabel: String, isNewColumn: Bool, transcript: String)
         case addVariation(stepClientID: UUID, text: String, transcript: String)
+        case resetTimer(stepClientID: UUID, stepNumber: Int, transcript: String)
         case slmBatch(BenchSLMResolvedProposal)
 
         var promptText: String {
@@ -333,6 +342,8 @@ struct BenchModeView: View {
                 return "Set \(columnLabel)\(isNewColumn ? " (new column)" : "") to \(value). Confirm?"
             case .addVariation(_, let text, _):
                 return "Log variation: \(text). Confirm?"
+            case .resetTimer(_, let stepNumber, _):
+                return "Reset timer for Step \(stepNumber)? Confirm?"
             case .slmBatch(let batch):
                 let includedCount = batch.items.filter(\.isIncluded).count
                 return "Apply \(includedCount) action\(includedCount == 1 ? "" : "s") from narration?"
@@ -533,17 +544,30 @@ struct BenchModeView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if let entry = currentEntry {
-                    if usesTwoPaneLayout {
+                    if isFocusMode && usesTwoPaneLayout {
+                        focusModeBenchBody(entry: entry)
+                            .tutorialScreen("benchFocusMode:\(sessionClientID.uuidString.lowercased())")
+                    } else if usesTwoPaneLayout {
                         twoPaneBenchBody(entry: entry)
                     } else {
-                        compactBenchScrollBody(entry: entry)
+                        compactBenchScrollBody(entry: entry, isFocusMode: isFocusMode)
+                            .background {
+                                if isFocusMode {
+                                    Color.clear
+                                        .tutorialScreen("benchFocusMode:\(sessionClientID.uuidString.lowercased())")
+                                }
+                            }
                     }
                 } else {
                     ContentUnavailableView("No Protocol Steps", systemImage: "list.bullet.clipboard")
                 }
 
                 Divider()
-                bottomControls
+                if isFocusMode {
+                    focusModeBottomControl
+                } else {
+                    bottomControls
+                }
             }
             #if os(macOS)
             .navigationTitle("Bench Mode: \(sessionName)")
@@ -577,7 +601,37 @@ struct BenchModeView: View {
                 }
                 #endif
                 ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        setFocusMode(!isFocusMode, transcript: "Focus mode")
+                    } label: {
+                        Label(
+                            isFocusMode ? "Exit Focus" : "Focus",
+                            systemImage: isFocusMode ? "viewfinder.circle.fill" : "viewfinder"
+                        )
+                    }
+                    .tutorialAnchor("bench.focusMode", setAccessibilityIdentifier: false)
+                    .accessibilityLabel(isFocusMode ? "Exit Focus Mode" : "Focus Mode")
+                    .accessibilityIdentifier("benchFocusModeButton")
+                }
+                ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        Toggle(
+                            "Focus Mode",
+                            isOn: Binding(
+                                get: { isFocusMode },
+                                set: { setFocusMode($0, transcript: "Focus mode") }
+                            )
+                        )
+                        .accessibilityIdentifier("benchMenuFocusModeToggle")
+                        if appSession.isTutorialNotebook {
+                            Button {
+                                isShowingSimulatedController = true
+                            } label: {
+                                Label("Simulate External Controller", systemImage: "gamecontroller")
+                            }
+                            .accessibilityIdentifier("benchMenuSimulateControllerButton")
+                        }
+                        Divider()
                         Picker("Audio Feedback", selection: $verbosityRawValue) {
                             ForEach(BenchFeedbackVerbosity.allCases) { option in
                                 Text(option.label).tag(option.rawValue)
@@ -687,6 +741,9 @@ struct BenchModeView: View {
                     #if os(macOS)
                     NSApp.keyWindow?.makeFirstResponder(nil)
                     #endif
+                    if pendingConfirmation != nil && manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        handleHardwareTrigger(.cancel)
+                    }
                     return .handled
                 }
                 handleHardwareTrigger(.cancel)
@@ -745,6 +802,9 @@ struct BenchModeView: View {
                         if isCommandFieldFocused {
                             isCommandFieldFocused = false
                             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                            if pendingConfirmation != nil && manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                handleHardwareTrigger(.cancel)
+                            }
                             return true
                         }
                         handleHardwareTrigger(.cancel)
@@ -755,17 +815,34 @@ struct BenchModeView: View {
             )
             #elseif os(macOS)
             .background(
-                BenchHardwareKeyInterceptor { key, modifiers, isEditingText in
-                    guard let trigger = benchInputConfig.resolveRemappableKey(
-                        key,
-                        modifiers: modifiers,
-                        isTextFieldFocused: isCommandFieldFocused || isEditingText
-                    ) else {
+                BenchHardwareKeyInterceptor(
+                    onRemappableKey: { key, modifiers, isEditingText in
+                        guard let trigger = benchInputConfig.resolveRemappableKey(
+                            key,
+                            modifiers: modifiers,
+                            isTextFieldFocused: isCommandFieldFocused || isEditingText
+                        ) else {
+                            return false
+                        }
+                        handleHardwareTrigger(trigger)
+                        return true
+                    },
+                    onEscape: { isEditingText in
+                        if isCommandFieldFocused || isEditingText {
+                            isCommandFieldFocused = false
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                            if pendingConfirmation != nil && manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                handleHardwareTrigger(.cancel)
+                            }
+                            return true
+                        }
+                        if pendingConfirmation != nil {
+                            handleHardwareTrigger(.cancel)
+                            return true
+                        }
                         return false
                     }
-                    handleHardwareTrigger(trigger)
-                    return true
-                }
+                )
                 .frame(width: 0, height: 0)
             )
             #endif
@@ -916,7 +993,7 @@ struct BenchModeView: View {
                             recordAudit(transcript: "Record audio", summary: "Saved audio note to step \(currentStepIndex + 1).")
                             feedback.playEarcon(.captured, verbosity: verbosity)
                         },
-                        contextualVocabulary: contextualVocabulary()
+                        contextualVocabulary: protocolVocabulary()
                     )
                 }
             }
@@ -974,6 +1051,16 @@ struct BenchModeView: View {
                     }
                 )
             }
+            .sheet(isPresented: $isShowingSimulatedController) {
+                TutorialSimulatedControllerSheet(
+                    hasPendingConfirmation: pendingConfirmation != nil,
+                    isFocusMode: isFocusMode,
+                    onTrigger: { trigger in
+                        appSession.reportSimulatedTutorialAction("external controller input")
+                        handleHardwareTrigger(trigger)
+                    }
+                )
+            }
             .sheet(
                 isPresented: Binding(
                     get: { bindBarcodeTarget != nil },
@@ -1010,7 +1097,96 @@ struct BenchModeView: View {
     }
 
     @ViewBuilder
-    private func compactBenchScrollBody(entry: (sectionTitle: String, step: CachedProtocolStep)) -> some View {
+    private func focusModeBenchBody(entry: (sectionTitle: String, step: CachedProtocolStep)) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                stepHeader(sectionTitle: entry.sectionTitle)
+                visualCueBanner
+                stepStageContent(entry: entry)
+                if let pending = pendingConfirmation {
+                    confirmationBanner(pending)
+                }
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .clipped()
+    }
+
+    private var focusModeBottomControl: some View {
+        let showsTypedFallback = isShowingFocusCommandField || speechEngine.lastError != nil
+        return VStack(spacing: 8) {
+            if showsTypedFallback {
+                HStack(spacing: 8) {
+                    TextField("Type a command (e.g. \"Start timer\", \"Check off step\")", text: $manualCommandText)
+                        .accessibleInlineFieldStyle()
+                        .focused($isCommandFieldFocused)
+                        .accessibilityLabel("Focus Mode command")
+                        .accessibilityIdentifier("benchFocusCommandTextField")
+                        .onSubmit {
+                            submitManualCommand()
+                        }
+                    Button {
+                        submitManualCommand()
+                    } label: {
+                        Text("Run")
+                            .frame(minWidth: minTapTarget, minHeight: minTapTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(manualCommandText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("benchFocusRunCommandButton")
+                }
+            }
+            HStack(spacing: 10) {
+                Button {
+                    togglePushToTalk()
+                } label: {
+                    Label(
+                        speechEngine.isListening ? "Stop Listening" : "Speak",
+                        systemImage: speechEngine.isListening ? "stop.circle.fill" : "mic.fill"
+                    )
+                    .font(.headline)
+                    .foregroundStyle(
+                        speechEngine.isListening
+                            ? ReadingComfortColors.alertForeground(for: colorScheme, increasedContrast: isHighContrast)
+                            : ReadingComfortColors.primaryForeground(for: colorScheme, increasedContrast: isHighContrast)
+                    )
+                    .frame(maxWidth: 480, minHeight: primaryControlHeight)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(
+                    speechEngine.isListening
+                        ? ReadingComfortColors.alertFill(for: colorScheme, increasedContrast: isHighContrast)
+                        : ReadingComfortColors.primaryFill(for: colorScheme, increasedContrast: isHighContrast)
+                )
+                .accessibilityIdentifier("benchFocusPushToTalkButton")
+
+                Button {
+                    isShowingFocusCommandField.toggle()
+                    if !isShowingFocusCommandField {
+                        isCommandFieldFocused = false
+                    }
+                } label: {
+                    Image(systemName: showsTypedFallback ? "keyboard.chevron.compact.down" : "keyboard")
+                        .font(.title3)
+                        .frame(minWidth: minTapTarget, minHeight: primaryControlHeight)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(showsTypedFallback ? "Hide typed command" : "Type command")
+                .accessibilityIdentifier("benchFocusToggleCommandFieldButton")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(12)
+        .background(.bar)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("benchFocusModeContainer")
+    }
+
+    @ViewBuilder
+    private func compactBenchScrollBody(entry: (sectionTitle: String, step: CachedProtocolStep), isFocusMode: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 stepHeader(sectionTitle: entry.sectionTitle)
@@ -1019,9 +1195,11 @@ struct BenchModeView: View {
                 if let pending = pendingConfirmation {
                     confirmationBanner(pending)
                 }
-                statusCard
-                recentNotesSection(for: entry.step)
-                commandAuditSection
+                if !isFocusMode {
+                    statusCard
+                    recentNotesSection(for: entry.step)
+                    commandAuditSection
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -1134,29 +1312,88 @@ struct BenchModeView: View {
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(cardBorderColor, lineWidth: cardBorderWidth))
 
         if !reagents.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("REAGENTS REQUIRED")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(isHighContrast ? Color.primary : Color.primary.opacity(0.78))
-                    .accessibilityAddTraits(.isHeader)
+            let reagentRowHeight = AccessibleTapTargetMetrics.denseRowActionHeight(largerTargets: largerTapTargets)
+            let checkedReagentCount = checklistStore.completedReagentCount(
+                sessionClientID: sessionClientID,
+                reagentClientIDs: reagents.map(\.stepReagent.clientID),
+                contextKey: checklistContextKey
+            )
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("REAGENTS REQUIRED")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(isHighContrast ? Color.primary : Color.primary.opacity(0.78))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Text("\(checkedReagentCount)/\(reagents.count) checked")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(secondaryLabelStyle)
+                }
                 ForEach(reagents, id: \.stepReagent.clientID) { item in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.reagent.name)
-                            .font(.body.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("Quantity: \(StepTemplateRenderer.formatQuantity(item.stepReagent.quantity)) \(item.reagent.unit)")
-                            .font(.callout)
-                            .foregroundStyle(isHighContrast ? Color.primary : Color.primary.opacity(0.82))
-                            .fixedSize(horizontal: false, vertical: true)
-                        if item.stepReagent.scalable {
-                            let scaled = item.stepReagent.quantity * item.stepReagent.scalableFactor
-                            Text("Scalable (factor \(StepTemplateRenderer.formatQuantity(item.stepReagent.scalableFactor))): \(StepTemplateRenderer.formatQuantity(scaled)) \(item.reagent.unit)")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.primary)
-                                .fixedSize(horizontal: false, vertical: true)
+                    let isChecked = checklistStore.isReagentCompleted(
+                        sessionClientID: sessionClientID,
+                        stepReagentClientID: item.stepReagent.clientID,
+                        contextKey: checklistContextKey
+                    )
+                    Button {
+                        let next = checklistStore.toggleReagent(
+                            sessionClientID: sessionClientID,
+                            stepReagentClientID: item.stepReagent.clientID,
+                            contextKey: checklistContextKey
+                        )
+                        let msg = next ? "Marked \(item.reagent.name) done." : "Unchecked \(item.reagent.name)."
+                        statusBanner = msg
+                        feedback.playEarcon(.captured, verbosity: verbosity, showsVisualCue: false)
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+                                .font(.title3)
+                                .foregroundStyle(isChecked ? Color.accentColor : secondaryLabelStyle)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(item.reagent.name)
+                                        .font(.body.weight(.semibold))
+                                        .strikethrough(isChecked)
+                                        .foregroundStyle(isChecked ? secondaryLabelStyle : .primary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    if isChecked {
+                                        Text("Done")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(secondaryLabelStyle)
+                                    }
+                                }
+                                Text("Quantity: \(StepTemplateRenderer.formatQuantity(item.stepReagent.quantity)) \(item.reagent.unit)")
+                                    .font(.callout)
+                                    .foregroundStyle(isHighContrast ? Color.primary : Color.primary.opacity(0.82))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if item.stepReagent.scalable {
+                                    let scaled = item.stepReagent.quantity * item.stepReagent.scalableFactor
+                                    Text("Scalable (factor \(StepTemplateRenderer.formatQuantity(item.stepReagent.scalableFactor))): \(StepTemplateRenderer.formatQuantity(scaled)) \(item.reagent.unit)")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: reagentRowHeight, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(item.reagent.name), \(StepTemplateRenderer.formatQuantity(item.stepReagent.quantity)) \(item.reagent.unit)")
+                    .accessibilityValue(isChecked ? "Done" : "Not done")
+                    .accessibilityIdentifier("benchReagentCheck_\(item.stepReagent.clientID.uuidString.lowercased())")
+                    .accessibilityActions {
+                        Button(isChecked ? "Mark not done" : "Mark done") {
+                            checklistStore.setReagentCompleted(
+                                !isChecked,
+                                sessionClientID: sessionClientID,
+                                stepReagentClientID: item.stepReagent.clientID,
+                                contextKey: checklistContextKey
+                            )
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding(12)
@@ -1170,7 +1407,10 @@ struct BenchModeView: View {
                 sessionServerID: sessionServerID,
                 sessionClientID: sessionClientID,
                 step: entry.step,
-                onTimeKeeperChanged: onRefreshTimeKeepers
+                onTimeKeeperChanged: onRefreshTimeKeepers,
+                onRequestReset: {
+                    requestResetCurrentTimer(transcript: "Reset timer")
+                }
             )
             .padding()
             .background(isHighContrast ? AnyShapeStyle(cardSurfaceColor) : AnyShapeStyle(.quaternary.opacity(0.5)), in: RoundedRectangle(cornerRadius: 12))
@@ -1224,6 +1464,14 @@ struct BenchModeView: View {
     }
 
     private func stepHeader(sectionTitle: String) -> some View {
+        let currentIsDone = currentStep.map {
+            checklistStore.isStepCompleted(sessionClientID: sessionClientID, stepClientID: $0.clientID, contextKey: checklistContextKey)
+        } ?? false
+        let completedSteps = checklistStore.completedStepCount(
+            sessionClientID: sessionClientID,
+            stepClientIDs: orderedSteps.map(\.step.clientID),
+            contextKey: checklistContextKey
+        )
         #if os(iOS)
         let layout: AnyLayout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
@@ -1231,41 +1479,69 @@ struct BenchModeView: View {
         #else
         let layout = AnyLayout(HStackLayout(alignment: .center, spacing: 8))
         #endif
-        return layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(sectionTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(secondaryLabelStyle)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Step \(currentStepIndex + 1) of \(max(orderedSteps.count, 1))")
-                    .font(.headline)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("benchStepCounter")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 12) {
-                Button {
-                    goToPreviousStep()
-                } label: {
-                    Label("Previous", systemImage: "chevron.left")
-                        .labelStyle(.iconOnly)
-                        .frame(width: stepButtonSize, height: stepButtonSize)
+        return VStack(alignment: .leading, spacing: 8) {
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sectionTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(secondaryLabelStyle)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Step \(currentStepIndex + 1) of \(max(orderedSteps.count, 1))")
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("benchStepCounter")
+                    if completedSteps > 0 {
+                        Text("\(completedSteps) of \(orderedSteps.count) steps done")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(secondaryLabelStyle)
+                            .accessibilityIdentifier("benchChecklistProgress")
+                    }
                 }
-                .buttonStyle(.bordered)
-                .disabled(currentStepIndex <= 0)
-                .accessibilityIdentifier("benchPreviousStepButton")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 12) {
+                    Button {
+                        toggleCurrentStepCompleted(explicit: nil, transcript: "Step checklist")
+                    } label: {
+                        Label(
+                            currentIsDone ? "Done" : "Check Off",
+                            systemImage: currentIsDone ? "checkmark.circle.fill" : "circle"
+                        )
+                        .frame(minHeight: stepButtonSize)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(currentIsDone ? ReadingComfortColors.primaryFill(for: colorScheme, increasedContrast: isHighContrast) : nil)
+                    .accessibilityLabel("Step \(currentStepIndex + 1) checklist")
+                    .accessibilityValue(currentIsDone ? "Done" : "Not done")
+                    .accessibilityIdentifier("benchStepCompleteToggle")
+                    .accessibilityActions {
+                        Button(currentIsDone ? "Mark step not done" : "Mark step done") {
+                            toggleCurrentStepCompleted(explicit: !currentIsDone, transcript: "Step checklist")
+                        }
+                    }
 
-                Button {
-                    goToNextStep()
-                } label: {
-                    Label("Next", systemImage: "chevron.right")
-                        .labelStyle(.iconOnly)
-                        .frame(width: stepButtonSize, height: stepButtonSize)
+                    Button {
+                        goToPreviousStep()
+                    } label: {
+                        Label("Previous", systemImage: "chevron.left")
+                            .labelStyle(.iconOnly)
+                            .frame(width: stepButtonSize, height: stepButtonSize)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(currentStepIndex <= 0)
+                    .accessibilityIdentifier("benchPreviousStepButton")
+
+                    Button {
+                        goToNextStep()
+                    } label: {
+                        Label("Next", systemImage: "chevron.right")
+                            .labelStyle(.iconOnly)
+                            .frame(width: stepButtonSize, height: stepButtonSize)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(currentStepIndex >= orderedSteps.count - 1)
+                    .tutorialAnchor("bench.nextStep", setAccessibilityIdentifier: false)
+                    .accessibilityIdentifier("benchNextStepButton")
                 }
-                .buttonStyle(.bordered)
-                .disabled(currentStepIndex >= orderedSteps.count - 1)
-                .tutorialAnchor("bench.nextStep", setAccessibilityIdentifier: false)
-                .accessibilityIdentifier("benchNextStepButton")
             }
         }
     }
@@ -1679,9 +1955,21 @@ struct BenchModeView: View {
                     .accessibilityIdentifier("benchScanStandButton")
 
                     #if os(iOS)
-                    if CameraPhotoCaptureAvailability.isAvailable {
+                    if CameraPhotoCaptureAvailability.isAvailable || appSession.isTutorialNotebook {
                         Button {
-                            isShowingCamera = true
+                            triggerPhotoCapture(transcript: "Take photo")
+                        } label: {
+                            Image(systemName: "camera.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(largerTapTargets ? .large : .regular)
+                        .accessibilityLabel("Take photo")
+                        .accessibilityIdentifier("benchCameraButton")
+                    }
+                    #else
+                    if appSession.isTutorialNotebook {
+                        Button {
+                            triggerPhotoCapture(transcript: "Take photo")
                         } label: {
                             Image(systemName: "camera.fill")
                         }
@@ -1789,9 +2077,22 @@ struct BenchModeView: View {
                         .accessibilityIdentifier("benchScanStandButton")
 
                         #if os(iOS)
-                        if CameraPhotoCaptureAvailability.isAvailable {
+                        if CameraPhotoCaptureAvailability.isAvailable || appSession.isTutorialNotebook {
                             Button {
-                                isShowingCamera = true
+                                triggerPhotoCapture(transcript: "Take photo")
+                            } label: {
+                                Image(systemName: "camera.fill")
+                                    .font(.title2)
+                                    .frame(width: primaryControlHeight, height: primaryControlHeight)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Take photo")
+                            .accessibilityIdentifier("benchCameraButton")
+                        }
+                        #else
+                        if appSession.isTutorialNotebook {
+                            Button {
+                                triggerPhotoCapture(transcript: "Take photo")
                             } label: {
                                 Image(systemName: "camera.fill")
                                     .font(.title2)
@@ -1922,11 +2223,7 @@ struct BenchModeView: View {
         case .toggleTimer:
             Task { await toggleCurrentStepTimer() }
         case .takePhoto:
-            #if os(iOS)
-            if CameraPhotoCaptureAvailability.isAvailable {
-                isShowingCamera = true
-            }
-            #endif
+            triggerPhotoCapture(transcript: "Take photo")
         case .logBLEReading:
             let snapshot = bleController.latestReadings
             if !snapshot.isEmpty {
@@ -1939,6 +2236,12 @@ struct BenchModeView: View {
             ocrCaptureMode = .staticDisplay
             ocrCapturePreset = .general
             isShowingOCRCapture = true
+        case .toggleStepComplete:
+            toggleCurrentStepCompleted(explicit: nil, transcript: "External controller")
+        case .markReagentDone:
+            markStepReagentDone(query: nil, transcript: "External controller")
+        case .toggleFocusMode:
+            setFocusMode(!isFocusMode, transcript: "External controller")
         case .confirm:
             Task { await commitPendingConfirmation() }
         case .cancel:
@@ -1953,19 +2256,34 @@ struct BenchModeView: View {
             || isShowingScanStand
             || isShowingBenchQRDeck
             || isShowingBLESensors
+            || isShowingSimulatedController
             || bindBarcodeTarget != nil
             || registerReagentBarcodeTarget != nil
             || isShowingTutorialExitConfirm
             || appSession.pendingBenchModeInterruption != nil
     }
 
-    private func contextualVocabulary() -> [String] {
-        let protocolTerms = ProtocolTranscriptionContext.vocabulary(
+    private func protocolVocabulary() -> [String] {
+        let step = currentStep
+        let automatic = ProtocolTranscriptionContext.vocabulary(
             protocols: protocols,
             stepReagents: allStepReagents,
             reagents: allReagents,
-            additionalContextText: sessionName
+            currentStep: step,
+            currentStepText: step.map {
+                StepTemplateRenderer.renderPlainText(stepDescription: $0.stepDescription, reagents: stepReagents(for: $0))
+            }
         )
+        return DictationTerms.vocabulary(in: modelContext, protocols: protocols, session: benchSession, automatic: automatic)
+    }
+
+    private var benchSession: CachedSession? {
+        let id = sessionClientID
+        return try? modelContext.fetch(FetchDescriptor<CachedSession>(predicate: #Predicate { $0.clientID == id })).first
+    }
+
+    private func contextualVocabulary() -> [String] {
+        let protocolTerms = protocolVocabulary()
         let storedNames = allStoredReagents.compactMap(\.reagentName)
         let favDisplay = allFavourites.compactMap { $0.displayValue ?? $0.value }
         return BenchContextualVocabulary.build(
@@ -2037,7 +2355,13 @@ struct BenchModeView: View {
         case .stopTimer:
             await mutateCurrentTimer(action: .stop, transcript: transcript)
         case .resetTimer:
-            await mutateCurrentTimer(action: .reset, transcript: transcript)
+            requestResetCurrentTimer(transcript: transcript)
+        case .toggleStepComplete(let completed):
+            toggleCurrentStepCompleted(explicit: completed, transcript: transcript)
+        case .markReagentDone(let query):
+            markStepReagentDone(query: query, transcript: transcript)
+        case .toggleFocusMode(let enabled):
+            setFocusMode(enabled ?? !isFocusMode, transcript: transcript)
         case .addNote(let text):
             await saveLocalNote(text: text, transcript: transcript)
         case .addVariation(let text):
@@ -2048,17 +2372,7 @@ struct BenchModeView: View {
             feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
             feedback.speak(mutation.promptText, verbosity: verbosity)
         case .takePhoto:
-            #if os(iOS)
-            if CameraPhotoCaptureAvailability.isAvailable {
-                isShowingCamera = true
-                statusBanner = "Camera ready"
-                feedback.playEarcon(.captured, verbosity: verbosity)
-            } else {
-                reportError("Camera is not available on this device.", transcript: transcript)
-            }
-            #else
-            reportError("Live camera capture is only available on iOS.", transcript: transcript)
-            #endif
+            triggerPhotoCapture(transcript: transcript)
         case .recordAudio:
             isShowingAudioRecorder = true
             feedback.playEarcon(.captured, verbosity: verbosity)
@@ -2474,6 +2788,9 @@ struct BenchModeView: View {
             feedback.speak(summary, verbosity: verbosity)
             recordAudit(transcript: transcript, summary: summary)
 
+        case .resetTimer(let stepClientID, _, let transcript):
+            await mutateCurrentTimer(action: .reset, transcript: transcript, stepClientID: stepClientID)
+
         case .slmBatch(let batch):
             let selectedItems = batch.items.filter(\.isIncluded)
             guard !selectedItems.isEmpty else { return }
@@ -2667,6 +2984,110 @@ struct BenchModeView: View {
         } else {
             await mutateCurrentTimer(action: .start, transcript: "Start timer")
         }
+    }
+
+    private func requestResetCurrentTimer(transcript: String) {
+        guard let step = currentStep else { return }
+        guard !timerIsLocked(for: step) else {
+            reportError(Self.fromBackupMessage, transcript: transcript)
+            return
+        }
+        guard let stepDuration = step.stepDuration, stepDuration > 0 else {
+            reportError("This step has no preset timer.", transcript: transcript)
+            return
+        }
+        let mutation = PendingBenchMutation.resetTimer(
+            stepClientID: step.clientID,
+            stepNumber: currentStepIndex + 1,
+            transcript: transcript
+        )
+        pendingConfirmation = mutation
+        statusBanner = mutation.promptText
+        feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
+        feedback.speak(mutation.promptText, verbosity: verbosity)
+    }
+
+    private func toggleCurrentStepCompleted(explicit: Bool?, transcript: String) {
+        guard let step = currentStep else { return }
+        let next = explicit ?? !checklistStore.isStepCompleted(sessionClientID: sessionClientID, stepClientID: step.clientID, contextKey: checklistContextKey)
+        checklistStore.setStepCompleted(next, sessionClientID: sessionClientID, stepClientID: step.clientID, contextKey: checklistContextKey)
+        let summary = next ? "Marked Step \(currentStepIndex + 1) done." : "Unchecked Step \(currentStepIndex + 1)."
+        statusBanner = summary
+        feedback.playEarcon(.captured, verbosity: verbosity, showsVisualCue: false)
+        feedback.speak(summary, verbosity: verbosity)
+        recordAudit(transcript: transcript, summary: summary)
+    }
+
+    private func markStepReagentDone(query: String?, transcript: String) {
+        guard let step = currentStep else { return }
+        let reagents = stepReagents(for: step)
+        guard !reagents.isEmpty else {
+            reportError("No reagents attached to this step.", transcript: transcript)
+            return
+        }
+        let target: (stepReagent: CachedStepReagent, reagent: CachedReagent)?
+        if let query, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            target = reagents.first { $0.reagent.name.lowercased().contains(trimmed) }
+                ?? reagents.first { trimmed.contains($0.reagent.name.lowercased()) }
+        } else {
+            target = reagents.first {
+                !checklistStore.isReagentCompleted(sessionClientID: sessionClientID, stepReagentClientID: $0.stepReagent.clientID, contextKey: checklistContextKey)
+            }
+        }
+        guard let matched = target else {
+            let message = query == nil ? "All reagents on this step are already checked." : "Could not match reagent \"\(query ?? "")\" on this step."
+            reportError(message, transcript: transcript)
+            return
+        }
+        checklistStore.setReagentCompleted(true, sessionClientID: sessionClientID, stepReagentClientID: matched.stepReagent.clientID, contextKey: checklistContextKey)
+        let summary = "Marked \(matched.reagent.name) done."
+        statusBanner = summary
+        feedback.playEarcon(.captured, verbosity: verbosity, showsVisualCue: false)
+        feedback.speak(summary, verbosity: verbosity)
+        recordAudit(transcript: transcript, summary: summary)
+    }
+
+    private func setFocusMode(_ enabled: Bool, transcript: String) {
+        isFocusMode = enabled
+        let summary = enabled ? "Focus Mode enabled." : "Focus Mode exited."
+        statusBanner = summary
+        feedback.playEarcon(.captured, verbosity: verbosity, showsVisualCue: false)
+        feedback.speak(summary, verbosity: verbosity)
+        recordAudit(transcript: transcript, summary: summary)
+    }
+
+    private func triggerPhotoCapture(transcript: String) {
+        if appSession.isTutorialNotebook {
+            guard let step = currentStep else { return }
+            let sampleData = Data([
+                0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+                0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+                0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00,
+                0x0C, 0x49, 0x44, 0x41, 0x54, 0x08, 0xD7, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
+                0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xDD, 0x8D, 0xB0, 0x00, 0x00, 0x00,
+                0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82
+            ])
+            onTakePhoto(step, sampleData)
+            appSession.reportSimulatedTutorialAction("simulated camera photo")
+            let summary = "Simulated photo saved to step \(currentStepIndex + 1)."
+            statusBanner = summary
+            feedback.playEarcon(.captured, verbosity: verbosity)
+            feedback.speak("Simulated photo saved.", verbosity: verbosity)
+            recordAudit(transcript: transcript, summary: summary)
+            return
+        }
+        #if os(iOS)
+        if CameraPhotoCaptureAvailability.isAvailable {
+            isShowingCamera = true
+            statusBanner = "Camera ready"
+            feedback.playEarcon(.captured, verbosity: verbosity)
+        } else {
+            reportError("Camera is not available on this device.", transcript: transcript)
+        }
+        #else
+        reportError("Live camera capture is only available on iOS.", transcript: transcript)
+        #endif
     }
 
     private static let fromBackupMessage = "That came from the server, so it is read-only in this restored copy."
