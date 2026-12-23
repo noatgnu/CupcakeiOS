@@ -1448,6 +1448,7 @@ struct SessionDetailView: View {
                         translation: translation
                     )
                     Task { await syncStepAudioAnnotation(clientID: clientID) }
+                    return clientID
                 },
                 onRefreshTimeKeepers: {
                     if let sessionServerID {
@@ -1470,25 +1471,8 @@ struct SessionDetailView: View {
                 )
                 Task { await syncStepAudioAnnotation(clientID: clientID) }
             }
-            let onQueueStepAudio: (URL, TranscriptionSnapshot, Bool, Double) async throws -> Void = { fileURL, snapshot, translate, duration in
-                let services = appSession.makeSyncServices()
-                let clientID = try await services.stepAnnotationSync.createAudioAnnotation(
-                    sessionClientID: sessionClientID,
-                    stepClientID: step.clientID,
-                    recordedFileURL: fileURL,
-                    transcription: nil,
-                    language: nil,
-                    translation: nil
-                )
-                try await OnDeviceTranscriptionQueue.shared.enqueue(
-                    annotationClientID: clientID,
-                    audioURL: fileURL,
-                    snapshot: snapshot,
-                    translateToEnglish: translate,
-                    clipDurationSeconds: duration,
-                    session: appSession
-                )
-                Task { await syncStepAudioAnnotation(clientID: clientID) }
+            let onQueueStepMedia: (RecordingMode, URL, TranscriptionSnapshot, Bool, Double) async throws -> Void = { mode, fileURL, snapshot, translate, duration in
+                try await queueStepMedia(step: step, mode: mode, fileURL: fileURL, snapshot: snapshot, translate: translate, duration: duration)
             }
             let onSaveStepVideo: (URL, String?, String?, String?) async throws -> Void = { fileURL, transcription, language, translation in
                 let services = appSession.makeSyncServices()
@@ -1521,7 +1505,7 @@ struct SessionDetailView: View {
                 onSaveCalculator: { data in Task { await handleStepCalculator(step: step, data: data) } },
                 onSaveMolarityCalculator: { data in Task { await handleStepMolarityCalculator(step: step, data: data) } },
                 contextualVocabulary: transcriptionVocabulary(for: step),
-                onSaveAudioToQueue: onQueueStepAudio
+                onSaveMediaToQueue: onQueueStepMedia
             )
         }
         .sheet(isPresented: $isShowingSessionAnnotationSheet) {
@@ -1880,6 +1864,54 @@ struct SessionDetailView: View {
             fileExtension: fileExtension
         ) else { return }
         await syncSessionVideoAnnotation(clientID: clientID)
+    }
+
+    private func queueStepMedia(
+        step: CachedProtocolStep,
+        mode: RecordingMode,
+        fileURL: URL,
+        snapshot: TranscriptionSnapshot,
+        translate: Bool,
+        duration: Double
+    ) async throws {
+        let services = appSession.makeSyncServices()
+        let clientID: UUID
+        switch mode {
+        case .audio:
+            clientID = try await services.stepAnnotationSync.createAudioAnnotation(
+                sessionClientID: sessionClientID,
+                stepClientID: step.clientID,
+                recordedFileURL: fileURL,
+                transcription: nil,
+                language: nil,
+                translation: nil
+            )
+        case .video:
+            clientID = try await services.stepAnnotationSync.createFileAnnotation(
+                sessionClientID: sessionClientID,
+                stepClientID: step.clientID,
+                fileURL: fileURL,
+                fileExtension: fileURL.pathExtension.isEmpty ? "mov" : fileURL.pathExtension,
+                annotationType: "video",
+                transcription: nil,
+                language: nil,
+                translation: nil
+            )
+        }
+        try await OnDeviceTranscriptionQueue.shared.enqueue(
+            annotationClientID: clientID,
+            audioURL: fileURL,
+            snapshot: snapshot,
+            translateToEnglish: translate,
+            clipDurationSeconds: duration,
+            session: appSession
+        )
+        switch mode {
+        case .audio:
+            Task { await syncStepAudioAnnotation(clientID: clientID) }
+        case .video:
+            Task { await syncStepVideoAnnotation(clientID: clientID) }
+        }
     }
 
     private func syncStepVideoAnnotation(clientID: UUID) async {

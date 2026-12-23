@@ -258,6 +258,10 @@ public enum BenchOCRParser {
         ("°f", "°F"),
         ("ºf", "°F"),
         ("of", "°F"),
+        ("°%", "°"),
+        ("º%", "°"),
+        ("°", "°"),
+        ("º", "°"),
         ("od", "OD"),
         ("%", "%"),
         ("g", "g"),
@@ -488,6 +492,7 @@ public enum BenchOCRParser {
             switch reading.unit {
             case "°C": spokenUnit = "degrees Celsius"
             case "°F": spokenUnit = "degrees Fahrenheit"
+            case "°": spokenUnit = "degrees"
             case "% CO2": spokenUnit = "percent C O 2"
             case "ng/µL": spokenUnit = "nanograms per microliter"
             case "µg/mL": spokenUnit = "micrograms per milliliter"

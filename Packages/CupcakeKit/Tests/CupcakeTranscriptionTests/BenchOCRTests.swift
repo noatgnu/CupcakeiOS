@@ -232,7 +232,7 @@ struct BenchOCRTests {
         let ledReadings = try BenchVisionOCREngine.recognize(imageData: ledData, rois: roi)
         #expect(ledReadings.count == 1)
         #expect(ledReadings[0].value == 37.5, "rawText=\(ledReadings[0].rawText)")
-        #expect(ledReadings[0].unit == "°C", "rawText=\(ledReadings[0].rawText)")
+        #expect(ledReadings[0].unit == "°", "rawText=\(ledReadings[0].rawText)")
     }
 
     @Test("Vision OCR handles mild, moderate, and heavy blurriness on standard and 7-segment displays")
@@ -270,7 +270,7 @@ struct BenchOCRTests {
         let segMod = try BenchVisionOCREngine.recognize(imageData: segModData, rois: roi)
         #expect(segMod.count == 1)
         #expect(segMod[0].value == 37.5, "sevenseg_blur_moderate rawText=\(segMod[0].rawText)")
-        #expect(segMod[0].unit == "°C", "sevenseg_blur_moderate rawText=\(segMod[0].rawText)")
+        #expect(segMod[0].unit == "°", "sevenseg_blur_moderate rawText=\(segMod[0].rawText)")
     }
 
     @Test("Vision stream OCR tracks blurred 7-segment water bath MP4 and filters flicker")

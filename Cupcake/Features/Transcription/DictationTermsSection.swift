@@ -30,7 +30,7 @@ struct DictationTermsSection: View {
                 TextField("Term (e.g. RAB8A, Superdex 75)", text: $newText)
                     .accessibilityIdentifier("newDictationTermField_\(identifierSuffix)")
                 HStack {
-                    TextField("Said as (optional, e.g. rab eight a)", text: $newSpokenForm)
+                    TextField("Said as (optional, e.g. lark two)", text: $newSpokenForm)
                         .accessibilityIdentifier("newDictationSpokenFormField_\(identifierSuffix)")
                     Button("Add") {
                         Task { await addTerm() }

@@ -56,15 +56,18 @@ struct BenchModeWindowContent: View {
                             language: language,
                             translation: translation
                         )
-                        if appSession.isForceOffline {
-                            try? await services.outboxSync.enqueueCreateStepAudioAnnotation(clientID: clientID)
-                        } else {
-                            do {
-                                try await services.stepAnnotationSync.syncLocallyCreatedAudioAnnotation(clientID: clientID)
-                            } catch {
+                        Task {
+                            if appSession.isForceOffline {
                                 try? await services.outboxSync.enqueueCreateStepAudioAnnotation(clientID: clientID)
+                            } else {
+                                do {
+                                    try await services.stepAnnotationSync.syncLocallyCreatedAudioAnnotation(clientID: clientID)
+                                } catch {
+                                    try? await services.outboxSync.enqueueCreateStepAudioAnnotation(clientID: clientID)
+                                }
                             }
                         }
+                        return clientID
                     },
                     onRefreshTimeKeepers: {
                         guard let serverID = session.serverID else { return }
@@ -163,7 +166,7 @@ struct BenchModeView: View {
     let sessionName: String
     let protocols: [CachedProtocol]
     let onTakePhoto: (CachedProtocolStep, Data) -> Void
-    let onSaveAudio: (CachedProtocolStep, URL, String?, String?, String?) async throws -> Void
+    let onSaveAudio: (CachedProtocolStep, URL, String?, String?, String?) async throws -> UUID
     let onRefreshTimeKeepers: () async -> Void
 
     @Environment(AppSession.self) private var appSession
@@ -986,14 +989,25 @@ struct BenchModeView: View {
                     RecordMediaAnnotationSheet(
                         initialMode: .audio,
                         onSaveLocally: { _, url, transcription, language, translation in
-                            try await onSaveAudio(step, url, transcription, language, translation)
+                            _ = try await onSaveAudio(step, url, transcription, language, translation)
                         },
                         onSaved: {
                             isShowingAudioRecorder = false
                             recordAudit(transcript: "Record audio", summary: "Saved audio note to step \(currentStepIndex + 1).")
                             feedback.playEarcon(.captured, verbosity: verbosity)
                         },
-                        contextualVocabulary: protocolVocabulary()
+                        contextualVocabulary: protocolVocabulary(),
+                        onSaveToQueue: { _, url, snapshot, translate, duration in
+                            let clientID = try await onSaveAudio(step, url, nil, nil, nil)
+                            try await OnDeviceTranscriptionQueue.shared.enqueue(
+                                annotationClientID: clientID,
+                                audioURL: url,
+                                snapshot: snapshot,
+                                translateToEnglish: translate,
+                                clipDurationSeconds: duration,
+                                session: appSession
+                            )
+                        }
                     )
                 }
             }

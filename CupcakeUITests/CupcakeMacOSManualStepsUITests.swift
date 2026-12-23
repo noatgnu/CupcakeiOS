@@ -178,7 +178,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         if selectBase.waitForExistence(timeout: 3) {
             waitUntilHittableAndTap(selectBase)
         }
-        addDictationTerm("RAB8A", spokenForm: "rab eight a", scope: "global", window: settingsWindow, in: app)
+        addDictationTerm("LRRK2", spokenForm: "lark two", scope: "global", window: settingsWindow, in: app)
         captureScreenshot(lineup: "steps-macos", name: "dictation-01-my-terms", caption: "My Dictation Terms in Settings > Transcription, with a spoken form under Said as.", window: settingsWindow, in: app)
         settingsWindow.typeKey("w", modifierFlags: .command)
 

@@ -127,6 +127,20 @@ final class OnDeviceTranscriptionQueue {
         directory.appendingPathComponent(fileName)
     }
 
+    static func snapshot(
+        engineKind: TranscriptionEngineKind,
+        languageCode: String,
+        contextualVocabulary: [String],
+        in modelContext: ModelContext
+    ) -> TranscriptionSnapshot {
+        TranscriptionSnapshot(
+            engineKind: engineKind,
+            languageCode: languageCode,
+            vocabulary: contextualVocabulary.isEmpty ? DictationTerms.globalTexts(in: modelContext) : contextualVocabulary,
+            spokenForms: DictationTerms.spokenForms(in: modelContext)
+        )
+    }
+
     nonisolated static func translationInstalled(from languageCode: String) async -> Bool {
         guard #available(iOS 26.0, macOS 26.0, *), !languageCode.lowercased().hasPrefix("en") else { return false }
         let status = await LanguageAvailability().status(

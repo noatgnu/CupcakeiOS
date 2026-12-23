@@ -112,7 +112,7 @@ struct RecordMediaAnnotationSheet: View {
     let onSaveLocally: (RecordingMode, URL, String?, String?, String?) async throws -> Void
     let onSaved: () -> Void
     let contextualVocabulary: [String]
-    let onSaveToQueue: ((URL, TranscriptionSnapshot, Bool, Double) async throws -> Void)?
+    let onSaveToQueue: ((RecordingMode, URL, TranscriptionSnapshot, Bool, Double) async throws -> Void)?
 
     private static let commonLocales = [
         "en-US", "es-ES", "fr-FR", "de-DE", "zh-Hans", "ja-JP",
@@ -158,7 +158,7 @@ struct RecordMediaAnnotationSheet: View {
         onSaveLocally: @escaping (RecordingMode, URL, String?, String?, String?) async throws -> Void,
         onSaved: @escaping () -> Void,
         contextualVocabulary: [String] = [],
-        onSaveToQueue: ((URL, TranscriptionSnapshot, Bool, Double) async throws -> Void)? = nil
+        onSaveToQueue: ((RecordingMode, URL, TranscriptionSnapshot, Bool, Double) async throws -> Void)? = nil
     ) {
         self._mode = State(initialValue: initialMode)
         self.onSaveLocally = onSaveLocally
@@ -168,7 +168,7 @@ struct RecordMediaAnnotationSheet: View {
     }
 
     private var queuesTranscription: Bool {
-        onSaveToQueue != nil && mode == .audio
+        onSaveToQueue != nil
     }
 
     private var isRecording: Bool {
@@ -246,7 +246,11 @@ struct RecordMediaAnnotationSheet: View {
                         }
                         Button("Stop Recording", role: .destructive) {
                             if queuesTranscription {
-                                audioRecorder.stopRecording()
+                                if mode == .audio {
+                                    audioRecorder.stopRecording()
+                                } else {
+                                    Task { _ = await videoRecorder.stopRecording() }
+                                }
                             } else {
                                 stopAndTranscribe()
                             }
@@ -459,17 +463,16 @@ struct RecordMediaAnnotationSheet: View {
         isSaving = true
         defer { isSaving = false }
         if queuesTranscription, let onSaveToQueue {
-            let engineKind = appSession.transcriptionEngineOverride ?? TranscriptionEngineFactory.selectedEngineKind
-            let vocabulary = contextualVocabulary.isEmpty ? DictationTerms.globalTexts(in: modelContext) : contextualVocabulary
-            let snapshot = TranscriptionSnapshot(
-                engineKind: engineKind,
+            let snapshot = OnDeviceTranscriptionQueue.snapshot(
+                engineKind: appSession.transcriptionEngineOverride ?? TranscriptionEngineFactory.selectedEngineKind,
                 languageCode: localeIdentifier,
-                vocabulary: vocabulary,
-                spokenForms: DictationTerms.spokenForms(in: modelContext)
+                contextualVocabulary: contextualVocabulary,
+                in: modelContext
             )
             let duration = (try? await AVURLAsset(url: fileURL).load(.duration).seconds) ?? 0
             do {
                 try await onSaveToQueue(
+                    mode,
                     fileURL,
                     snapshot,
                     translateToEnglishInQueue && queueCanTranslate,

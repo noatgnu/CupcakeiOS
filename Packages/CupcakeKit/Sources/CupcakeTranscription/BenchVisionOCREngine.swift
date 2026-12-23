@@ -98,6 +98,7 @@ public enum BenchVisionOCREngine {
             let prepared = upscaleIfSmall(cropped)
 
             let enhanced = enhanceForInstrumentOCR(prepared, bridgeSegments: false)
+            let geometry = BenchSevenSegmentGeometry.analyze(enhanced)
             let enhancedRes = try recognizeSingleCrop(enhanced)
             let enhancedReading = BenchOCRParser.parse(
                 rawText: enhancedRes.0,
@@ -122,7 +123,7 @@ public enum BenchVisionOCREngine {
                 best = chooseBetterReading(candidateA: bridgedReading, candidateB: best)
             }
 
-            if best.value == nil || best.unit == nil || best.confidence < 0.70 {
+            if best.value == nil || best.unit == nil || !best.formattedValue.contains(".") || best.confidence < 0.70 {
                 let rawRes = try recognizeSingleCrop(prepared)
                 let rawReading = BenchOCRParser.parse(
                     rawText: rawRes.0,
@@ -132,6 +133,17 @@ public enum BenchVisionOCREngine {
                     isBlurry: isBlurry
                 )
                 best = chooseBetterReading(candidateA: best, candidateB: rawReading)
+            }
+
+            let repairedText = geometry.repair(rawText: best.rawText)
+            if repairedText != best.rawText {
+                best = BenchOCRParser.parse(
+                    rawText: repairedText,
+                    roiLabel: roi.label,
+                    confidence: best.confidence,
+                    sharpnessScore: sharpness,
+                    isBlurry: isBlurry
+                )
             }
 
             results.append(best)

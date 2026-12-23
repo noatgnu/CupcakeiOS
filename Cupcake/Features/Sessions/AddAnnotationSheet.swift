@@ -55,7 +55,7 @@ struct AddAnnotationSheet: View {
     let onSaveCalculator: (Data) -> Void
     let onSaveMolarityCalculator: (Data) -> Void
     var contextualVocabulary: [String] = []
-    var onSaveAudioToQueue: ((URL, TranscriptionSnapshot, Bool, Double) async throws -> Void)? = nil
+    var onSaveMediaToQueue: ((RecordingMode, URL, TranscriptionSnapshot, Bool, Double) async throws -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var selectedKind: AnnotationKind?
@@ -115,7 +115,7 @@ struct AddAnnotationSheet: View {
                     .background(.bar)
             }
             if isShowingVideoRecorder {
-                RecordMediaAnnotationSheet(initialMode: .video, onSaveLocally: saveRecordedMedia, onSaved: { dismiss() }, contextualVocabulary: contextualVocabulary)
+                RecordMediaAnnotationSheet(initialMode: .video, onSaveLocally: saveRecordedMedia, onSaved: { dismiss() }, contextualVocabulary: contextualVocabulary, onSaveToQueue: onSaveMediaToQueue)
             } else {
             switch selectedKind {
             case nil:
@@ -180,7 +180,7 @@ struct AddAnnotationSheet: View {
                     onSaveLocally: saveRecordedMedia,
                     onSaved: { dismiss() },
                     contextualVocabulary: contextualVocabulary,
-                    onSaveToQueue: onSaveAudioToQueue
+                    onSaveToQueue: onSaveMediaToQueue
                 )
             case .calculator:
                 CalculatorAnnotationView(onSave: { data in

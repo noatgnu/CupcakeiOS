@@ -887,7 +887,7 @@ final class CupcakeManualStepsUITests: XCTestCase {
         scrollDownUntilVisible(transcriptionRow, in: app)
         XCTAssertTrue(transcriptionRow.waitForExistence(timeout: 10))
         waitUntilHittableAndTap(transcriptionRow)
-        addDictationTerm("RAB8A", spokenForm: "rab eight a", scope: "global", in: app)
+        addDictationTerm("LRRK2", spokenForm: "lark two", scope: "global", in: app)
         captureScreenshot(lineup: "steps-ios", name: "dictation-01-my-terms", caption: "My Dictation Terms in Settings > Transcription, with a spoken form under Said as.", in: app)
     }
 
