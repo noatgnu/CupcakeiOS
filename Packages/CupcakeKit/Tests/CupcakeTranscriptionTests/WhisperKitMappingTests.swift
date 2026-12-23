@@ -41,6 +41,16 @@ struct WhisperKitMappingTests {
         let segment = WhisperKitMapping.makeSegment(text: "<|0.00|> hello<|1.00|>", start: 0, end: 1)
         #expect(segment.text == "hello")
     }
+
+    @Test("Traditional characters become Simplified only when Simplified Chinese was chosen")
+    func simplifiedChineseScript() {
+        let traditional = "將裂解液在4攝氏度下離心10分鐘,然後把上清液放在冰上。"
+        #expect(WhisperKitMapping.scriptNormalized(traditional, languageCode: "zh-Hans") == "将裂解液在4摄氏度下离心10分钟,然后把上清液放在冰上。")
+        #expect(WhisperKitMapping.scriptNormalized("敲除細胞中的RAB8A條帶較弱", languageCode: "zh-Hans") == "敲除细胞中的RAB8A条带较弱")
+        #expect(WhisperKitMapping.scriptNormalized(traditional, languageCode: "zh-Hant") == traditional)
+        #expect(WhisperKitMapping.scriptNormalized("ライセートを遠心する", languageCode: "ja-JP") == "ライセートを遠心する")
+        #expect(WhisperKitMapping.scriptNormalized("Überstand auf Eis", languageCode: "de-DE") == "Überstand auf Eis")
+    }
 }
 
 @Suite("TranscriptionEngineKind")

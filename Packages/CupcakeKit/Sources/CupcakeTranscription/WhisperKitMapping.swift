@@ -5,6 +5,11 @@ public enum WhisperKitMapping {
         Locale(identifier: localeIdentifier).language.languageCode?.identifier ?? "en"
     }
 
+    public static func scriptNormalized(_ text: String, languageCode: String) -> String {
+        guard Locale(identifier: languageCode).language.script?.identifier == "Hans" || languageCode.lowercased().hasPrefix("zh-cn") else { return text }
+        return text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text
+    }
+
     public static func makeSegment(text: String, start: Float, end: Float) -> TranscriptionSegment {
         TranscriptionSegment(text: stripSpecialTokens(from: text), timestamp: TimeInterval(start), duration: TimeInterval(end - start))
     }

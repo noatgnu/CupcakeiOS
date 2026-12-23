@@ -29,6 +29,7 @@ public actor WhisperKitTranscriptionEngine: TranscriptionEngine {
             if !promptTokens.isEmpty {
                 options.promptTokens = promptTokens
                 options.usePrefillPrompt = true
+                options.firstTokenLogProbThreshold = nil
             }
         }
 
@@ -36,10 +37,10 @@ public actor WhisperKitTranscriptionEngine: TranscriptionEngine {
 
         let segments = results.flatMap { result in
             result.segments.map { segment in
-                WhisperKitMapping.makeSegment(text: segment.text, start: segment.start, end: segment.end)
+                WhisperKitMapping.makeSegment(text: WhisperKitMapping.scriptNormalized(segment.text, languageCode: languageCode), start: segment.start, end: segment.end)
             }
         }
-        let text = WhisperKitMapping.stripSpecialTokens(from: results.map(\.text).joined(separator: " "))
+        let text = WhisperKitMapping.scriptNormalized(WhisperKitMapping.stripSpecialTokens(from: results.map(\.text).joined(separator: " ")), languageCode: languageCode)
 
         return TranscriptionResult(
             text: text,
