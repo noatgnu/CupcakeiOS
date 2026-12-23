@@ -57,6 +57,146 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureDictationManualSteps() async throws {
+        let fixture = ManualDictationTermsFixture(baseURL: baseURL)
+        addTeardownBlock { await fixture.cleanUp() }
+        try await fixture.removeAllTerms()
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_RECORDING_FIXTURE"] = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures/dictation_fr_centrifuge.wav"
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR title CONTAINS[c] %@", "settings", "Settings")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
+        let transcriptionRow = firstExisting(
+            settingsWindow.buttons["settingsSidebarItem_transcription"],
+            settingsWindow.staticTexts["Transcription"],
+            app.staticTexts["Transcription"]
+        )
+        XCTAssertTrue(transcriptionRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(transcriptionRow)
+        let enginePicker = settingsWindow.radioGroups["transcriptionEnginePicker"]
+        XCTAssertTrue(enginePicker.waitForExistence(timeout: 10))
+        let whisperKitOption = enginePicker.radioButtons["WhisperKit"]
+        XCTAssertTrue(whisperKitOption.waitForExistence(timeout: 5))
+        whisperKitOption.click()
+        let downloadBase = settingsWindow.buttons["downloadWhisperModelButton_openai_whisper-base"]
+        let deleteBase = settingsWindow.buttons["deleteWhisperModelButton_openai_whisper-base"]
+        XCTAssertTrue(downloadBase.waitForExistence(timeout: 30) || deleteBase.exists)
+        if !deleteBase.exists {
+            let settingsAnchor = settingsWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+            for _ in 0..<8 where !downloadBase.isHittable || !settingsWindow.frame.contains(downloadBase.frame) {
+                settingsAnchor.scroll(byDeltaX: 0, deltaY: -200)
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            waitUntilHittableAndTap(downloadBase)
+            XCTAssertTrue(deleteBase.waitForExistence(timeout: 300))
+        }
+        let selectBase = settingsWindow.buttons["selectWhisperModelButton_openai_whisper-base"]
+        if selectBase.waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(selectBase)
+        }
+        addDictationTerm("RAB8A", spokenForm: "rab eight a", scope: "global", window: settingsWindow, in: app)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-01-my-terms", caption: "My Dictation Terms in Settings > Transcription, with a spoken form under Said as.", window: settingsWindow, in: app)
+        settingsWindow.typeKey("w", modifierFlags: .command)
+
+        openTab("Jobs", in: app)
+        waitUntilHittableAndTap(app.buttons["projectsLink"])
+        let projectsSheet = app.sheets.firstMatch
+        XCTAssertTrue(projectsSheet.waitForExistence(timeout: 10))
+        let projectRow = projectsSheet.staticTexts.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND value == %@", "project.row.", "HEp-3 dormancy study"
+        )).firstMatch
+        XCTAssertTrue(projectRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(projectRow)
+        addDictationTerm("western blot", spokenForm: nil, scope: "project", window: projectsSheet, in: app)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-02-project-terms", caption: "A project's Dictation Terms are shared with everyone in the project.", window: projectsSheet, in: app)
+        let projectsDone = projectsSheet.buttons["Done"]
+        XCTAssertTrue(projectsDone.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(projectsDone)
+
+        openTab("Protocols", in: app)
+        let protocolRow = findStaticText(containing: "HEp-3 Cell Lysis and Tryptic Digestion", in: app)
+        XCTAssertTrue(protocolRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(protocolRow)
+        tapToolbarAction(identifier: "protocolDictationTermsButton", label: "Dictation Terms", in: app)
+        addDictationTerm("SDS-PAGE", spokenForm: "s d s page", scope: "protocol", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-03-protocol-terms", caption: "Dictation Terms on a protocol are used in every session of that protocol.", in: app)
+        waitUntilHittableAndTap(app.buttons["dictationTermsDoneButton"])
+
+        openTab("Sessions", in: app)
+        let sessionCell = app.outlines["Sessions"].cells.containing(NSPredicate(
+            format: "identifier == %@ AND value CONTAINS %@", "sessionRow", "HEp-3 Cell Lysis"
+        )).firstMatch
+        XCTAssertTrue(sessionCell.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionCell)
+        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+        let addAnnotationButton = app.buttons["addStepAnnotationButton"]
+        scrollDetailDown(untilVisible: addAnnotationButton, in: app)
+        waitUntilHittableAndTap(addAnnotationButton)
+        let audioKind = app.buttons["annotationKind_audio"]
+        XCTAssertTrue(audioKind.waitForExistence(timeout: 8))
+        waitUntilHittableAndTap(audioKind)
+        let startRecording = app.buttons["startRecordingButton"]
+        XCTAssertTrue(startRecording.waitForExistence(timeout: 10))
+        selectPickerOption(identifier: "spokenLanguagePicker", option: "French (France)", in: app)
+        waitUntilHittableAndTap(startRecording)
+        let recordingWindow = app.sheets.firstMatch
+        let transcript = recordingWindow.staticTexts["mediaTranscriptText"]
+        XCTAssertTrue(transcript.waitForExistence(timeout: 180))
+        let translateButton = recordingWindow.buttons["translateButton"]
+        XCTAssertTrue(translateButton.waitForExistence(timeout: 5))
+        let sheetFooterTop = recordingWindow.buttons["Cancel"].frame.minY - 24
+        let formAnchor = recordingWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for _ in 0..<4 {
+            formAnchor.scroll(byDeltaX: 0, deltaY: -300)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTAssertLessThanOrEqual(translateButton.frame.maxY, sheetFooterTop)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-04-transcript", caption: "A French recording transcribed in Record Audio Note, with Translate to English below the transcript.", window: recordingWindow, in: app)
+        waitUntilHittableAndTap(translateButton)
+        let translation = recordingWindow.staticTexts["mediaTranslationText"]
+        XCTAssertTrue(translation.waitForExistence(timeout: 120))
+        for _ in 0..<4 {
+            formAnchor.scroll(byDeltaX: 0, deltaY: -300)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-05-translation", caption: "The English Translation is saved with the recording alongside the original transcript.", window: recordingWindow, in: app)
+        waitUntilHittableAndTap(recordingWindow.buttons["Cancel"])
+
+    }
+
+    @MainActor
+    private func addDictationTerm(_ text: String, spokenForm: String?, scope: String, window: XCUIElement? = nil, in app: XCUIApplication) {
+        let root = window ?? app
+        let termField = root.textFields["newDictationTermField_\(scope)"]
+        XCTAssertTrue(termField.waitForExistence(timeout: 10))
+        let scrollWindow = window ?? app.windows.firstMatch
+        let anchor = scrollWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+        for _ in 0..<12 where !termField.isHittable || !scrollWindow.frame.contains(termField.frame) {
+            anchor.scroll(byDeltaX: 0, deltaY: -280)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        waitUntilHittableAndTap(termField)
+        termField.typeText(text)
+        if let spokenForm {
+            let spokenField = root.textFields["newDictationSpokenFormField_\(scope)"]
+            waitUntilHittableAndTap(spokenField)
+            spokenField.typeText(spokenForm)
+        }
+        waitUntilHittableAndTap(root.buttons["addDictationTermButton_\(scope)"])
+        let removeButton = root.buttons["removeDictationTermButton_\(text)"]
+        XCTAssertTrue(removeButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.4)
+    }
+
+    @MainActor
     func testCaptureProjectHistoryManualSteps() async throws {
         let fixture = ManualProjectHistoryFixture(baseURL: baseURL, jobName: "HEp-3 dormancy metadata review")
         addTeardownBlock { await fixture.cleanUp() }

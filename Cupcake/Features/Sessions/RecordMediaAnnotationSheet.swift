@@ -144,6 +144,7 @@ struct RecordMediaAnnotationSheet: View {
     @State private var translationConfiguration: TranslationSession.Configuration?
     @State private var onDeviceTranscriptionUnavailable = false
     @State private var translationUnavailable = false
+    @State private var fixtureRecordingURL: URL?
     #if os(iOS)
     @State private var availableInputs: [AVAudioSessionPortDescription] = []
     @State private var selectedInputUID: String?
@@ -165,8 +166,12 @@ struct RecordMediaAnnotationSheet: View {
         mode == .audio ? audioRecorder.isRecording : videoRecorder.isRecording
     }
 
+    private var recordedAudioURL: URL? {
+        fixtureRecordingURL ?? audioRecorder.recordedFileURL
+    }
+
     private var hasRecordedFile: Bool {
-        (mode == .audio ? audioRecorder.recordedFileURL : videoRecorder.recordedFileURL) != nil
+        (mode == .audio ? recordedAudioURL : videoRecorder.recordedFileURL) != nil
     }
 
     private var canSave: Bool {
@@ -355,6 +360,11 @@ struct RecordMediaAnnotationSheet: View {
         translationUnavailable = false
         switch mode {
         case .audio:
+            if let fixture = Self.uiTestRecordingFixture() {
+                fixtureRecordingURL = fixture
+                stopAndTranscribe()
+                return
+            }
             guard await audioRecorder.requestPermission() else {
                 errorMessage = "Microphone access was denied."
                 isShowingError = true
@@ -384,8 +394,10 @@ struct RecordMediaAnnotationSheet: View {
             let fileURL: URL?
             switch mode {
             case .audio:
-                audioRecorder.stopRecording()
-                fileURL = audioRecorder.recordedFileURL
+                if fixtureRecordingURL == nil {
+                    audioRecorder.stopRecording()
+                }
+                fileURL = recordedAudioURL
             case .video:
                 fileURL = await videoRecorder.stopRecording()
             }
@@ -407,7 +419,7 @@ struct RecordMediaAnnotationSheet: View {
     }
 
     private func save() async {
-        let fileURL = mode == .audio ? audioRecorder.recordedFileURL : videoRecorder.recordedFileURL
+        let fileURL = mode == .audio ? recordedAudioURL : videoRecorder.recordedFileURL
         guard let fileURL else { return }
         isSaving = true
         defer { isSaving = false }
@@ -424,6 +436,18 @@ struct RecordMediaAnnotationSheet: View {
             errorMessage = error.userFacingMessage
             isShowingError = true
         }
+    }
+}
+
+extension RecordMediaAnnotationSheet {
+    static func uiTestRecordingFixture() -> URL? {
+        guard let path = ProcessInfo.processInfo.environment["CUPCAKE_UI_TEST_RECORDING_FIXTURE"], !path.isEmpty,
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        let source = URL(fileURLWithPath: path)
+        let copy = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cupcake-ui-test-recording-\(UUID().uuidString).\(source.pathExtension)")
+        guard (try? FileManager.default.copyItem(at: source, to: copy)) != nil else { return nil }
+        return copy
     }
 }
 
