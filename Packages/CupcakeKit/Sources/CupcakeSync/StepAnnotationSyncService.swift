@@ -268,7 +268,8 @@ public actor StepAnnotationSyncService {
         form.addField(name: "session_id", value: String(sessionServerID))
         form.addField(name: "step_id", value: String(stepServerID))
         form.addField(name: "annotation_type", value: fields.annotationType)
-        form.addField(name: "auto_transcribe", value: fields.transcription == nil && ["audio", "video"].contains(fields.annotationType) ? "true" : "false")
+        let awaitingDevice = try await store.hasPendingDeviceTranscription(clientID: clientID)
+        form.addField(name: "auto_transcribe", value: fields.transcription == nil && !awaitingDevice && ["audio", "video"].contains(fields.annotationType) ? "true" : "false")
         form.addField(name: "sha256", value: checksum)
         form.addField(name: "filename", value: fileURL.lastPathComponent)
         form.addFile(name: "file", filename: fileURL.lastPathComponent, mimeType: mimeType, data: fileData)
@@ -296,7 +297,57 @@ public actor StepAnnotationSyncService {
 
         PendingAnnotationFileStorage.remove(fileName: fields.pendingFileName, contextKey: attachmentContextKey)
         try await store.attachFileServerID(clientID: clientID, serverID: stepAnnotationID)
+        if fields.transcription == nil, let current = try await store.transcriptionFields(clientID: clientID), current.transcription != nil {
+            try? await pushTranscription(serverID: stepAnnotationID, fields: current, authorization: authorization)
+        }
         return stepAnnotationID
+    }
+
+    public func applyDeviceTranscription(clientID: UUID, transcription: String, language: String?, translation: String?) async throws {
+        try await store.updateTranscriptionLocally(clientID: clientID, transcription: transcription, language: language, translation: translation)
+        guard let serverID = try await store.serverID(clientID: clientID) else { return }
+        guard let token = deviceToken() else { throw StepAnnotationSyncError.noDeviceToken }
+        try await pushTranscription(
+            serverID: serverID,
+            fields: (transcription, language, translation),
+            authorization: "DeviceToken \(token)"
+        )
+    }
+
+    public func syncLocalTranscription(clientID: UUID) async throws {
+        guard let serverID = try await store.serverID(clientID: clientID) else { throw SyncDependencyError.parentNotSynced }
+        guard let fields = try await store.transcriptionFields(clientID: clientID), fields.transcription != nil else { return }
+        guard let token = deviceToken() else { throw StepAnnotationSyncError.noDeviceToken }
+        try await pushTranscription(serverID: serverID, fields: fields, authorization: "DeviceToken \(token)")
+    }
+
+    public func requestServerTranscription(clientID: UUID) async throws {
+        guard let fields = try await store.transcriptionFields(clientID: clientID), fields.transcription == nil else { return }
+        guard let serverID = try await store.serverID(clientID: clientID) else { return }
+        guard let token = deviceToken() else { throw StepAnnotationSyncError.noDeviceToken }
+        try await apiClient.sendNoContent(
+            "step-annotations/\(serverID)/retrigger_transcription/",
+            method: .post,
+            authorizationHeader: "DeviceToken \(token)"
+        )
+    }
+
+    public func syncServerTranscriptionRequest(clientID: UUID) async throws {
+        guard try await store.serverID(clientID: clientID) != nil else { throw SyncDependencyError.parentNotSynced }
+        try await requestServerTranscription(clientID: clientID)
+    }
+
+    private func pushTranscription(
+        serverID: Int64,
+        fields: (transcription: String?, language: String?, translation: String?),
+        authorization: String
+    ) async throws {
+        let _: StepAnnotationDTO = try await apiClient.send(
+            "step-annotations/\(serverID)/",
+            method: .patch,
+            body: UpdateStepAnnotationTranscriptionRequest(transcription: fields.transcription, language: fields.language, translation: fields.translation),
+            authorizationHeader: authorization
+        )
     }
 
     public func fetchDetail(clientID: UUID) async throws -> StepAnnotationDTO {
@@ -422,9 +473,9 @@ actor StepAnnotationStore {
             annotation.annotationType = dto.annotationType
             annotation.order = dto.order
             annotation.scratched = dto.scratched
-            annotation.transcription = dto.transcription
-            annotation.language = dto.language
-            annotation.translation = dto.translation
+            annotation.transcription = dto.transcription ?? annotation.transcription
+            annotation.language = dto.language ?? annotation.language
+            annotation.translation = dto.translation ?? annotation.translation
             annotation.createdAt = dto.createdAt
         }
         try modelContext.save()
@@ -557,6 +608,10 @@ actor StepAnnotationStore {
         ).first else {
             throw StepAnnotationSyncError.annotationNotCached
         }
+        let duplicates = try modelContext.fetch(
+            FetchDescriptor<CachedStepAnnotation>(predicate: #Predicate { $0.serverID == serverID && $0.clientID != clientID })
+        )
+        duplicates.forEach { modelContext.delete($0) }
         annotation.serverID = serverID
         annotation.pendingFileName = nil
         try modelContext.save()
@@ -569,6 +624,31 @@ actor StepAnnotationStore {
             throw StepAnnotationSyncError.annotationNotCached
         }
         return annotation.serverID
+    }
+
+    func hasPendingDeviceTranscription(clientID: UUID) throws -> Bool {
+        try modelContext.fetchCount(
+            FetchDescriptor<CachedTranscriptionJob>(predicate: #Predicate { $0.annotationClientID == clientID })
+        ) > 0
+    }
+
+    func transcriptionFields(clientID: UUID) throws -> (transcription: String?, language: String?, translation: String?)? {
+        guard let annotation = try modelContext.fetch(
+            FetchDescriptor<CachedStepAnnotation>(predicate: #Predicate { $0.clientID == clientID })
+        ).first else { return nil }
+        return (annotation.transcription, annotation.language, annotation.translation)
+    }
+
+    func updateTranscriptionLocally(clientID: UUID, transcription: String, language: String?, translation: String?) throws {
+        guard let annotation = try modelContext.fetch(
+            FetchDescriptor<CachedStepAnnotation>(predicate: #Predicate { $0.clientID == clientID })
+        ).first else {
+            throw StepAnnotationSyncError.annotationNotCached
+        }
+        annotation.transcription = transcription
+        annotation.language = language ?? annotation.language
+        annotation.translation = translation ?? annotation.translation
+        try modelContext.save()
     }
 
     func hasLocalRecord(serverID: Int64) throws -> Bool {

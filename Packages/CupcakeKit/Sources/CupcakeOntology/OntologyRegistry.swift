@@ -63,29 +63,44 @@ public enum OntologyRegistry {
         "protocols_io_unit",
     ]
 
+    public static func modelType(for typeKey: String) -> (any OntologyRowDecodable.Type)? {
+        switch typeKey {
+        case CachedTissue.typeKey: CachedTissue.self
+        case CachedSpecies.typeKey: CachedSpecies.self
+        case CachedHumanDisease.typeKey: CachedHumanDisease.self
+        case CachedSubcellularLocation.typeKey: CachedSubcellularLocation.self
+        case CachedUnimod.typeKey: CachedUnimod.self
+        case CachedMSUniqueVocabularies.typeKey: CachedMSUniqueVocabularies.self
+        case CachedNCBITaxonomy.typeKey: CachedNCBITaxonomy.self
+        case CachedChEBICompound.typeKey: CachedChEBICompound.self
+        case CachedMondoDisease.typeKey: CachedMondoDisease.self
+        case CachedUberonAnatomy.typeKey: CachedUberonAnatomy.self
+        case CachedCellOntology.typeKey: CachedCellOntology.self
+        case CachedPSIMSOntology.typeKey: CachedPSIMSOntology.self
+        case CachedBTOTerm.typeKey: CachedBTOTerm.self
+        case CachedDiseaseOntologyTerm.typeKey: CachedDiseaseOntologyTerm.self
+        case CachedColumnTemplate.typeKey: CachedColumnTemplate.self
+        case CachedSDRFSchema.typeKey: CachedSDRFSchema.self
+        default: nil
+        }
+    }
+
     public static func importTable(
         _ table: OntologyManifestTable,
         using service: OntologyImportService,
         progress: OntologyImportProgressHandler? = nil
     ) async throws {
-        switch table.name {
-        case CachedTissue.typeKey: try await service.importTable(CachedTissue.self, table: table, progress: progress)
-        case CachedSpecies.typeKey: try await service.importTable(CachedSpecies.self, table: table, progress: progress)
-        case CachedHumanDisease.typeKey: try await service.importTable(CachedHumanDisease.self, table: table, progress: progress)
-        case CachedSubcellularLocation.typeKey: try await service.importTable(CachedSubcellularLocation.self, table: table, progress: progress)
-        case CachedUnimod.typeKey: try await service.importTable(CachedUnimod.self, table: table, progress: progress)
-        case CachedMSUniqueVocabularies.typeKey: try await service.importTable(CachedMSUniqueVocabularies.self, table: table, progress: progress)
-        case CachedNCBITaxonomy.typeKey: try await service.importTable(CachedNCBITaxonomy.self, table: table, progress: progress)
-        case CachedChEBICompound.typeKey: try await service.importTable(CachedChEBICompound.self, table: table, progress: progress)
-        case CachedMondoDisease.typeKey: try await service.importTable(CachedMondoDisease.self, table: table, progress: progress)
-        case CachedUberonAnatomy.typeKey: try await service.importTable(CachedUberonAnatomy.self, table: table, progress: progress)
-        case CachedCellOntology.typeKey: try await service.importTable(CachedCellOntology.self, table: table, progress: progress)
-        case CachedPSIMSOntology.typeKey: try await service.importTable(CachedPSIMSOntology.self, table: table, progress: progress)
-        case CachedBTOTerm.typeKey: try await service.importTable(CachedBTOTerm.self, table: table, progress: progress)
-        case CachedDiseaseOntologyTerm.typeKey: try await service.importTable(CachedDiseaseOntologyTerm.self, table: table, progress: progress)
-        case CachedColumnTemplate.typeKey: try await service.importTable(CachedColumnTemplate.self, table: table, progress: progress)
-        case CachedSDRFSchema.typeKey: try await service.importTable(CachedSDRFSchema.self, table: table, progress: progress)
-        default: throw OntologyReleaseError.tableAssetNotFound(table.name)
-        }
+        guard let type = modelType(for: table.name) else { throw OntologyReleaseError.tableAssetNotFound(table.name) }
+        try await service.importTable(type, table: table, progress: progress)
+    }
+
+    public static func importDownloadedTable(
+        typeKey: String,
+        compressedFile: URL,
+        using service: OntologyImportService,
+        progress: OntologyImportProgressHandler? = nil
+    ) async throws {
+        guard let type = modelType(for: typeKey) else { throw OntologyReleaseError.tableAssetNotFound(typeKey) }
+        try await service.importDownloadedTable(type, compressedFile: compressedFile, progress: progress)
     }
 }

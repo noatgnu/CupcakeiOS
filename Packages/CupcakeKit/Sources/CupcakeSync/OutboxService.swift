@@ -143,6 +143,16 @@ public actor OutboxService {
         try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.createStepAudioAnnotation.rawValue, payloadJSON: data, relatedClientID: clientID))
     }
 
+    public func enqueueUpdateStepAnnotationTranscription(clientID: UUID) async throws {
+        let data = try JSONEncoder().encode(EmptyOutboxPayload())
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.updateStepAnnotationTranscription.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
+    public func enqueueRequestStepAnnotationTranscription(clientID: UUID) async throws {
+        let data = try JSONEncoder().encode(EmptyOutboxPayload())
+        try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.requestStepAnnotationTranscription.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
     public func enqueueCreateSessionAudioAnnotation(clientID: UUID) async throws {
         let data = try JSONEncoder().encode(EmptyOutboxPayload())
         try await store.enqueue(OutboxEntry(operationType: OutboxOperationType.createSessionAudioAnnotation.rawValue, payloadJSON: data, relatedClientID: clientID))
@@ -400,6 +410,10 @@ public actor OutboxService {
         case .deleteFavouriteMetadataOption:
             let payload = try JSONDecoder().decode(DeleteFavouriteMetadataOptionPayload.self, from: entry.payloadJSON)
             try await favouriteMetadataOptionSync?.deleteFavourite(id: payload.serverID)
+        case .updateStepAnnotationTranscription:
+            try await stepAnnotationSync.syncLocalTranscription(clientID: entry.relatedClientID)
+        case .requestStepAnnotationTranscription:
+            try await stepAnnotationSync.syncServerTranscriptionRequest(clientID: entry.relatedClientID)
         case .createTranscriptionTerm:
             try await transcriptionTermSync?.syncLocallyCreatedTerm(clientID: entry.relatedClientID)
         case .updateTranscriptionTerm:
@@ -565,7 +579,7 @@ actor OutboxStore {
         case .syncTimeKeeperAction:
             guard let row = try modelContext.fetch(FetchDescriptor<CachedTimeKeeper>(predicate: #Predicate { $0.clientID == id })).first else { return [] }
             return Set([row.sessionClientID, row.stepClientID].compactMap { $0 })
-        case .setSessionAnnotationMetadataValue:
+        case .setSessionAnnotationMetadataValue, .updateStepAnnotationTranscription, .requestStepAnnotationTranscription:
             return [id]
         case .createTranscriptionTerm:
             guard let row = try modelContext.fetch(FetchDescriptor<CachedTranscriptionTerm>(predicate: #Predicate { $0.clientID == id })).first else { return [] }

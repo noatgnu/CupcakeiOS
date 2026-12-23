@@ -57,13 +57,91 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureDeviceDownloadsManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-hold-downloads"]
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR title CONTAINS[c] %@", "settings", "Settings")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
+        let transcriptionRow = firstExisting(
+            settingsWindow.buttons["settingsSidebarItem_transcription"],
+            settingsWindow.staticTexts["Transcription"],
+            app.staticTexts["Transcription"]
+        )
+        XCTAssertTrue(transcriptionRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(transcriptionRow)
+
+        let downloadButton = settingsWindow.buttons["downloadWakeWordModelButton"]
+        let deleteButton = settingsWindow.buttons["deleteWakeWordModelButton"]
+        XCTAssertTrue(downloadButton.waitForExistence(timeout: 10) || deleteButton.exists)
+        let settingsAnchor = settingsWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+        let wakeWordControl = deleteButton.exists ? deleteButton : downloadButton
+        for _ in 0..<8 where !wakeWordControl.isHittable {
+            settingsAnchor.scroll(byDeltaX: 0, deltaY: -200)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        if deleteButton.exists {
+            waitUntilHittableAndTap(deleteButton)
+            XCTAssertTrue(downloadButton.waitForExistence(timeout: 10))
+        }
+        waitUntilHittableAndTap(downloadButton)
+        let inlineStatus = settingsWindow.descendants(matching: .any)["wakeWordDownloadStatus"]
+        XCTAssertTrue(inlineStatus.waitForExistence(timeout: 10), "Settings should show the queued wake-word download")
+        captureScreenshot(lineup: "steps-macos", name: "downloads-01-settings", caption: "A model download started from Settings > Transcription runs in the on-device download queue.", window: settingsWindow, in: app)
+        settingsWindow.typeKey("w", modifierFlags: .command)
+
+        let asyncTasksItem = app.menuBars.menuBarItems["Window"].menuItems["Async Tasks"]
+        app.menuBars.menuBarItems["Window"].click()
+        XCTAssertTrue(asyncTasksItem.waitForExistence(timeout: 5))
+        asyncTasksItem.click()
+        let tasksWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR title BEGINSWITH %@", "async-task-center", "Async Tasks")).firstMatch
+        XCTAssertTrue(tasksWindow.waitForExistence(timeout: 10))
+
+        let key = "wakeword:default"
+        let status = tasksWindow.staticTexts["deviceDownloadStatus_\(key)"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "The download should be listed under On this device")
+        let statusText = { (status.value as? String ?? "") + status.label }
+        XCTAssertTrue(statusText().contains("Paused"), "Expected Paused, got \(statusText())")
+        XCTAssertTrue(tasksWindow.switches["deviceDownloadWifiOnly_\(key)"].exists || tasksWindow.checkBoxes["deviceDownloadWifiOnly_\(key)"].exists)
+        captureScreenshot(lineup: "steps-macos", name: "downloads-02-task-center", caption: "Async Tasks lists downloads on this device above the server tasks, with Pause, Resume, Cancel and an Only on Wi-Fi switch.", window: tasksWindow, in: app)
+
+        let resume = tasksWindow.buttons["resumeDeviceDownload_\(key)"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.click()
+        let finished = NSPredicate(format: "exists == false")
+        expectation(for: finished, evaluatedWith: status)
+        waitForExpectations(timeout: 120)
+        tasksWindow.typeKey("w", modifierFlags: .command)
+
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
+        let reopenedTranscriptionRow = firstExisting(
+            settingsWindow.buttons["settingsSidebarItem_transcription"],
+            settingsWindow.staticTexts["settingsSidebarItem_transcription"]
+        )
+        XCTAssertTrue(reopenedTranscriptionRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(reopenedTranscriptionRow)
+        XCTAssertTrue(deleteButton.waitForExistence(timeout: 10) || downloadButton.exists)
+        for _ in 0..<8 where !deleteButton.isHittable && !downloadButton.isHittable {
+            settingsAnchor.scroll(byDeltaX: 0, deltaY: -200)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTAssertTrue(deleteButton.exists, "The wake-word model should be installed after the queued download finishes")
+    }
+
+    @MainActor
     func testCaptureDictationManualSteps() async throws {
         let fixture = ManualDictationTermsFixture(baseURL: baseURL)
         addTeardownBlock { await fixture.cleanUp() }
         try await fixture.removeAllTerms()
+        try await fixture.removeDictationNotes()
 
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-hold-transcription-queue"]
         app.launchEnvironment["CUPCAKE_UI_TEST_RECORDING_FIXTURE"] = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures/dictation_fr_centrifuge.wav"
         app.launch()
         signIn(app)
@@ -138,6 +216,31 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         let addAnnotationButton = app.buttons["addStepAnnotationButton"]
         scrollDetailDown(untilVisible: addAnnotationButton, in: app)
         waitUntilHittableAndTap(addAnnotationButton)
+        recordQueuedDictationNote(translate: true, captureRecordSheet: true, in: app)
+        scrollDetailDown(untilVisible: addAnnotationButton, in: app)
+        waitUntilHittableAndTap(addAnnotationButton)
+        recordQueuedDictationNote(translate: false, captureRecordSheet: false, in: app)
+
+        let status = app.staticTexts["deviceTranscriptionStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20))
+        let stepText = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", "Resuspend pellet", "Resuspend pellet")).firstMatch
+        scrollDetailUp(untilVisible: status, in: app)
+        scrollDetailUp(untilVisible: stepText, in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-05-queued", caption: "Both notes are saved. Each one shows its place in the on-device transcription queue, with Cancel.", in: app)
+
+        let drained = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [drained], timeout: 300), .completed)
+        let transcribed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", "surnageant", "surnageant"))
+        XCTAssertTrue(transcribed.firstMatch.waitForExistence(timeout: 20))
+        scrollDetailUp(untilVisible: stepText, in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-06-transcribed", caption: "The transcripts fill in on their own, with the English translation under the note that asked for it.", in: app)
+
+    }
+
+    @MainActor
+    private func recordQueuedDictationNote(translate: Bool, captureRecordSheet: Bool, in app: XCUIApplication) {
         let audioKind = app.buttons["annotationKind_audio"]
         XCTAssertTrue(audioKind.waitForExistence(timeout: 8))
         waitUntilHittableAndTap(audioKind)
@@ -146,30 +249,20 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         selectPickerOption(identifier: "spokenLanguagePicker", option: "French (France)", in: app)
         waitUntilHittableAndTap(startRecording)
         let recordingWindow = app.sheets.firstMatch
-        let transcript = recordingWindow.staticTexts["mediaTranscriptText"]
-        XCTAssertTrue(transcript.waitForExistence(timeout: 180))
-        let translateButton = recordingWindow.buttons["translateButton"]
-        XCTAssertTrue(translateButton.waitForExistence(timeout: 5))
-        let sheetFooterTop = recordingWindow.buttons["Cancel"].frame.minY - 24
-        let formAnchor = recordingWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        for _ in 0..<4 {
-            formAnchor.scroll(byDeltaX: 0, deltaY: -300)
-            Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertTrue(recordingWindow.staticTexts["recordingReadyNote"].waitForExistence(timeout: 10))
+        let translateToggle = recordingWindow.descendants(matching: .any)["translateToEnglishToggle"].firstMatch
+        if translate, translateToggle.waitForExistence(timeout: 5) {
+            waitUntilHittableAndTap(translateToggle)
         }
-        XCTAssertLessThanOrEqual(translateButton.frame.maxY, sheetFooterTop)
-        Thread.sleep(forTimeInterval: 0.5)
-        captureScreenshot(lineup: "steps-macos", name: "dictation-04-transcript", caption: "A French recording transcribed in Record Audio Note, with Translate to English below the transcript.", window: recordingWindow, in: app)
-        waitUntilHittableAndTap(translateButton)
-        let translation = recordingWindow.staticTexts["mediaTranslationText"]
-        XCTAssertTrue(translation.waitForExistence(timeout: 120))
-        for _ in 0..<4 {
-            formAnchor.scroll(byDeltaX: 0, deltaY: -300)
-            Thread.sleep(forTimeInterval: 0.3)
+        if captureRecordSheet {
+            Thread.sleep(forTimeInterval: 0.5)
+            captureScreenshot(lineup: "steps-macos", name: "dictation-04-record", caption: "Record Audio Note with Also translate to English switched on. Save closes the sheet straight away.", window: recordingWindow, in: app)
         }
-        Thread.sleep(forTimeInterval: 0.5)
-        captureScreenshot(lineup: "steps-macos", name: "dictation-05-translation", caption: "The English Translation is saved with the recording alongside the original transcript.", window: recordingWindow, in: app)
-        waitUntilHittableAndTap(recordingWindow.buttons["Cancel"])
-
+        let save = recordingWindow.buttons["saveMediaAnnotationButton"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(save)
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed)
     }
 
     @MainActor

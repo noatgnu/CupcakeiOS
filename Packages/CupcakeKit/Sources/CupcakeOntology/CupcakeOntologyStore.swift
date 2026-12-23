@@ -55,6 +55,31 @@ public actor OntologyImportService {
         progress: OntologyImportProgressHandler? = nil
     ) async throws {
         let decompressed = try await releaseClient.downloadTable(table, progress: progress)
+        try await importDecompressed(type, data: decompressed, progress: progress)
+    }
+
+    public func assetURL(for table: OntologyManifestTable) async throws -> URL {
+        try await releaseClient.assetURL(for: table)
+    }
+
+    public func importDownloadedTable<T: OntologyRowDecodable>(
+        _ type: T.Type,
+        compressedFile: URL,
+        progress: OntologyImportProgressHandler? = nil
+    ) async throws {
+        await progress?(.preparing)
+        let compressed = try Data(contentsOf: compressedFile)
+        guard let decompressed = GzipDecoder.decode(compressed) else {
+            throw OntologyReleaseError.decompressionFailed(compressedFile.lastPathComponent)
+        }
+        try await importDecompressed(type, data: decompressed, progress: progress)
+    }
+
+    private func importDecompressed<T: OntologyRowDecodable>(
+        _ type: T.Type,
+        data decompressed: Data,
+        progress: OntologyImportProgressHandler?
+    ) async throws {
         let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
         try decompressed.write(to: tempFile)
         defer { try? FileManager.default.removeItem(at: tempFile) }

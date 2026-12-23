@@ -44,8 +44,12 @@ public enum WhisperModelStore {
         try await WhisperKit.fetchAvailableModels()
     }
 
-    public static func download(variant: String, progressCallback: @escaping @Sendable (Double) -> Void) async throws {
-        _ = try await WhisperKit.download(variant: variant, progressCallback: { progress in
+    public static func download(
+        variant: String,
+        useBackgroundSession: Bool = false,
+        progressCallback: @escaping @Sendable (Double) -> Void
+    ) async throws {
+        _ = try await WhisperKit.download(variant: variant, useBackgroundSession: useBackgroundSession, progressCallback: { progress in
             progressCallback(progress.fractionCompleted)
         })
         markDownloaded(variant)

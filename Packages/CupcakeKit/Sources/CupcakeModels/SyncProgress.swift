@@ -46,6 +46,8 @@ public extension OutboxOperationType {
         case .createTranscriptionTerm: return "dictation term"
         case .updateTranscriptionTerm: return "dictation term edit"
         case .deleteTranscriptionTerm: return "dictation term removal"
+        case .updateStepAnnotationTranscription: return "transcript"
+        case .requestStepAnnotationTranscription: return "server transcription request"
         }
     }
 }

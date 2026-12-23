@@ -267,6 +267,7 @@ struct MainWindowRootView: View {
                 }
             }
             .task {
+                OnDeviceTranscriptionQueue.shared.resume(for: appSession)
                 if let pendingAction = NamespaceRegistry.shared.dequeuePendingLaunchAction() {
                     await perform(pendingAction, using: appSession)
                 }

@@ -1,3 +1,4 @@
+import CupcakeNetworking
 import CupcakeOntology
 import SwiftData
 import SwiftUI
@@ -14,7 +15,14 @@ final class ReferenceDataPreload {
     private(set) var importedStates: [String: OntologyImportStateSnapshot] = [:]
 
     init(modelContainer: ModelContainer) {
-        service = OntologyImportService(modelContainer: modelContainer)
+        let service = OntologyImportService(modelContainer: modelContainer)
+        self.service = service
+        DeviceDownloadQueue.shared.ontologyInstaller = { [weak self] typeKey, file in
+            try await OntologyRegistry.importDownloadedTable(typeKey: typeKey, compressedFile: file, using: service) { update in
+                await self?.updateProgress(update, tableName: typeKey)
+            }
+            self?.importedStates[typeKey] = try await service.importState(typeKey: typeKey)
+        }
     }
 
     func run(tables: [OntologyManifestTable]? = nil) async throws -> [String] {
@@ -39,20 +47,32 @@ final class ReferenceDataPreload {
         for table in selectedTables {
             progress = nil
             currentTable = table
+            let label = OntologyRegistry.displayNames[table.name] ?? table.name
             do {
-                try await OntologyRegistry.importTable(table, using: service) { update in
-                    await self.updateProgress(update, tableName: table.name)
+                let url = try await service.assetURL(for: table)
+                let queue = DeviceDownloadQueue.shared
+                let key = DeviceDownloadRequests.ontologyKey(table.name)
+                queue.enqueue(DeviceDownloadRequests.ontology(typeKey: table.name, label: label, url: url, compressedBytes: table.compressedBytes))
+                let watcher = Task { @MainActor in
+                    while !Task.isCancelled {
+                        if let job = queue.job(key), job.isActive, !queue.installing.contains(key) {
+                            progress = .downloading(received: job.receivedBytes, total: job.totalBytes)
+                        }
+                        try? await Task.sleep(for: .milliseconds(250))
+                    }
                 }
-                importedStates[table.name] = try await service.importState(typeKey: table.name)
+                let succeeded = await queue.waitUntilFinished(key)
+                watcher.cancel()
+                if !succeeded { failed.append(label) }
             } catch {
-                failed.append(OntologyRegistry.displayNames[table.name] ?? table.name)
+                failed.append(label)
             }
             completedTables += 1
         }
         return failed
     }
 
-    private func updateProgress(_ update: OntologyImportProgress, tableName: String) {
+    fileprivate func updateProgress(_ update: OntologyImportProgress, tableName: String) {
         guard currentTable?.name == tableName else { return }
         progress = update
     }

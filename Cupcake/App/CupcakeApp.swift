@@ -39,6 +39,8 @@ struct CupcakeApp: App {
             UserDefaults.standard.removeObject(forKey: BenchChecklistKeys.progressData)
             BenchChecklistStore.shared.reload()
         }
+        OnDeviceTranscriptionQueue.shared.registerBackgroundTask()
+        DeviceDownloadQueue.shared.activate()
         let store = Self.makeOntologyStore(inMemoryOnly: isUITesting)
         cupcakeOntologyStore = store
         referenceDataPreload = ReferenceDataPreload(modelContainer: store)

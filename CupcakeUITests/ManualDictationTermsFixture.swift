@@ -9,13 +9,31 @@ actor ManualDictationTermsFixture {
         self.baseURL = baseURL
     }
 
-    func removeAllTerms() async throws {
-        if token == nil {
-            let login = try await request("auth/login/", method: "POST", body: [
-                "username": "testuser", "password": "testuser123"
-            ])
-            token = try XCTUnwrap(login["access_token"] as? String)
+    private func signIn() async throws {
+        guard token == nil else { return }
+        let login = try await request("auth/login/", method: "POST", body: [
+            "username": "testuser", "password": "testuser123"
+        ])
+        token = try XCTUnwrap(login["access_token"] as? String)
+    }
+
+    func removeDictationNotes() async throws {
+        try await signIn()
+        let listing = try await request("step-annotations/?limit=500")
+        let annotations = listing["results"] as? [[String: Any]] ?? []
+        for annotation in annotations where annotation["annotation_type"] as? String == "audio" {
+            let transcription = annotation["transcription"] as? String
+            let isFixtureNote = transcription == nil
+                || transcription?.localizedCaseInsensitiveContains("surnageant") == true
+                || transcription?.localizedCaseInsensitiveContains("centrifug") == true
+            if isFixtureNote, let id = annotation["id"] as? Int {
+                _ = try await request("step-annotations/\(id)/", method: "DELETE")
+            }
         }
+    }
+
+    func removeAllTerms() async throws {
+        try await signIn()
         let listing = try await request("transcription-terms/?limit=500")
         let terms = listing["results"] as? [[String: Any]] ?? []
         for term in terms {
@@ -27,6 +45,7 @@ actor ManualDictationTermsFixture {
 
     func cleanUp() async {
         try? await removeAllTerms()
+        try? await removeDictationNotes()
     }
 
     private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {

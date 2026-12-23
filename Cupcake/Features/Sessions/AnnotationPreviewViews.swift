@@ -309,10 +309,21 @@ private struct MediaAnnotationPreview: View {
     @State private var isTranscribing = false
     @State private var loadErrorMessage: String?
     @State private var isShowingCaptionEditor = false
+    @Query private var deviceTranscriptionJobs: [CachedTranscriptionJob]
+
+    private var deviceTranscriptionJob: CachedTranscriptionJob? {
+        deviceTranscriptionJobs.first { $0.annotationClientID.uuidString.caseInsensitiveCompare(annotationClientID) == .orderedSame }
+    }
 
     private var noteLabel: String { kind == .audio ? "Audio note" : "Video note" }
     private var mediaWord: String { kind == .audio ? "audio" : "video" }
     private var fallbackExtension: String { kind == .audio ? "m4a" : "mp4" }
+
+    private func deviceTranscriptionStatusText(_ job: CachedTranscriptionJob) -> String {
+        if job.jobState == .running { return "Transcribing on this device…" }
+        if job.lastError == TranscriptionQueueProcessor.waitingForModelMessage { return "Waiting for the model to download…" }
+        return "Waiting to transcribe on this device…"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -351,7 +362,19 @@ private struct MediaAnnotationPreview: View {
                 }
                 Text(transcription.map(WebVTTFormatter.extractPlainText) ?? noteLabel)
                     .textSelection(.enabled)
-                if isTranscribing {
+                if let deviceTranscriptionJob {
+                    ProgressView().controlSize(.small)
+                    Text(deviceTranscriptionStatusText(deviceTranscriptionJob))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("deviceTranscriptionStatus")
+                    Button("Cancel") {
+                        let clientID = deviceTranscriptionJob.annotationClientID
+                        Task { await OnDeviceTranscriptionQueue.shared.cancel(annotationClientID: clientID, session: appSession) }
+                    }
+                    .font(.caption)
+                    .accessibilityIdentifier("cancelDeviceTranscriptionButton")
+                } else if isTranscribing {
                     ProgressView().controlSize(.small)
                     Text("Transcribing…").font(.caption).foregroundStyle(.secondary)
                 } else {

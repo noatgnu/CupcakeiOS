@@ -177,6 +177,7 @@ public enum BenchWakeWordTarBz2Extractor {
         var extracted: Set<String> = []
         var offset = 0
         let total = tarData.count
+        var pendingLongName: String?
 
         while offset + 512 <= total {
             let header = tarData[offset..<(offset + 512)]
@@ -187,9 +188,18 @@ public enum BenchWakeWordTarBz2Extractor {
             let sizeString = parseTarString(header, start: 124, length: 12)
             let typeFlag = header[header.startIndex + 156]
             let prefix = parseTarString(header, start: 345, length: 155)
-            let fullPath = prefix.isEmpty ? name : "\(prefix)/\(name)"
+            let headerPath = prefix.isEmpty ? name : "\(prefix)/\(name)"
             let fileSize = Int(sizeString.trimmingCharacters(in: .whitespaces), radix: 8) ?? 0
             offset += 512
+
+            if typeFlag == UInt8(ascii: "L") || typeFlag == UInt8(ascii: "x"), fileSize >= 0, offset + fileSize <= total {
+                let body = tarData[offset..<(offset + fileSize)]
+                pendingLongName = typeFlag == UInt8(ascii: "L") ? longName(from: body) : paxPath(from: body) ?? pendingLongName
+                offset += ((fileSize + 511) / 512) * 512
+                continue
+            }
+            let fullPath = pendingLongName ?? headerPath
+            pendingLongName = nil
 
             let isRegularFile = typeFlag == 0 || typeFlag == UInt8(ascii: "0")
             if isRegularFile && fileSize >= 0 && offset + fileSize <= total {
@@ -210,6 +220,23 @@ public enum BenchWakeWordTarBz2Extractor {
         if !missing.isEmpty {
             throw BenchWakeWordArchiveError.missingExpectedFiles(missing.sorted())
         }
+    }
+
+    static func longName(from body: Data) -> String {
+        let bytes = body.prefix { $0 != 0 }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    static func paxPath(from body: Data) -> String? {
+        let text = String(decoding: body, as: UTF8.self)
+        for record in text.split(separator: "\n") {
+            guard let space = record.firstIndex(of: " ") else { continue }
+            let field = record[record.index(after: space)...]
+            if field.hasPrefix("path=") {
+                return String(field.dropFirst(5))
+            }
+        }
+        return nil
     }
 
     public static func extractFiles(

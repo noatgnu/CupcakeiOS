@@ -28,6 +28,19 @@ final class UITestingSceneCleaner: NSObject, UIApplicationDelegate {
         return true
     }
 
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        guard identifier == DeviceDownloadQueue.sessionIdentifier else {
+            completionHandler()
+            return
+        }
+        DeviceDownloadQueue.shared.backgroundEventsCompletion = completionHandler
+        DeviceDownloadQueue.shared.activate()
+    }
+
     func applicationDidBecomeActive(_ application: UIApplication) {
         guard ProcessInfo.processInfo.arguments.contains("--ui-testing-reset-state"), !hasCleanedStaleSessions else { return }
         hasCleanedStaleSessions = true

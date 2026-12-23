@@ -1470,6 +1470,26 @@ struct SessionDetailView: View {
                 )
                 Task { await syncStepAudioAnnotation(clientID: clientID) }
             }
+            let onQueueStepAudio: (URL, TranscriptionSnapshot, Bool, Double) async throws -> Void = { fileURL, snapshot, translate, duration in
+                let services = appSession.makeSyncServices()
+                let clientID = try await services.stepAnnotationSync.createAudioAnnotation(
+                    sessionClientID: sessionClientID,
+                    stepClientID: step.clientID,
+                    recordedFileURL: fileURL,
+                    transcription: nil,
+                    language: nil,
+                    translation: nil
+                )
+                try await OnDeviceTranscriptionQueue.shared.enqueue(
+                    annotationClientID: clientID,
+                    audioURL: fileURL,
+                    snapshot: snapshot,
+                    translateToEnglish: translate,
+                    clipDurationSeconds: duration,
+                    session: appSession
+                )
+                Task { await syncStepAudioAnnotation(clientID: clientID) }
+            }
             let onSaveStepVideo: (URL, String?, String?, String?) async throws -> Void = { fileURL, transcription, language, translation in
                 let services = appSession.makeSyncServices()
                 let clientID = try await services.stepAnnotationSync.createFileAnnotation(
@@ -1500,7 +1520,8 @@ struct SessionDetailView: View {
                 onSaveVideo: onSaveStepVideo,
                 onSaveCalculator: { data in Task { await handleStepCalculator(step: step, data: data) } },
                 onSaveMolarityCalculator: { data in Task { await handleStepMolarityCalculator(step: step, data: data) } },
-                contextualVocabulary: transcriptionVocabulary(for: step)
+                contextualVocabulary: transcriptionVocabulary(for: step),
+                onSaveAudioToQueue: onQueueStepAudio
             )
         }
         .sheet(isPresented: $isShowingSessionAnnotationSheet) {

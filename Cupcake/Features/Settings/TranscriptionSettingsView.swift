@@ -1,3 +1,4 @@
+import CupcakeNetworking
 import CupcakeTranscription
 import SwiftData
 import SwiftUI
@@ -8,8 +9,8 @@ struct TranscriptionSettingsView: View {
 
     @State private var availableModelVariants: [String] = []
     @State private var isLoadingModels = false
-    @State private var downloadingVariant: String?
-    @State private var downloadProgress: Double = 0
+    @State private var downloadQueue = DeviceDownloadQueue.shared
+    @State private var reportedDownloadFailures: Set<String> = []
     @State private var downloadedVariants: Set<String> = WhisperModelStore.knownDownloadedVariants
     @State private var activeVariant: String = WhisperModelStore.activeModelVariant
     @State private var errorMessage: String?
@@ -21,8 +22,6 @@ struct TranscriptionSettingsView: View {
     @AppStorage(BenchWakeWordModelStore.sensitivityDefaultsKey) private var wakeWordSensitivityRaw = BenchWakeWordSensitivity.normalLab.rawValue
     @AppStorage(BenchSLMEngine.enabledDefaultsKey) private var benchSLMEnabled = false
     @State private var isWakeWordModelDownloaded = BenchWakeWordModelStore.isDownloaded()
-    @State private var isDownloadingWakeWordModel = false
-    @State private var wakeWordDownloadProgress: Double = 0
     @State private var isShowingBenchQRDeck = false
 
     private var engineKind: Binding<TranscriptionEngineKind> {
@@ -45,6 +44,7 @@ struct TranscriptionSettingsView: View {
 
     var body: some View {
         Form {
+            DeviceDownloadsLinkSection()
             Section("Engine") {
                 Picker("Engine", selection: engineKind) {
                     ForEach(TranscriptionEngineKind.allCases) { kind in
@@ -107,9 +107,9 @@ struct TranscriptionSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if isDownloadingWakeWordModel {
-                        ProgressView(value: wakeWordDownloadProgress)
-                            .frame(width: 80)
+                    if let job = downloadQueue.job(DeviceDownloadRequests.wakeWordKey), job.state != .failed {
+                        DeviceDownloadInlineStatus(job: job)
+                            .accessibilityIdentifier("wakeWordDownloadStatus")
                     } else if isWakeWordModelDownloaded {
                         Button("Delete", role: .destructive) {
                             deleteWakeWordModel()
@@ -200,6 +200,9 @@ struct TranscriptionSettingsView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .onChange(of: downloadQueue.jobs) {
+            refreshFinishedDownloads()
+        }
         .sheet(isPresented: $isShowingBenchQRDeck) {
             QRLabelExportSheet.benchActionDeck()
         }
@@ -208,7 +211,8 @@ struct TranscriptionSettingsView: View {
     private func modelRow(for variant: String) -> some View {
         let isDownloaded = downloadedVariants.contains(variant)
         let isActive = activeVariant == variant
-        let isDownloading = downloadingVariant == variant
+        let downloadJob = downloadQueue.job(DeviceDownloadRequests.whisperKey(variant))
+        let isDownloading = downloadJob.map { $0.state != .failed } ?? false
 
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -219,9 +223,9 @@ struct TranscriptionSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if isDownloading {
-                    ProgressView(value: downloadProgress)
-                        .frame(width: 80)
+                if isDownloading, let downloadJob {
+                    DeviceDownloadInlineStatus(job: downloadJob)
+                        .accessibilityIdentifier("whisperModelDownloadProgress_\(variant)")
                 } else if isDownloaded {
                     Button("Delete") {
                         deleteModel(variant)
@@ -260,18 +264,15 @@ struct TranscriptionSettingsView: View {
     }
 
     private func downloadModel(_ variant: String) async {
-        downloadingVariant = variant
-        downloadProgress = 0
-        defer { downloadingVariant = nil }
-        do {
-            try await WhisperModelStore.download(variant: variant) { progress in
-                Task { @MainActor in
-                    downloadProgress = progress
-                }
-            }
-            downloadedVariants = WhisperModelStore.knownDownloadedVariants
-        } catch {
-            errorMessage = "Couldn't download \"\(variant)\": \(error.localizedDescription)"
+        downloadQueue.enqueue(DeviceDownloadRequests.whisper(variant))
+    }
+
+    private func refreshFinishedDownloads() {
+        downloadedVariants = WhisperModelStore.knownDownloadedVariants
+        isWakeWordModelDownloaded = BenchWakeWordModelStore.isDownloaded()
+        for job in downloadQueue.jobs where job.state == .failed && !reportedDownloadFailures.contains(job.id) {
+            reportedDownloadFailures.insert(job.id)
+            errorMessage = "Couldn't download \(job.request.label): \(job.lastError ?? "")"
             isShowingError = true
         }
     }
@@ -282,20 +283,7 @@ struct TranscriptionSettingsView: View {
     }
 
     private func downloadWakeWordModel() async {
-        isDownloadingWakeWordModel = true
-        wakeWordDownloadProgress = 0
-        defer { isDownloadingWakeWordModel = false }
-        do {
-            try await BenchWakeWordModelStore.download { progress in
-                Task { @MainActor in
-                    wakeWordDownloadProgress = progress
-                }
-            }
-            isWakeWordModelDownloaded = BenchWakeWordModelStore.isDownloaded()
-        } catch {
-            errorMessage = "Couldn't download wake-word model: \(error.localizedDescription)"
-            isShowingError = true
-        }
+        downloadQueue.enqueue(DeviceDownloadRequests.wakeWord)
     }
 
     private func deleteWakeWordModel() {

@@ -22,6 +22,7 @@ struct OfflineOntologyDataView: View {
 
     var body: some View {
         List {
+            DeviceDownloadsLinkSection()
             if preload.isRunning {
                 if manifest == nil || preload.currentTable == nil {
                     ReferenceDataPreloadProgressView(preload: preload)

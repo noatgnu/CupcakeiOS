@@ -18,6 +18,14 @@ public actor OntologyReleaseClient {
         return try JSONDecoder().decode(OntologyManifest.self, from: data)
     }
 
+    public func assetURL(for table: OntologyManifestTable) async throws -> URL {
+        let assets = try await fetchLatestReleaseAssets()
+        guard let asset = assets.first(where: { $0.name == table.file }) else {
+            throw OntologyReleaseError.tableAssetNotFound(table.file)
+        }
+        return asset.browserDownloadURL
+    }
+
     public func downloadTable(
         _ table: OntologyManifestTable,
         progress: OntologyImportProgressHandler? = nil

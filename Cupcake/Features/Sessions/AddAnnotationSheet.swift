@@ -1,4 +1,5 @@
 import CupcakeModels
+import CupcakeTranscription
 import SwiftUI
 
 enum AnnotationKind: String, CaseIterable, Identifiable {
@@ -54,6 +55,7 @@ struct AddAnnotationSheet: View {
     let onSaveCalculator: (Data) -> Void
     let onSaveMolarityCalculator: (Data) -> Void
     var contextualVocabulary: [String] = []
+    var onSaveAudioToQueue: ((URL, TranscriptionSnapshot, Bool, Double) async throws -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var selectedKind: AnnotationKind?
@@ -173,7 +175,13 @@ struct AddAnnotationSheet: View {
                     dismiss()
                 }, onCancel: { dismiss() })
             case .audio:
-                RecordMediaAnnotationSheet(initialMode: .audio, onSaveLocally: saveRecordedMedia, onSaved: { dismiss() }, contextualVocabulary: contextualVocabulary)
+                RecordMediaAnnotationSheet(
+                    initialMode: .audio,
+                    onSaveLocally: saveRecordedMedia,
+                    onSaved: { dismiss() },
+                    contextualVocabulary: contextualVocabulary,
+                    onSaveToQueue: onSaveAudioToQueue
+                )
             case .calculator:
                 CalculatorAnnotationView(onSave: { data in
                     onSaveCalculator(data)

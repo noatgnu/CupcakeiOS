@@ -13,6 +13,7 @@ struct AsyncTaskCenterView: View {
     @State private var downloadingTaskID: String?
     @State private var downloadedFileURL: URL?
     @State private var retryingTaskID: String?
+    @State private var downloadQueue = DeviceDownloadQueue.shared
 
     private static let statusOptions = ["All", "QUEUED", "STARTED", "SUCCESS", "FAILURE", "CANCELLED"]
     @State private var statusFilter = "All"
@@ -23,16 +24,29 @@ struct AsyncTaskCenterView: View {
 
     var body: some View {
         List {
-            if filteredTasks.isEmpty {
-                if isLoading {
-                    ProgressView()
-                } else {
-                    Text("No tasks found.")
-                        .foregroundStyle(.secondary)
+            if !downloadQueue.jobs.isEmpty {
+                Section("On this device") {
+                    ForEach(downloadQueue.jobs) { job in
+                        DeviceDownloadRow(job: job, queue: downloadQueue)
+                    }
                 }
-            } else {
-                ForEach(filteredTasks) { task in
-                    taskRow(task)
+            }
+            Section {
+                if filteredTasks.isEmpty {
+                    if isLoading {
+                        ProgressView()
+                    } else {
+                        Text("No tasks found.")
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    ForEach(filteredTasks) { task in
+                        taskRow(task)
+                    }
+                }
+            } header: {
+                if !downloadQueue.jobs.isEmpty {
+                    Text("On the server")
                 }
             }
         }

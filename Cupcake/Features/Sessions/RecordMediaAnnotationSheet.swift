@@ -112,6 +112,7 @@ struct RecordMediaAnnotationSheet: View {
     let onSaveLocally: (RecordingMode, URL, String?, String?, String?) async throws -> Void
     let onSaved: () -> Void
     let contextualVocabulary: [String]
+    let onSaveToQueue: ((URL, TranscriptionSnapshot, Bool, Double) async throws -> Void)?
 
     private static let commonLocales = [
         "en-US", "es-ES", "fr-FR", "de-DE", "zh-Hans", "ja-JP",
@@ -145,6 +146,8 @@ struct RecordMediaAnnotationSheet: View {
     @State private var onDeviceTranscriptionUnavailable = false
     @State private var translationUnavailable = false
     @State private var fixtureRecordingURL: URL?
+    @State private var translateToEnglishInQueue = false
+    @State private var queueCanTranslate = false
     #if os(iOS)
     @State private var availableInputs: [AVAudioSessionPortDescription] = []
     @State private var selectedInputUID: String?
@@ -154,12 +157,18 @@ struct RecordMediaAnnotationSheet: View {
         initialMode: RecordingMode,
         onSaveLocally: @escaping (RecordingMode, URL, String?, String?, String?) async throws -> Void,
         onSaved: @escaping () -> Void,
-        contextualVocabulary: [String] = []
+        contextualVocabulary: [String] = [],
+        onSaveToQueue: ((URL, TranscriptionSnapshot, Bool, Double) async throws -> Void)? = nil
     ) {
         self._mode = State(initialValue: initialMode)
         self.onSaveLocally = onSaveLocally
         self.onSaved = onSaved
         self.contextualVocabulary = contextualVocabulary
+        self.onSaveToQueue = onSaveToQueue
+    }
+
+    private var queuesTranscription: Bool {
+        onSaveToQueue != nil && mode == .audio
     }
 
     private var isRecording: Bool {
@@ -236,7 +245,11 @@ struct RecordMediaAnnotationSheet: View {
                             AudioLevelMeterView(level: audioRecorder.audioLevel)
                         }
                         Button("Stop Recording", role: .destructive) {
-                            stopAndTranscribe()
+                            if queuesTranscription {
+                                audioRecorder.stopRecording()
+                            } else {
+                                stopAndTranscribe()
+                            }
                         }
                         .accessibilityIdentifier("stopRecordingButton")
                     } else {
@@ -244,6 +257,22 @@ struct RecordMediaAnnotationSheet: View {
                             Task { await startRecording() }
                         }
                         .accessibilityIdentifier("startRecordingButton")
+                    }
+                }
+                if queuesTranscription {
+                    Section {
+                        if hasRecordedFile, !isRecording {
+                            Text("Recording ready. Choose Save to attach it.")
+                                .accessibilityIdentifier("recordingReadyNote")
+                        }
+                        Text("After you save, this note is transcribed on this device in the background, so you can keep recording.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("queuedTranscriptionNote")
+                        if queueCanTranslate {
+                            Toggle("Also translate to English", isOn: $translateToEnglishInQueue)
+                                .accessibilityIdentifier("translateToEnglishToggle")
+                        }
                     }
                 }
                 if isTranscribing {
@@ -333,6 +362,10 @@ struct RecordMediaAnnotationSheet: View {
                 isShowingError = true
             }
         }
+        .task(id: localeIdentifier) {
+            guard onSaveToQueue != nil else { return }
+            queueCanTranslate = await OnDeviceTranscriptionQueue.translationInstalled(from: localeIdentifier)
+        }
         .onDisappear {
             videoRecorder.stopSession()
         }
@@ -362,7 +395,9 @@ struct RecordMediaAnnotationSheet: View {
         case .audio:
             if let fixture = Self.uiTestRecordingFixture() {
                 fixtureRecordingURL = fixture
-                stopAndTranscribe()
+                if !queuesTranscription {
+                    stopAndTranscribe()
+                }
                 return
             }
             guard await audioRecorder.requestPermission() else {
@@ -423,6 +458,31 @@ struct RecordMediaAnnotationSheet: View {
         guard let fileURL else { return }
         isSaving = true
         defer { isSaving = false }
+        if queuesTranscription, let onSaveToQueue {
+            let engineKind = appSession.transcriptionEngineOverride ?? TranscriptionEngineFactory.selectedEngineKind
+            let vocabulary = contextualVocabulary.isEmpty ? DictationTerms.globalTexts(in: modelContext) : contextualVocabulary
+            let snapshot = TranscriptionSnapshot(
+                engineKind: engineKind,
+                languageCode: localeIdentifier,
+                vocabulary: vocabulary,
+                spokenForms: DictationTerms.spokenForms(in: modelContext)
+            )
+            let duration = (try? await AVURLAsset(url: fileURL).load(.duration).seconds) ?? 0
+            do {
+                try await onSaveToQueue(
+                    fileURL,
+                    snapshot,
+                    translateToEnglishInQueue && queueCanTranslate,
+                    duration.isFinite ? duration : 0
+                )
+                onSaved()
+                dismiss()
+            } catch {
+                errorMessage = error.userFacingMessage
+                isShowingError = true
+            }
+            return
+        }
         let vttTranscription = transcriptSegments.isEmpty ? nil : WebVTTFormatter.format(segments: transcriptSegments)
         let vttTranslation: String? = {
             guard !translatedText.isEmpty, let lastSegment = transcriptSegments.last else { return nil }

@@ -147,14 +147,18 @@ public enum BenchWakeWordModelStore {
         }
 
         progressCallback(0.90)
+        try install(archive: tempArchive, baseDirectory: baseDirectory)
+        progressCallback(1.0)
+    }
+
+    public static func install(archive: URL, baseDirectory: URL? = nil) throws {
         let destination = modelDirectory(baseDirectory: baseDirectory)
         try BenchWakeWordTarBz2Extractor.extractFiles(
-            fromTarBz2: tempArchive,
+            fromTarBz2: archive,
             matchingBasenames: requiredFiles,
             to: destination
         )
         _ = try prepareModelPaths(baseDirectory: baseDirectory)
-        progressCallback(1.0)
     }
 
     public static func deleteModel(baseDirectory: URL? = nil) throws {
