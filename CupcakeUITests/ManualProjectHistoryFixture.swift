@@ -23,7 +23,7 @@ actor ManualProjectHistoryFixture {
         ])
         token = try XCTUnwrap(login["access_token"] as? String)
         let project = try await create("projects/", body: ["project_name": projectName])
-        let session = try await create("sessions/", body: ["name": "HEp-3 Dormancy Run 1", "projects": [project]])
+        let session = try await create("sessions/", body: ["name": "Rab10 Prep, Batch 11", "projects": [project]])
         let annotation = try await create("session-annotations/", body: [
             "session": session,
             "annotation_data": ["annotation_type": "text", "annotation": "Sample preparation observations"]

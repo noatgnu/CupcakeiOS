@@ -40,6 +40,11 @@ final class CupcakeDocumentationScreenshotsUITests: XCTestCase {
     func testSettingsScreensDocumentationScreenshots() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]
+        #if os(macOS)
+        app.launchEnvironment["CUPCAKE_UI_TEST_DEVICE_LABEL"] = "Cupcake Mac (lab-mac)"
+        #else
+        app.launchEnvironment["CUPCAKE_UI_TEST_DEVICE_LABEL"] = "Cupcake iOS (lab-iphone)"
+        #endif
         app.launch()
 
         signIn(app)
@@ -144,7 +149,7 @@ final class CupcakeDocumentationScreenshotsUITests: XCTestCase {
     }
 
     @MainActor
-    private func signIn(_ app: XCUIApplication, baseURL: String = "http://127.0.0.1:8002/api/v1/", username: String = "testuser", password: String = "testuser123") {
+    private func signIn(_ app: XCUIApplication, baseURL: String = "http://127.0.0.1:8003/api/v1/", username: String = "testuser", password: String = "testuser123") {
         ensureSignedOut(in: app)
         let serverURLField = app.textFields["serverURLField"]
         XCTAssertTrue(serverURLField.waitForExistence(timeout: 10))
@@ -207,11 +212,10 @@ final class CupcakeDocumentationScreenshotsUITests: XCTestCase {
         var lastText: String?
         var lastChangeTime = Date()
         while Date() < deadline {
-            let element = bannerQuery.firstMatch
-            if element.exists {
+            if let snapshot = try? bannerQuery.firstMatch.snapshot() {
                 consecutiveAbsences = 0
-                let valueText = (element.value as? String) ?? ""
-                let text = !valueText.isEmpty ? valueText : element.label
+                let valueText = (snapshot.value as? String) ?? ""
+                let text = !valueText.isEmpty ? valueText : snapshot.label
                 if text != lastText {
                     lastText = text
                     lastChangeTime = Date()

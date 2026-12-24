@@ -147,6 +147,118 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         signIn(app)
         waitForSignInSyncToFinish(in: app)
 
+        let settingsWindow = chooseWhisperKitBaseModel(in: app)
+        addDictationTerm("LRRK2", spokenForm: "lark two", scope: "global", window: settingsWindow, in: app)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-01-my-terms", caption: "My Dictation Terms in Settings > Transcription, with a spoken form under Said as.", window: settingsWindow, in: app)
+        settingsWindow.typeKey("w", modifierFlags: .command)
+
+        openTab("Jobs", in: app)
+        waitUntilHittableAndTap(app.buttons["projectsLink"])
+        let projectsSheet = app.sheets.firstMatch
+        XCTAssertTrue(projectsSheet.waitForExistence(timeout: 10))
+        let projectRow = projectsSheet.staticTexts.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND value == %@", "project.row.", "HEp-3 dormancy study"
+        )).firstMatch
+        XCTAssertTrue(projectRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(projectRow)
+        addDictationTerm("western blot", spokenForm: nil, scope: "project", window: projectsSheet, in: app)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-02-project-terms", caption: "A project's Dictation Terms are shared with everyone in the project.", window: projectsSheet, in: app)
+        let projectsDone = projectsSheet.buttons["Done"]
+        XCTAssertTrue(projectsDone.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(projectsDone)
+
+        openTab("Protocols", in: app)
+        let protocolRow = findStaticText(containing: "Expression and purification of Rab10 (1-181)", in: app)
+        XCTAssertTrue(protocolRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(protocolRow)
+        tapToolbarAction(identifier: "protocolDictationTermsButton", label: "Dictation Terms", in: app)
+        addDictationTerm("SDS-PAGE", spokenForm: "s d s page", scope: "protocol", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-03-protocol-terms", caption: "Dictation Terms on a protocol are used in every session of that protocol.", in: app)
+        waitUntilHittableAndTap(app.buttons["dictationTermsDoneButton"])
+
+        openTab("Sessions", in: app)
+        let sessionCell = app.outlines["Sessions"].cells.containing(NSPredicate(
+            format: "identifier == %@ AND value CONTAINS %@", "sessionRow", "Expression and purification of Rab10"
+        )).firstMatch
+        XCTAssertTrue(sessionCell.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionCell)
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 10))
+        let addAnnotationButton = app.buttons["addStepAnnotationButton"].firstMatch
+        scrollDetailDown(untilVisible: addAnnotationButton, in: app)
+        waitUntilHittableAndTap(addAnnotationButton)
+        recordQueuedDictationNote(translate: true, captureRecordSheet: true, in: app)
+        scrollDetailDown(untilVisible: addAnnotationButton, in: app)
+        waitUntilHittableAndTap(addAnnotationButton)
+        recordQueuedDictationNote(translate: false, captureRecordSheet: false, in: app)
+
+        let status = app.staticTexts["deviceTranscriptionStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20))
+        let stepText = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", "Using a 200", "Using a 200")).firstMatch
+        scrollDetailUp(untilVisible: status, in: app)
+        scrollDetailUp(untilVisible: stepText, in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-05-queued", caption: "Both notes are saved. Each one shows its place in the on-device transcription queue, with Cancel.", in: app)
+
+        let drained = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [drained], timeout: 300), .completed)
+        let transcribed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", "surnageant", "surnageant"))
+        XCTAssertTrue(transcribed.firstMatch.waitForExistence(timeout: 20))
+        scrollDetailUp(untilVisible: stepText, in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "dictation-06-transcribed", caption: "The transcripts fill in on their own, with the English translation under the note that asked for it.", in: app)
+
+    }
+
+    @MainActor
+    func testCaptureSessionAnnotationsManualSteps() async throws {
+        let fixture = ManualDictationTermsFixture(baseURL: baseURL)
+        addTeardownBlock { await fixture.cleanUp() }
+        try await fixture.removeDictationNotes()
+        try await fixture.removeSessionDictationNotes()
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-hold-transcription-queue"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_RECORDING_FIXTURE"] = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures/dictation_fr_centrifuge.wav"
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        let settingsWindow = chooseWhisperKitBaseModel(in: app)
+        settingsWindow.typeKey("w", modifierFlags: .command)
+
+        openTab("Sessions", in: app)
+        let sessionCell = app.outlines["Sessions"].cells.containing(NSPredicate(
+            format: "identifier == %@ AND value CONTAINS %@", "sessionRow", "Expression and purification of Rab10"
+        )).firstMatch
+        XCTAssertTrue(sessionCell.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(sessionCell)
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 10))
+        let notesMode = app.radioGroups["sessionModePicker"].radioButtons["Notes"]
+        XCTAssertTrue(notesMode.waitForExistence(timeout: 10))
+        notesMode.click()
+        let addSessionAnnotation = app.buttons["addSessionAnnotationButton"]
+        XCTAssertTrue(addSessionAnnotation.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(addSessionAnnotation)
+        recordQueuedDictationNote(translate: false, captureRecordSheet: false, in: app)
+
+        let status = app.staticTexts["deviceTranscriptionStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "session-annotations-01-queued", caption: "A session audio note in Notes mode, saved straight away and waiting in the on-device transcription queue.", in: app)
+
+        let drained = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [drained], timeout: 300), .completed)
+        let transcribed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", "surnageant", "surnageant"))
+        XCTAssertTrue(transcribed.firstMatch.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-macos", name: "session-annotations-02-transcribed", caption: "The transcript fills in under the session audio note when the device finishes.", in: app)
+
+        let synced = try await fixture.waitForTranscribedSessionNote(containing: "surnageant")
+        XCTAssertTrue(synced, "The session audio note should reach the server with its on-device transcript")
+    }
+
+    @MainActor
+    private func chooseWhisperKitBaseModel(in app: XCUIApplication) -> XCUIElement {
         app.typeKey(",", modifierFlags: .command)
         let settingsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR title CONTAINS[c] %@", "settings", "Settings")).firstMatch
         XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
@@ -178,65 +290,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         if selectBase.waitForExistence(timeout: 3) {
             waitUntilHittableAndTap(selectBase)
         }
-        addDictationTerm("LRRK2", spokenForm: "lark two", scope: "global", window: settingsWindow, in: app)
-        captureScreenshot(lineup: "steps-macos", name: "dictation-01-my-terms", caption: "My Dictation Terms in Settings > Transcription, with a spoken form under Said as.", window: settingsWindow, in: app)
-        settingsWindow.typeKey("w", modifierFlags: .command)
-
-        openTab("Jobs", in: app)
-        waitUntilHittableAndTap(app.buttons["projectsLink"])
-        let projectsSheet = app.sheets.firstMatch
-        XCTAssertTrue(projectsSheet.waitForExistence(timeout: 10))
-        let projectRow = projectsSheet.staticTexts.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND value == %@", "project.row.", "HEp-3 dormancy study"
-        )).firstMatch
-        XCTAssertTrue(projectRow.waitForExistence(timeout: 15))
-        waitUntilHittableAndTap(projectRow)
-        addDictationTerm("western blot", spokenForm: nil, scope: "project", window: projectsSheet, in: app)
-        captureScreenshot(lineup: "steps-macos", name: "dictation-02-project-terms", caption: "A project's Dictation Terms are shared with everyone in the project.", window: projectsSheet, in: app)
-        let projectsDone = projectsSheet.buttons["Done"]
-        XCTAssertTrue(projectsDone.waitForExistence(timeout: 5))
-        waitUntilHittableAndTap(projectsDone)
-
-        openTab("Protocols", in: app)
-        let protocolRow = findStaticText(containing: "HEp-3 Cell Lysis and Tryptic Digestion", in: app)
-        XCTAssertTrue(protocolRow.waitForExistence(timeout: 15))
-        waitUntilHittableAndTap(protocolRow)
-        tapToolbarAction(identifier: "protocolDictationTermsButton", label: "Dictation Terms", in: app)
-        addDictationTerm("SDS-PAGE", spokenForm: "s d s page", scope: "protocol", in: app)
-        captureScreenshot(lineup: "steps-macos", name: "dictation-03-protocol-terms", caption: "Dictation Terms on a protocol are used in every session of that protocol.", in: app)
-        waitUntilHittableAndTap(app.buttons["dictationTermsDoneButton"])
-
-        openTab("Sessions", in: app)
-        let sessionCell = app.outlines["Sessions"].cells.containing(NSPredicate(
-            format: "identifier == %@ AND value CONTAINS %@", "sessionRow", "HEp-3 Cell Lysis"
-        )).firstMatch
-        XCTAssertTrue(sessionCell.waitForExistence(timeout: 15))
-        waitUntilHittableAndTap(sessionCell)
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
-        let addAnnotationButton = app.buttons["addStepAnnotationButton"]
-        scrollDetailDown(untilVisible: addAnnotationButton, in: app)
-        waitUntilHittableAndTap(addAnnotationButton)
-        recordQueuedDictationNote(translate: true, captureRecordSheet: true, in: app)
-        scrollDetailDown(untilVisible: addAnnotationButton, in: app)
-        waitUntilHittableAndTap(addAnnotationButton)
-        recordQueuedDictationNote(translate: false, captureRecordSheet: false, in: app)
-
-        let status = app.staticTexts["deviceTranscriptionStatus"]
-        XCTAssertTrue(status.waitForExistence(timeout: 20))
-        let stepText = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", "Resuspend pellet", "Resuspend pellet")).firstMatch
-        scrollDetailUp(untilVisible: status, in: app)
-        scrollDetailUp(untilVisible: stepText, in: app)
-        Thread.sleep(forTimeInterval: 0.5)
-        captureScreenshot(lineup: "steps-macos", name: "dictation-05-queued", caption: "Both notes are saved. Each one shows its place in the on-device transcription queue, with Cancel.", in: app)
-
-        let drained = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: status)
-        XCTAssertEqual(XCTWaiter.wait(for: [drained], timeout: 300), .completed)
-        let transcribed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", "surnageant", "surnageant"))
-        XCTAssertTrue(transcribed.firstMatch.waitForExistence(timeout: 20))
-        scrollDetailUp(untilVisible: stepText, in: app)
-        Thread.sleep(forTimeInterval: 0.5)
-        captureScreenshot(lineup: "steps-macos", name: "dictation-06-transcribed", caption: "The transcripts fill in on their own, with the English translation under the note that asked for it.", in: app)
-
+        return settingsWindow
     }
 
     @MainActor
@@ -541,14 +595,15 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitForSignInSyncToFinish(in: app)
 
         openTab("Sessions", in: app)
-        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        let sessionRow = findStaticText(containing: "Rab10 Prep, Batch 12", in: app)
         XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
         waitUntilHittableAndTap(sessionRow)
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 10))
 
         tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
         let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
         XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        moveBenchToTimedStep(benchWindow, in: app)
         XCTAssertTrue(benchWindow.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 0.4)
 
@@ -575,7 +630,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
 
         let commandField = benchWindow.textFields["benchCommandTextField"]
         XCTAssertTrue(commandField.waitForExistence(timeout: 10))
-        let narration = "Used 20 micrograms of Trypsin Gold instead of 15, pH was 7.42, starting incubation on ice."
+        let narration = "Used 60 mg/L of Kanamycin Monosulphate instead of 50, OD was 0.8, starting incubation at 37 degrees."
         replaceText(in: commandField, with: narration, in: app)
         waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
 
@@ -639,14 +694,15 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitForSignInSyncToFinish(in: app)
 
         openTab("Sessions", in: app)
-        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        let sessionRow = findStaticText(containing: "Rab10 Prep, Batch 12", in: app)
         XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
         waitUntilHittableAndTap(sessionRow)
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 10))
 
         tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
         let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
         XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        moveBenchToTimedStep(benchWindow, in: app)
         XCTAssertTrue(benchWindow.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 0.4)
 
@@ -745,14 +801,15 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.4)
 
         openTab("Sessions", in: app)
-        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        let sessionRow = findStaticText(containing: "Rab10 Prep, Batch 12", in: app)
         XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
         waitUntilHittableAndTap(sessionRow)
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 10))
 
         tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
         let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
         XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        moveBenchToTimedStep(benchWindow, in: app)
 
         let scanStandButton = benchWindow.buttons["benchScanStandButton"]
         XCTAssertTrue(scanStandButton.waitForExistence(timeout: 10))
@@ -820,14 +877,15 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitForSignInSyncToFinish(in: app)
 
         openTab("Sessions", in: app)
-        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        let sessionRow = findStaticText(containing: "Rab10 Prep, Batch 12", in: app)
         XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
         waitUntilHittableAndTap(sessionRow)
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 10))
 
         tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
         let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
         XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        moveBenchToTimedStep(benchWindow, in: app)
 
         let commandField = benchWindow.textFields["benchCommandTextField"]
         XCTAssertTrue(commandField.waitForExistence(timeout: 10))
@@ -886,20 +944,24 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         XCTAssertTrue(titleField.waitForExistence(timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "protocol-01-create", caption: "New Protocol prompts for a title, optional description, and visibility.", in: app)
 
-        replaceText(in: titleField, with: "Expression and purification of Rab10 (1-181)", in: app)
+        replaceText(in: titleField, with: "Rab10 starter culture", in: app)
         let descriptionField = firstExisting(app.textViews["newProtocolDescriptionField"], app.textFields["newProtocolDescriptionField"])
         if descriptionField.waitForExistence(timeout: 3) {
             descriptionField.click()
-            descriptionField.typeText("Expression, phosphorylation, purification and quality control of Rab10 (1-181).")
+            descriptionField.typeText("Starter culture for Rab10 (1-181) expression.")
         }
         captureScreenshot(lineup: "steps-macos", name: "protocol-02-filled", caption: "Filling in the title and description for the protocol.", in: app)
 
         waitUntilHittableAndTap(app.buttons["createProtocolButton"])
-        XCTAssertTrue(waitForTextAppearing("Expression and purification of Rab10 (1-181)", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Rab10 starter culture", in: app, timeout: 10))
         captureScreenshot(lineup: "gui-macos", name: "protocols-list", caption: "Protocols: your lab's reusable, versioned procedures.", in: app)
 
-        let protocolRow = findStaticText(containing: "Expression and purification of Rab10 (1-181)", in: app)
-        waitUntilHittableAndTap(protocolRow)
+        let protocolCell = app.outlines.cells.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Rab10 starter culture", "Rab10 starter culture")).firstMatch
+        if protocolCell.waitForExistence(timeout: 5) {
+            protocolCell.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.85)).click()
+        } else {
+            waitUntilHittableAndTap(findStaticText(containing: "Rab10 starter culture", in: app))
+        }
         XCTAssertTrue(app.buttons["addSectionButton"].waitForExistence(timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "protocol-03-detail", caption: "The new protocol opens on its detail pane, ready for sections.", in: app)
 
@@ -930,7 +992,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         let stepDescField = firstExisting(app.textViews["stepDescriptionField"], app.textFields["stepDescriptionField"])
         XCTAssertTrue(stepDescField.waitForExistence(timeout: 10))
         stepDescField.click()
-        stepDescField.typeText("Transfer the selected colony into 300 mL LB broth medium.")
+        stepDescField.typeText("Transfer the selected colony into 300 mL LB Broth Medium.")
         let durationField = app.textFields["stepDurationField"]
         if durationField.exists {
             replaceText(in: durationField, with: "20", in: app)
@@ -976,12 +1038,12 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
 
         let reagentNameField = app.textFields["reagentNameField"]
         XCTAssertTrue(reagentNameField.waitForExistence(timeout: 10))
-        replaceText(in: reagentNameField, with: "LB broth medium", in: app)
-        let suggestionButton = app.buttons["reagentSuggestionButton"]
+        replaceText(in: reagentNameField, with: "LB Broth Medium", in: app)
+        let suggestionButton = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "reagentSuggestionButton", "LB Broth Medium (mL)")).firstMatch
         if suggestionButton.waitForExistence(timeout: 3) {
             waitUntilHittableAndTap(suggestionButton)
         } else {
-            replaceText(in: reagentNameField, with: "LB broth medium", in: app)
+            replaceText(in: reagentNameField, with: "LB Broth Medium", in: app)
             let unitPicker = firstExisting(app.buttons["reagentUnitPicker"], app.popUpButtons["reagentUnitPicker"], app.otherElements["reagentUnitPicker"])
             if unitPicker.waitForExistence(timeout: 3) {
                 waitUntilHittableAndTap(unitPicker)
@@ -1023,7 +1085,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         captureScreenshot(lineup: "steps-macos", name: "protocol-15-tokens-filled", caption: "A description built from literal text and inserted reagent tokens.", in: app)
 
         waitUntilHittableAndTap(app.buttons["addStepSaveButton"])
-        XCTAssertTrue(waitForTextAppearing("LB broth medium", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("LB Broth Medium", in: app, timeout: 10))
         Thread.sleep(forTimeInterval: 0.5)
         captureScreenshot(lineup: "steps-macos", name: "protocol-16-tokens-rendered", caption: "The saved step shows the resolved reagent values highlighted in place of the raw tokens.", in: app)
 
@@ -1043,8 +1105,8 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         XCTAssertTrue(nameField.waitForExistence(timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "session-01-create", caption: "New Session prompts for a run name, visibility, and attached protocols.", in: app)
 
-        replaceText(in: nameField, with: "Rab10 Overnight Culture", in: app)
-        let protocolPickerRow = app.buttons["newSessionProtocolRow_Expression and purification of Rab10 (1-181)"]
+        replaceText(in: nameField, with: "Rab10 Starter Culture Run", in: app)
+        let protocolPickerRow = app.buttons["newSessionProtocolRow_Rab10 starter culture"]
         if protocolPickerRow.waitForExistence(timeout: 5) {
             protocolPickerRow.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).click()
             Thread.sleep(forTimeInterval: 0.3)
@@ -1052,10 +1114,10 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         captureScreenshot(lineup: "steps-macos", name: "session-02-filled", caption: "Naming the session and selecting the Rab10 protocol.", in: app)
 
         waitUntilHittableAndTap(app.buttons["createSessionButton"])
-        XCTAssertTrue(waitForTextAppearing("Rab10 Overnight Culture", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Rab10 Starter Culture Run", in: app, timeout: 10))
         captureScreenshot(lineup: "gui-macos", name: "sessions-list", caption: "Sessions: your lab notebook for running a protocol step by step.", in: app)
 
-        let sessionRow = findStaticText(containing: "Rab10 Overnight Culture", in: app)
+        let sessionRow = findStaticText(containing: "Rab10 Starter Culture Run", in: app)
         waitUntilHittableAndTap(sessionRow)
         XCTAssertTrue(waitForTextAppearing("Transfer the selected colony", in: app, timeout: 15))
         captureScreenshot(lineup: "steps-macos", name: "session-03-detail", caption: "Selecting the session opens its attached protocol sections and steps.", in: app)
@@ -1067,7 +1129,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         }
         captureScreenshot(lineup: "steps-macos", name: "session-04-timer-running", caption: "The step countdown timer running with Stop and Reset controls.", in: app)
 
-        let addAnnotationButton = app.buttons["addStepAnnotationButton"]
+        let addAnnotationButton = app.buttons["addStepAnnotationButton"].firstMatch
         XCTAssertTrue(addAnnotationButton.waitForExistence(timeout: 10))
         waitUntilHittableAndTap(addAnnotationButton)
         let textOption = app.buttons["annotationKind_text"]
@@ -1490,17 +1552,19 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     @MainActor
     private func captureTimers(in app: XCUIApplication) {
         openTab("Sessions", in: app)
-        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        let sessionRow = findStaticText(containing: "Rab10 Prep, Batch 12", in: app)
         XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
         waitUntilHittableAndTap(sessionRow)
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 10))
 
-        let startTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "startStepTimerButton_")).firstMatch
-        XCTAssertTrue(startTimerButton.waitForExistence(timeout: 10))
+        let startTimerButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "startStepTimerButton_"))
+        XCTAssertTrue(startTimerButtons.firstMatch.waitForExistence(timeout: 10))
+        let timerSuffix = String(startTimerButtons.firstMatch.identifier.dropFirst("startStepTimerButton_".count))
+        let startTimerButton = app.buttons["startStepTimerButton_\(timerSuffix)"]
         captureScreenshot(lineup: "steps-macos", name: "timer-01-step", caption: "A timed protocol step displays its duration alongside Start Timer.", in: app)
 
         waitUntilHittableAndTap(startTimerButton)
-        let stopTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "stopStepTimerButton_")).firstMatch
+        let stopTimerButton = app.buttons["stopStepTimerButton_\(timerSuffix)"]
         XCTAssertTrue(stopTimerButton.waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 2.5)
         captureScreenshot(lineup: "steps-macos", name: "timer-02-running", caption: "Starting the timer counts down live with Stop and Reset controls and a pulsing running indicator.", in: app)
@@ -1510,24 +1574,44 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.6)
         captureScreenshot(lineup: "steps-macos", name: "timer-03-paused", caption: "Stopping the timer holds the remaining countdown, ready to Resume or Reset.", in: app)
 
-        let resetTimerButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "resetStepTimerButton_")).firstMatch
+        let resetTimerButton = app.buttons["resetStepTimerButton_\(timerSuffix)"]
         XCTAssertTrue(resetTimerButton.waitForExistence(timeout: 10))
         waitUntilHittableAndTap(resetTimerButton)
+        let confirmReset = app.buttons["confirmResetTimerButton_\(timerSuffix)"]
+        XCTAssertTrue(confirmReset.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(confirmReset)
         Thread.sleep(forTimeInterval: 1.0)
-        captureScreenshot(lineup: "steps-macos", name: "timer-04-reset", caption: "Reset restores the timer to the step's original 20:00 duration.", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "timer-04-reset", caption: "Reset restores the timer to the step's original 240:00 duration.", in: app)
+    }
+
+    @MainActor
+    private func moveBenchToTimedStep(_ benchWindow: XCUIElement, in app: XCUIApplication) {
+        let instructions = benchWindow.descendants(matching: .any)["benchStepInstructions"]
+        XCTAssertTrue(instructions.waitForExistence(timeout: 10))
+        let timedStep = NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Step 2 of", "Step 2 of")
+        func onTimedStep() -> Bool {
+            benchWindow.descendants(matching: .any).matching(timedStep).firstMatch.exists
+        }
+        if onTimedStep() { return }
+        let nextStep = benchWindow.buttons["benchNextStepButton"]
+        XCTAssertTrue(nextStep.waitForExistence(timeout: 10))
+        nextStep.click()
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in onTimedStep() }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 10), .completed)
     }
 
     @MainActor
     private func captureBenchMode(in app: XCUIApplication) {
         openTab("Sessions", in: app)
-        let sessionRow = findStaticText(containing: "HEp-3 Dormancy Run 1", in: app)
+        let sessionRow = findStaticText(containing: "Rab10 Prep, Batch 12", in: app)
         XCTAssertTrue(sessionRow.waitForExistence(timeout: 15))
         waitUntilHittableAndTap(sessionRow)
-        XCTAssertTrue(waitForTextAppearing("Resuspend pellet", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 10))
 
         tapToolbarAction(identifier: "openBenchModeButton", label: "Bench Mode", in: app)
         let benchWindow = app.windows.matching(NSPredicate(format: "title CONTAINS %@", "Bench Mode")).firstMatch
         XCTAssertTrue(benchWindow.waitForExistence(timeout: 10))
+        moveBenchToTimedStep(benchWindow, in: app)
         XCTAssertTrue(benchWindow.buttons["benchPushToTalkButton"].waitForExistence(timeout: 10))
         let floatButton = benchWindow.buttons["benchFloatOnTopToggle"]
         if floatButton.waitForExistence(timeout: 5) {
@@ -1544,9 +1628,9 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
 
         let commandField = benchWindow.textFields["benchCommandTextField"]
         XCTAssertTrue(commandField.waitForExistence(timeout: 10))
-        replaceText(in: commandField, with: "Note: pellets lysed cleanly on ice", in: app)
+        replaceText(in: commandField, with: "Note: culture fully opaque in the morning", in: app)
         waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
-        XCTAssertTrue(waitForTextAppearing("pellets lysed cleanly on ice", in: app, timeout: 10))
+        XCTAssertTrue(waitForTextAppearing("culture fully opaque in the morning", in: app, timeout: 10))
 
         replaceText(in: commandField, with: "Start timer", in: app)
         waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
@@ -1564,7 +1648,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
         Thread.sleep(forTimeInterval: 0.5)
 
-        replaceText(in: commandField, with: "Variation: incubated 25 minutes instead of 20", in: app)
+        replaceText(in: commandField, with: "Variation: shaken at 200 rpm instead of 180", in: app)
         waitUntilHittableAndTap(benchWindow.buttons["benchRunCommandButton"])
         let confirmButton = benchWindow.buttons["benchConfirmButton"]
         XCTAssertTrue(confirmButton.waitForExistence(timeout: 10))

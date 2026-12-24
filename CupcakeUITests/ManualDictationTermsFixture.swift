@@ -32,6 +32,38 @@ actor ManualDictationTermsFixture {
         }
     }
 
+    func removeSessionDictationNotes() async throws {
+        try await signIn()
+        let listing = try await request("session-annotations/?limit=500")
+        let annotations = listing["results"] as? [[String: Any]] ?? []
+        for annotation in annotations where annotation["annotation_type"] as? String == "audio" {
+            let transcription = annotation["transcription"] as? String
+            let isFixtureNote = transcription == nil
+                || transcription?.localizedCaseInsensitiveContains("surnageant") == true
+                || transcription?.localizedCaseInsensitiveContains("centrifug") == true
+            if isFixtureNote, let id = annotation["id"] as? Int {
+                _ = try await request("session-annotations/\(id)/", method: "DELETE")
+            }
+        }
+    }
+
+    func waitForTranscribedSessionNote(containing text: String, timeout: TimeInterval = 60) async throws -> Bool {
+        try await signIn()
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let listing = try await request("session-annotations/?limit=500")
+            let annotations = listing["results"] as? [[String: Any]] ?? []
+            let found = annotations.contains { annotation in
+                annotation["annotation_type"] as? String == "audio"
+                    && annotation["transcribed"] as? Bool == true
+                    && (annotation["transcription"] as? String)?.localizedCaseInsensitiveContains(text) == true
+            }
+            if found { return true }
+            try await Task.sleep(for: .seconds(2))
+        }
+        return false
+    }
+
     func removeAllTerms() async throws {
         try await signIn()
         let listing = try await request("transcription-terms/?limit=500")
@@ -46,6 +78,7 @@ actor ManualDictationTermsFixture {
     func cleanUp() async {
         try? await removeAllTerms()
         try? await removeDictationNotes()
+        try? await removeSessionDictationNotes()
     }
 
     private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {

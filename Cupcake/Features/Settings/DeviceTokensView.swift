@@ -27,11 +27,20 @@ struct DeviceTokensView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
+                #if os(macOS)
+                Text("Tokens (\(totalCount))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                ForEach(tokens) { token in
+                    tokenRow(token)
+                }
+                #else
                 Section("Tokens (\(totalCount))") {
                     ForEach(tokens) { token in
                         tokenRow(token)
                     }
                 }
+                #endif
                 if totalCount > pageSize {
                     paginationControls
                 }

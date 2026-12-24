@@ -17,7 +17,6 @@ struct TwoPanelExplorerView<SidebarHeader: View, Sidebar: View, Detail: View>: V
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.explorerTopBanner) private var topBanner
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
-    @State private var navigationPath = NavigationPath()
 
     init(
         pathStack: Binding<[BreadcrumbSegment]>,
@@ -104,7 +103,7 @@ struct TwoPanelExplorerView<SidebarHeader: View, Sidebar: View, Detail: View>: V
     }
 
     private var compactBody: some View {
-        NavigationStack(path: $navigationPath) {
+        NavigationStack(path: compactPath) {
             compactSidebarPage
                 .navigationDestination(for: BreadcrumbSegment.self) { _ in
                     if pushesDetailOnCompact {
@@ -114,21 +113,19 @@ struct TwoPanelExplorerView<SidebarHeader: View, Sidebar: View, Detail: View>: V
                     }
                 }
         }
-        .onAppear { syncNavigationPath() }
-        .onChange(of: pathStack) { syncNavigationPath() }
-        .onChange(of: navigationPath) { _, newPath in
-            if newPath.count < pathStack.count - 1 {
-                pathStack = Array(pathStack.prefix(newPath.count + 1))
-            }
-        }
     }
 
-    private func syncNavigationPath() {
-        var path = NavigationPath()
-        for segment in pathStack.dropFirst() {
-            path.append(segment)
-        }
-        navigationPath = path
+    private var compactPath: Binding<[BreadcrumbSegment]> {
+        Binding(
+            get: { Array(pathStack.dropFirst()) },
+            set: { newPath in
+                guard let root = pathStack.first else { return }
+                let updated = [root] + newPath
+                if updated != pathStack {
+                    pathStack = updated
+                }
+            }
+        )
     }
 
     private var compactSidebarPage: some View {

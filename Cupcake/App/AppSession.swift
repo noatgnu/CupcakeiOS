@@ -125,6 +125,7 @@ final class AppSession {
     private(set) var transcriptionEngineOverride: TranscriptionEngineKind?
     private(set) var defaultSDRFSchemaOverride: String?
     @ObservationIgnored private var retryableAsyncTasks: [String: AsyncTaskRetryAction] = [:]
+    @ObservationIgnored private var inFlightSyncAll: Task<Void, Error>?
     @ObservationIgnored var activeBenchScanHandler: ((String) -> Void)?
     let watchBenchSync = WatchBenchSyncManager()
     let tutorialEngine: TutorialEngine
@@ -412,6 +413,16 @@ final class AppSession {
 
     func syncAll() async throws {
         guard isAuthenticated, !isRestoredNotebook, !isTutorialNotebook else { return }
+        if let inFlightSyncAll {
+            return try await inFlightSyncAll.value
+        }
+        let task = Task { try await performSyncAll() }
+        inFlightSyncAll = task
+        defer { inFlightSyncAll = nil }
+        try await task.value
+    }
+
+    private func performSyncAll() async throws {
         defer { syncProgress = nil }
         let services = makeSyncServices()
         await replayOutbox()
@@ -1236,10 +1247,13 @@ final class AppSession {
     }
 
     private static var deviceLabel: String {
+        if let override = ProcessInfo.processInfo.environment["CUPCAKE_UI_TEST_DEVICE_LABEL"], !override.isEmpty {
+            return override
+        }
         #if os(iOS)
-        "Cupcake iOS (\(ProcessInfo.processInfo.hostName))"
+        return "Cupcake iOS (\(ProcessInfo.processInfo.hostName))"
         #else
-        "Cupcake Mac (\(ProcessInfo.processInfo.hostName))"
+        return "Cupcake Mac (\(ProcessInfo.processInfo.hostName))"
         #endif
     }
 }
