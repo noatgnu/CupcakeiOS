@@ -117,9 +117,9 @@ struct SyncIssuesView: View {
             return "Update dictation term"
         case .deleteTranscriptionTerm:
             return "Remove dictation term"
-        case .updateStepAnnotationTranscription:
+        case .updateStepAnnotationTranscription, .updateSessionAnnotationTranscription:
             return "Save transcript"
-        case .requestStepAnnotationTranscription:
+        case .requestStepAnnotationTranscription, .requestSessionAnnotationTranscription:
             return "Request server transcription"
         }
     }

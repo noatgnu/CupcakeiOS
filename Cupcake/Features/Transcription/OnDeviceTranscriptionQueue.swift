@@ -281,6 +281,21 @@ final class OnDeviceTranscriptionQueue {
         translation: String?,
         services: SyncServices
     ) async {
+        if await services.sessionAnnotationSync.contains(clientID: annotationClientID) {
+            do {
+                try await services.sessionAnnotationSync.applyDeviceTranscription(
+                    clientID: annotationClientID,
+                    transcription: transcript,
+                    language: language,
+                    translation: translation
+                )
+            } catch SessionAnnotationSyncError.annotationNotCached {
+                return
+            } catch {
+                try? await services.outboxSync.enqueueUpdateSessionAnnotationTranscription(clientID: annotationClientID)
+            }
+            return
+        }
         do {
             try await services.stepAnnotationSync.applyDeviceTranscription(
                 clientID: annotationClientID,
@@ -296,6 +311,14 @@ final class OnDeviceTranscriptionQueue {
     }
 
     nonisolated private static func requestServerTranscription(_ annotationClientID: UUID, services: SyncServices) async {
+        if await services.sessionAnnotationSync.contains(clientID: annotationClientID) {
+            do {
+                try await services.sessionAnnotationSync.requestServerTranscription(clientID: annotationClientID)
+            } catch {
+                try? await services.outboxSync.enqueueRequestSessionAnnotationTranscription(clientID: annotationClientID)
+            }
+            return
+        }
         do {
             try await services.stepAnnotationSync.requestServerTranscription(clientID: annotationClientID)
         } catch StepAnnotationSyncError.annotationNotCached {

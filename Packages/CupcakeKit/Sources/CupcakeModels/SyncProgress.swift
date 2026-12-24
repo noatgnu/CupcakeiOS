@@ -48,6 +48,8 @@ public extension OutboxOperationType {
         case .deleteTranscriptionTerm: return "dictation term removal"
         case .updateStepAnnotationTranscription: return "transcript"
         case .requestStepAnnotationTranscription: return "server transcription request"
+        case .updateSessionAnnotationTranscription: return "transcript"
+        case .requestSessionAnnotationTranscription: return "server transcription request"
         }
     }
 }

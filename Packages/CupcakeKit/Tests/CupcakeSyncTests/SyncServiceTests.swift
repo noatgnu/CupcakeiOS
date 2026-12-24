@@ -966,6 +966,70 @@ struct SyncServiceTests {
         #expect(refetched?.transcription == "hi there")
     }
 
+    @Test("SessionAnnotationSyncService: applyDeviceTranscription saves locally and patches the synced record")
+    func sessionAnnotationApplyDeviceTranscriptionPatchesServer() async throws {
+        nonisolated(unsafe) var patchedPath: String?
+        nonisolated(unsafe) var patchedBody: [String: Any]?
+        StubURLProtocol.handler = { request in
+            patchedPath = request.url?.absoluteString
+            if let body = request.httpBody ?? request.httpBodyStream?.readAllData() {
+                patchedBody = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+            }
+            let json = Data("""
+            {"id": 66, "session": 7, "annotation_text": "note", "annotation_type": "audio", "order": 0, "scratched": false, "transcription": "bonjour", "language": "fr-FR", "translation": "hello"}
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let container = try makeInMemoryContainer(for: [CachedSession.self, CachedSessionAnnotation.self, CachedTranscriptionJob.self])
+        let context = ModelContext(container)
+        let session = CachedSession(serverID: 7, name: "Run 1", enabled: true, isRunning: true, status: "running")
+        let annotation = CachedSessionAnnotation(serverID: 66, sessionClientID: session.clientID, annotationText: "note", annotationType: "audio")
+        context.insert(session)
+        context.insert(annotation)
+        try context.save()
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = SessionAnnotationSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
+
+        #expect(await service.contains(clientID: annotation.clientID))
+        #expect(await !service.contains(clientID: UUID()))
+        try await service.applyDeviceTranscription(clientID: annotation.clientID, transcription: "bonjour", language: "fr-FR", translation: "hello")
+
+        #expect(patchedPath == "https://example.test/api/v1/session-annotations/66/")
+        #expect(patchedBody?["transcription"] as? String == "bonjour")
+        let refetched = try ModelContext(container).fetch(FetchDescriptor<CachedSessionAnnotation>()).first
+        #expect(refetched?.transcription == "bonjour")
+        #expect(refetched?.translation == "hello")
+    }
+
+    @Test("SessionAnnotationSyncService: requestServerTranscription posts retrigger only while the note has no transcript")
+    func sessionAnnotationRequestServerTranscription() async throws {
+        nonisolated(unsafe) var paths: [String] = []
+        StubURLProtocol.handler = { request in
+            paths.append(request.url?.absoluteString ?? "")
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("{}".utf8))
+        }
+
+        let container = try makeInMemoryContainer(for: [CachedSession.self, CachedSessionAnnotation.self, CachedTranscriptionJob.self])
+        let context = ModelContext(container)
+        let session = CachedSession(serverID: 7, name: "Run 1", enabled: true, isRunning: true, status: "running")
+        let pending = CachedSessionAnnotation(serverID: 66, sessionClientID: session.clientID, annotationText: "", annotationType: "audio")
+        let done = CachedSessionAnnotation(serverID: 67, sessionClientID: session.clientID, annotationText: "", annotationType: "audio")
+        done.transcription = "already"
+        context.insert(session)
+        context.insert(pending)
+        context.insert(done)
+        try context.save()
+
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = SessionAnnotationSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
+
+        try await service.requestServerTranscription(clientID: pending.clientID)
+        try await service.requestServerTranscription(clientID: done.clientID)
+        #expect(paths == ["https://example.test/api/v1/session-annotations/66/retrigger_transcription/"])
+    }
+
     @Test("InventorySyncService refetches storage objects, reagents, and stored reagents")
     func inventorySyncRefetchesAllThree() async throws {
         StubURLProtocol.handler = { request in

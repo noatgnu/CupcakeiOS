@@ -77,6 +77,8 @@ public enum OutboxOperationType: String, Sendable {
     case deleteTranscriptionTerm
     case updateStepAnnotationTranscription
     case requestStepAnnotationTranscription
+    case updateSessionAnnotationTranscription
+    case requestSessionAnnotationTranscription
 }
 
 public struct CreateProtocolPayload: Codable, Sendable {

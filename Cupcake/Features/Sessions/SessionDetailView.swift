@@ -1546,7 +1546,10 @@ struct SessionDetailView: View {
                 onSaveVideo: onSaveSessionVideo,
                 onSaveCalculator: { _ in },
                 onSaveMolarityCalculator: { _ in },
-                contextualVocabulary: transcriptionVocabulary(for: nil)
+                contextualVocabulary: transcriptionVocabulary(for: nil),
+                onSaveMediaToQueue: { mode, fileURL, snapshot, translate, duration in
+                    try await queueSessionMedia(mode: mode, fileURL: fileURL, snapshot: snapshot, translate: translate, duration: duration)
+                }
             )
         }
         .sheet(item: $variationTargetStep, onDismiss: {
@@ -1911,6 +1914,51 @@ struct SessionDetailView: View {
             Task { await syncStepAudioAnnotation(clientID: clientID) }
         case .video:
             Task { await syncStepVideoAnnotation(clientID: clientID) }
+        }
+    }
+
+    private func queueSessionMedia(
+        mode: RecordingMode,
+        fileURL: URL,
+        snapshot: TranscriptionSnapshot,
+        translate: Bool,
+        duration: Double
+    ) async throws {
+        let services = appSession.makeSyncServices()
+        let clientID: UUID
+        switch mode {
+        case .audio:
+            clientID = try await services.sessionAnnotationSync.createAudioAnnotation(
+                sessionClientID: sessionClientID,
+                recordedFileURL: fileURL,
+                transcription: nil,
+                language: nil,
+                translation: nil
+            )
+        case .video:
+            clientID = try await services.sessionAnnotationSync.createFileAnnotation(
+                sessionClientID: sessionClientID,
+                fileURL: fileURL,
+                fileExtension: fileURL.pathExtension.isEmpty ? "mov" : fileURL.pathExtension,
+                annotationType: "video",
+                transcription: nil,
+                language: nil,
+                translation: nil
+            )
+        }
+        try await OnDeviceTranscriptionQueue.shared.enqueue(
+            annotationClientID: clientID,
+            audioURL: fileURL,
+            snapshot: snapshot,
+            translateToEnglish: translate,
+            clipDurationSeconds: duration,
+            session: appSession
+        )
+        switch mode {
+        case .audio:
+            Task { await syncSessionAudioAnnotation(clientID: clientID) }
+        case .video:
+            Task { await syncSessionVideoAnnotation(clientID: clientID) }
         }
     }
 

@@ -157,7 +157,8 @@ public actor SessionAnnotationSyncService {
         var form = MultipartFormBuilder()
         form.addField(name: "session_id", value: String(sessionServerID))
         form.addField(name: "annotation_type", value: fields.annotationType)
-        form.addField(name: "auto_transcribe", value: fields.transcription == nil && ["audio", "video"].contains(fields.annotationType) ? "true" : "false")
+        let awaitingDevice = try await store.hasPendingDeviceTranscription(clientID: clientID)
+        form.addField(name: "auto_transcribe", value: fields.transcription == nil && !awaitingDevice && ["audio", "video"].contains(fields.annotationType) ? "true" : "false")
         form.addField(name: "sha256", value: checksum)
         form.addField(name: "filename", value: fileURL.lastPathComponent)
         form.addFile(name: "file", filename: fileURL.lastPathComponent, mimeType: mimeType, data: fileData)
@@ -217,6 +218,53 @@ public actor SessionAnnotationSyncService {
             authorizationHeader: "DeviceToken \(token)"
         )
         try await store.updateTranscriptionLocally(serverID: serverID, transcription: transcription, language: language, translation: translation)
+    }
+
+    public func contains(clientID: UUID) async -> Bool {
+        (try? await store.transcriptionFields(clientID: clientID)) != nil
+    }
+
+    public func applyDeviceTranscription(clientID: UUID, transcription: String, language: String?, translation: String?) async throws {
+        try await store.updateTranscriptionLocally(clientID: clientID, transcription: transcription, language: language, translation: translation)
+        guard let serverID = try await store.serverID(clientID: clientID) else { return }
+        guard let token = deviceToken() else { throw SessionAnnotationSyncError.noDeviceToken }
+        try await pushTranscription(serverID: serverID, fields: (transcription, language, translation), token: token)
+    }
+
+    public func syncLocalTranscription(clientID: UUID) async throws {
+        guard let serverID = try await store.serverID(clientID: clientID) else { throw SyncDependencyError.parentNotSynced }
+        guard let fields = try await store.transcriptionFields(clientID: clientID), fields.transcription != nil else { return }
+        guard let token = deviceToken() else { throw SessionAnnotationSyncError.noDeviceToken }
+        try await pushTranscription(serverID: serverID, fields: fields, token: token)
+    }
+
+    public func requestServerTranscription(clientID: UUID) async throws {
+        guard let fields = try await store.transcriptionFields(clientID: clientID), fields.transcription == nil else { return }
+        guard let serverID = try await store.serverID(clientID: clientID) else { return }
+        guard let token = deviceToken() else { throw SessionAnnotationSyncError.noDeviceToken }
+        try await apiClient.sendNoContent(
+            "session-annotations/\(serverID)/retrigger_transcription/",
+            method: .post,
+            authorizationHeader: "DeviceToken \(token)"
+        )
+    }
+
+    public func syncServerTranscriptionRequest(clientID: UUID) async throws {
+        guard try await store.serverID(clientID: clientID) != nil else { throw SyncDependencyError.parentNotSynced }
+        try await requestServerTranscription(clientID: clientID)
+    }
+
+    private func pushTranscription(
+        serverID: Int64,
+        fields: (transcription: String?, language: String?, translation: String?),
+        token: String
+    ) async throws {
+        let _: SessionAnnotationDTO = try await apiClient.send(
+            "session-annotations/\(serverID)/",
+            method: .patch,
+            body: UpdateSessionAnnotationTranscriptionRequest(transcription: fields.transcription, language: fields.language, translation: fields.translation),
+            authorizationHeader: "DeviceToken \(token)"
+        )
     }
 
     public func downloadFile(clientID: UUID) async throws -> (data: Data, suggestedFilename: String?) {
@@ -384,6 +432,31 @@ actor SessionAnnotationStore {
             throw SessionAnnotationSyncError.annotationNotCached
         }
         return annotation.serverID
+    }
+
+    func hasPendingDeviceTranscription(clientID: UUID) throws -> Bool {
+        try modelContext.fetchCount(
+            FetchDescriptor<CachedTranscriptionJob>(predicate: #Predicate { $0.annotationClientID == clientID })
+        ) > 0
+    }
+
+    func transcriptionFields(clientID: UUID) throws -> (transcription: String?, language: String?, translation: String?)? {
+        guard let annotation = try modelContext.fetch(
+            FetchDescriptor<CachedSessionAnnotation>(predicate: #Predicate { $0.clientID == clientID })
+        ).first else { return nil }
+        return (annotation.transcription, annotation.language, annotation.translation)
+    }
+
+    func updateTranscriptionLocally(clientID: UUID, transcription: String, language: String?, translation: String?) throws {
+        guard let annotation = try modelContext.fetch(
+            FetchDescriptor<CachedSessionAnnotation>(predicate: #Predicate { $0.clientID == clientID })
+        ).first else {
+            throw SessionAnnotationSyncError.annotationNotCached
+        }
+        annotation.transcription = transcription
+        annotation.language = language ?? annotation.language
+        annotation.translation = translation ?? annotation.translation
+        try modelContext.save()
     }
 
     func hasLocalRecord(serverID: Int64) throws -> Bool {
