@@ -45,9 +45,9 @@
     {
       "id": "time-the-column-run",
       "title": "Time the column run",
-      "body": "Open step 2, \"Apply the digested Rab10 sample\", choose Edit Step, and set its duration to 90 minutes. Timed steps get a timer in every session.",
+      "body": "Open step 2, \"Apply the digested Rab10 sample\", choose Edit Step, and set its duration to 1 hour 30 minutes. You can fill in the hour and minute boxes, or type 90 in the minutes box. Timed steps get a timer in every session.",
       "bodyOverrides": {
-        "android": "Open the menu beside step 2, \"Apply the digested Rab10 sample\", choose Edit step, and set Minutes to 90. Timed steps get a timer in every session."
+        "android": "Open the menu beside step 2, \"Apply the digested Rab10 sample\", choose Edit step, and set its duration to 1 hour 30 minutes. You can fill in the h and m boxes, or type 90 in the m box. Timed steps get a timer in every session."
       },
       "anchor": "step.edit",
       "anchorOverrides": {

@@ -2,6 +2,7 @@ import CupcakeModels
 import CupcakeNetworking
 import CupcakeSync
 import CupcakeTranscription
+import CupcakeWatchShared
 import SwiftData
 import SwiftUI
 
@@ -243,7 +244,7 @@ struct StepTimerView: View {
     }
 
     private static func format(_ seconds: Int) -> String {
-        String(format: "%02d:%02d", seconds / 60, seconds % 60)
+        CupcakeDuration.clock(seconds)
     }
 
     private func start(stepDuration: Int) async {

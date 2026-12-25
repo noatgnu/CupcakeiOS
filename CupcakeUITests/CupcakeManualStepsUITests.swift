@@ -1103,7 +1103,7 @@ final class CupcakeManualStepsUITests: XCTestCase {
         durationField.tap()
         durationField.typeText("20")
         dismissKeyboardIfPresent(in: app)
-        captureScreenshot(lineup: "steps-ios", name: "protocol-06-add-step", caption: "Entering the step instructions and an optional duration in minutes.", in: app)
+        captureScreenshot(lineup: "steps-ios", name: "protocol-06-add-step", caption: "Entering the step instructions and an optional duration in days, hours, minutes and seconds.", in: app)
 
         waitUntilHittableAndTap(app.buttons["addStepSaveButton"])
         XCTAssertTrue(waitForTextAppearing("Transfer the selected colony", in: app, timeout: 10))
@@ -1870,6 +1870,21 @@ final class CupcakeManualStepsUITests: XCTestCase {
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         Thread.sleep(forTimeInterval: 0.4)
+
+        let focusModeButton = app.buttons["benchFocusModeButton"]
+        waitUntilHittableAndTap(focusModeButton)
+        XCTAssertTrue(app.buttons["benchFocusPushToTalkButton"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["benchStepCompleteToggle"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "bench-focus-mode",
+            caption: "Focus Mode keeps the step, its timer and one large Speak button, with Check Off and step navigation under the step title.",
+            in: app
+        )
+        waitUntilHittableAndTap(focusModeButton)
+        XCTAssertTrue(app.textFields["benchCommandTextField"].waitForExistence(timeout: 5))
+
         waitUntilHittableAndTap(app.buttons["closeBenchModeButton"])
         Thread.sleep(forTimeInterval: 0.6)
         popBackToTabs(in: app)

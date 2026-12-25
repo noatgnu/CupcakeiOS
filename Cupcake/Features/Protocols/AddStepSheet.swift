@@ -10,7 +10,7 @@ struct AddStepSheet: View {
     let onSave: (_ descriptionHTML: String, _ durationSeconds: Int?) -> Void
 
     @State private var description: String
-    @State private var durationMinutesText: String
+    @State private var duration: DurationFieldValues
 
     init(
         navigationTitle: String = "New Step",
@@ -25,12 +25,11 @@ struct AddStepSheet: View {
         self.onAttachNewReagent = onAttachNewReagent
         self.onSave = onSave
         _description = State(initialValue: initialDescriptionHTML)
-        _durationMinutesText = State(initialValue: initialDurationSeconds.map { String($0 / 60) } ?? "")
+        _duration = State(initialValue: DurationFieldValues(totalSeconds: initialDurationSeconds))
     }
 
     private var trimmedDurationSeconds: Int? {
-        guard !durationMinutesText.isEmpty, let minutes = Int(durationMinutesText) else { return nil }
-        return minutes * 60
+        duration.totalSeconds
     }
 
     var body: some View {
@@ -45,12 +44,12 @@ struct AddStepSheet: View {
                         }
                     )
                 }
-                Section("Duration") {
-                    TextField("Minutes (optional)", text: $durationMinutesText)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-                        .accessibilityIdentifier("stepDurationField")
+                Section {
+                    DurationInputFields(values: $duration, minutesIdentifier: "stepDurationField")
+                } header: {
+                    Text("Duration")
+                } footer: {
+                    Text("Optional. Values roll over, so 90 minutes is saved as 1h 30m.")
                 }
             }
             .formStyle(.grouped)
@@ -64,7 +63,7 @@ struct AddStepSheet: View {
                         onSave(description, trimmedDurationSeconds)
                         dismiss()
                     }
-                    .disabled(description.isEmpty)
+                    .disabled(description.isEmpty || !duration.isValid)
                     .accessibilityIdentifier("addStepSaveButton")
                 }
             }

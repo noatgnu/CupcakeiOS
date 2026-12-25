@@ -3,6 +3,7 @@ import CupcakeNetworking
 import CupcakeOntology
 import CupcakeSync
 import CupcakeTranscription
+import CupcakeWatchShared
 import SwiftData
 import SwiftUI
 #if os(iOS)
@@ -2642,13 +2643,11 @@ struct BenchModeView: View {
                 detail = timerCall.label ?? "Active step timer"
             default:
                 kind = .start
-                let mins = presetDuration / 60
-                let rem = presetDuration % 60
-                let durationLabel = rem == 0 ? "\(mins)m" : "\(mins)m \(rem)s"
+                let durationLabel = CupcakeDuration.compact(presetDuration)
                 title = "Start step timer (\(durationLabel))"
                 detail = timerCall.label ?? "Preset step timer"
                 if let spoken = timerCall.durationSeconds, spoken != presetDuration {
-                    let spokenLabel = spoken % 60 == 0 ? "\(spoken / 60)m" : "\(spoken / 60)m \(spoken % 60)s"
+                    let spokenLabel = CupcakeDuration.compact(spoken)
                     detail = "You said \(spokenLabel); this step's timer is \(durationLabel). Tick to start it anyway."
                     included = false
                     warnings.append("You said \(spokenLabel), but the step timer is \(durationLabel), so it isn't started unless you tick it.")
@@ -3224,7 +3223,7 @@ struct BenchModeView: View {
         }
         let summary: String
         switch action {
-        case .start: summary = "Timer started (\(target.currentDuration / 60)m \(target.currentDuration % 60)s)."
+        case .start: summary = "Timer started (\(CupcakeDuration.compact(target.currentDuration)))."
         case .stop: summary = "Timer paused."
         case .reset: summary = "Timer reset."
         }

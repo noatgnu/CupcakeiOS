@@ -997,7 +997,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         if durationField.exists {
             replaceText(in: durationField, with: "20", in: app)
         }
-        captureScreenshot(lineup: "steps-macos", name: "protocol-06-add-step", caption: "Adding a protocol step with its text and 20-minute duration.", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "protocol-06-add-step", caption: "Adding a protocol step with its text and a 20 minute duration in the minutes box.", in: app)
 
         waitUntilHittableAndTap(app.buttons["addStepSaveButton"])
         XCTAssertTrue(waitForTextAppearing("Transfer the selected colony", in: app, timeout: 10))

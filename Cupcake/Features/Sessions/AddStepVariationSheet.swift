@@ -10,14 +10,13 @@ struct AddStepVariationSheet: View {
     let sessionServerID: Int64
 
     @State private var description = ""
-    @State private var durationMinutesText = ""
+    @State private var duration = DurationFieldValues()
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var isShowingError = false
 
     private var durationSeconds: Int? {
-        guard let minutes = Int(durationMinutesText) else { return nil }
-        return minutes * 60
+        duration.resolvedSeconds
     }
 
     var body: some View {
@@ -26,11 +25,9 @@ struct AddStepVariationSheet: View {
                 Section("Variation") {
                     TextField("Description", text: $description, axis: .vertical)
                         .accessibilityIdentifier("variationDescriptionField")
-                    TextField("Duration (minutes)", text: $durationMinutesText)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-                        .accessibilityIdentifier("variationDurationField")
+                }
+                Section("Duration") {
+                    DurationInputFields(values: $duration, minutesIdentifier: "variationDurationField")
                 }
             }
             .formStyle(.grouped)

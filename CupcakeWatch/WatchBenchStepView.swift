@@ -277,14 +277,7 @@ private struct WatchStepTimerCard: View {
     }
 
     private func formatDuration(_ seconds: Int) -> String {
-        let clamped = max(0, seconds)
-        let hrs = clamped / 3600
-        let mins = (clamped % 3600) / 60
-        let secs = clamped % 60
-        if hrs > 0 {
-            return String(format: "%d:%02d:%02d", hrs, mins, secs)
-        }
-        return String(format: "%02d:%02d", mins, secs)
+        CupcakeDuration.clock(seconds)
     }
 }
 

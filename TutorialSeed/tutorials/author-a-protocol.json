@@ -43,7 +43,7 @@
     {
       "id": "add-timed-step",
       "title": "Add a timed step",
-      "body": "Open your new section, choose Add Step, enter instructions and a duration in minutes (for example 15), and save. Timed steps provide interactive timers during sessions.",
+      "body": "Open your new section, choose Add Step, enter instructions and a duration (for example 15 in the minutes box), and save. Timed steps provide interactive timers during sessions.",
       "anchor": "section.addStep",
       "completion": {
         "kind": "recordCount",
