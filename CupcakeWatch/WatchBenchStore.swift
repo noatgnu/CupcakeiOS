@@ -213,78 +213,77 @@ final class WatchBenchStore {
                 WatchBenchSession(
                     sessionClientID: session1ID,
                     sessionServerID: 1,
-                    name: "HEp-3 Dormancy Run 1",
-                    activeStepIndex: 0,
+                    name: "Rab10 Prep, Batch 12",
+                    activeStepIndex: previewScreen == "step" ? 1 : 0,
                     isPinned: true,
                     metadataSummary: [
                         WatchBenchMetadataItem(label: "Organism", value: "Homo sapiens"),
-                        WatchBenchMetadataItem(label: "Tissue", value: "Cell culture"),
                     ],
                     steps: [
                         WatchBenchStep(
                             stepClientID: step1ID,
-                            stepServerID: 10,
-                            sectionTitle: "Cell lysis in RIPA buffer",
+                            stepServerID: 107,
+                            sectionTitle: "Overnight culture",
                             stepNumber: 1,
-                            plainInstructions: "Resuspend pellet in 500 uL ice-cold RIPA buffer and incubate on ice.",
-                            presetDurationSeconds: 300,
-                            timer: WatchBenchTimerState(
-                                started: runningTimer,
-                                startTimeEpochMs: runningTimer ? (nowMs - 5_000) : nil,
-                                currentDurationSeconds: 300,
-                                originalDurationSeconds: 300
-                            ),
+                            plainInstructions: "Using a 200 µL pipette tip, remove one of the colonies from the plate and drop the tip into 300 mL LB Broth Medium, supplemented with 50 mg/L Kanamycin Monosulphate.",
+                            presetDurationSeconds: nil,
                             reagents: [
                                 WatchBenchStepReagent(
-                                    stepReagentServerID: 1,
-                                    reagentName: "RIPA Lysis Buffer",
-                                    requiredQuantity: 500,
-                                    unit: "µL",
+                                    stepReagentServerID: 38,
+                                    reagentName: "LB Broth Medium",
+                                    requiredQuantity: 300,
+                                    unit: "mL",
                                     linkedStoredReagentClientID: stored1ID,
-                                    storedReagentCurrentQuantity: 45,
-                                    storedReagentUnit: "mL",
-                                    locationBreadcrumb: "Cold Room > Fridge 1"
+                                    storedReagentCurrentQuantity: 4.5,
+                                    storedReagentUnit: "L",
+                                    locationBreadcrumb: "Media Room > Shelf 2"
                                 ),
                                 WatchBenchStepReagent(
-                                    stepReagentServerID: 2,
-                                    reagentName: "Trypsin (MS Grade)",
-                                    requiredQuantity: 20,
-                                    unit: "µg",
+                                    stepReagentServerID: 39,
+                                    reagentName: "Kanamycin Monosulphate",
+                                    requiredQuantity: 50,
+                                    unit: "mg/L",
                                     linkedStoredReagentClientID: stored2ID,
-                                    storedReagentCurrentQuantity: 80,
-                                    storedReagentUnit: "µg",
-                                    locationBreadcrumb: "Freezer A > Shelf 2"
+                                    storedReagentCurrentQuantity: 25,
+                                    storedReagentUnit: "mL",
+                                    locationBreadcrumb: "Freezer A > Antibiotics"
                                 ),
                             ],
                             recentNotes: [
-                                WatchBenchNote(text: "Pellets lysed cleanly on ice", createdAtEpochMs: nowMs),
+                                WatchBenchNote(text: "Selected an isolated colony. Labelled the flask Rab10-01.", createdAtEpochMs: nowMs),
                             ]
                         ),
                         WatchBenchStep(
                             stepClientID: step2ID,
-                            stepServerID: 11,
-                            sectionTitle: "Clarification",
+                            stepServerID: 108,
+                            sectionTitle: "Overnight culture",
                             stepNumber: 2,
-                            plainInstructions: "Centrifuge lysate at 14,000 x g for 15 minutes at 4 C and transfer supernatant.",
-                            presetDurationSeconds: 900
+                            plainInstructions: "Incubate at 37 °C with 180 rpm rotational shaking overnight. The culture medium should become totally opaque in the morning.",
+                            presetDurationSeconds: 14400,
+                            timer: WatchBenchTimerState(
+                                started: runningTimer,
+                                startTimeEpochMs: runningTimer ? (nowMs - 5_000) : nil,
+                                currentDurationSeconds: 14400,
+                                originalDurationSeconds: 14400
+                            )
                         ),
                     ]
                 ),
                 WatchBenchSession(
                     sessionClientID: session2ID,
                     sessionServerID: 2,
-                    name: "Protein Digestion Assay",
+                    name: "Rab10 Starter Culture Run",
                     activeStepIndex: 0,
                     isPinned: false,
                     metadataSummary: [],
                     steps: [
                         WatchBenchStep(
                             stepClientID: step3ID,
-                            stepServerID: 20,
-                            sectionTitle: "Reduction",
+                            stepServerID: 200,
+                            sectionTitle: "Overnight culture",
                             stepNumber: 1,
-                            plainInstructions: "Add 10 mM DTT and incubate at 56 C for 30 minutes.",
-                            presetDurationSeconds: 1800
+                            plainInstructions: "Transfer the selected colony into 300 mL LB Broth Medium.",
+                            presetDurationSeconds: 1200
                         ),
                     ]
                 ),
@@ -296,7 +295,7 @@ final class WatchBenchStore {
                     sessionClientID: session1ID,
                     stepClientID: step1ID,
                     occurredAtEpochMs: nowMs,
-                    kind: .addNote(text: "Incubation started on ice")
+                    kind: .addNote(text: "Flask moved to the 37 °C shaker")
                 ),
             ]
         }

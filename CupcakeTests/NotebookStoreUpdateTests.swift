@@ -73,6 +73,39 @@ struct NotebookStoreUpdateTests {
         }
     }
 
+    @Test("A notebook written by a model version the migration plan does not know still opens with its data")
+    func unplannedModelVersionOpensByInference() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let store = directory.appendingPathComponent("Notebook.store")
+        let unplannedSchema = Schema(versionedSchema: NotebookFixtureUnplanned.self)
+        try autoreleasepool {
+            let unplanned = try ModelContainer(
+                for: unplannedSchema,
+                configurations: [ModelConfiguration(schema: unplannedSchema, url: store)]
+            )
+            let context = ModelContext(unplanned)
+            context.insert(NotebookFixtureUnplanned.Note(text: "Written before the plan knew this model", pendingFileName: "", archived: true))
+            try context.save()
+        }
+
+        let schema = Schema(versionedSchema: NotebookFixtureV2.self)
+        let configuration = ModelConfiguration(schema: schema, url: store)
+        #expect(throws: (any Error).self) {
+            _ = try ModelContainer(for: schema, migrationPlan: NotebookFixturePlan.self, configurations: [configuration])
+        }
+
+        let opened = try CupcakeApp.openNotebookContainer(
+            schema: schema,
+            migrationPlan: NotebookFixturePlan.self,
+            configuration: configuration
+        )
+        let notes = try ModelContext(opened).fetch(FetchDescriptor<NotebookFixtureV2.Note>())
+        #expect(notes.map(\.text) == ["Written before the plan knew this model"])
+    }
+
     private func withLegacyStore(_ run: (URL, URL, String, Data) throws -> Void) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -147,6 +180,23 @@ private enum NotebookFixtureV2: VersionedSchema {
         init(text: String, pendingFileName: String) {
             self.text = text
             self.pendingFileName = pendingFileName
+        }
+    }
+}
+
+private enum NotebookFixtureUnplanned: VersionedSchema {
+    static let versionIdentifier = Schema.Version(1, 5, 0)
+    static var models: [any PersistentModel.Type] { [Note.self] }
+
+    @Model final class Note {
+        var text: String
+        var pendingFileName: String
+        var archived: Bool
+
+        init(text: String, pendingFileName: String, archived: Bool) {
+            self.text = text
+            self.pendingFileName = pendingFileName
+            self.archived = archived
         }
     }
 }

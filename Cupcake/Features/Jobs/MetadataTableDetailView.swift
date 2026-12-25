@@ -33,6 +33,7 @@ struct MetadataTableDetailWindowContent: View {
                     jobServerID: windowID.jobServerID,
                     ontologyStore: ontologyStore
                 )
+                .closableWindowToolbar(id: "metadata-table-detail")
             }
         } else {
             ContentUnavailableView("Metadata Table Not Found", systemImage: "tablecells")

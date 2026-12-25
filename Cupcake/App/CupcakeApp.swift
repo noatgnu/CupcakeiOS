@@ -367,6 +367,21 @@ struct CupcakeApp: App {
 
     private static var notebookModelHashes: [String: Data]?
 
+    static func openNotebookContainer(
+        schema: Schema,
+        migrationPlan: any SchemaMigrationPlan.Type,
+        configuration: ModelConfiguration
+    ) throws -> ModelContainer {
+        do {
+            return try ModelContainer(for: schema, migrationPlan: migrationPlan, configurations: [configuration])
+        } catch {
+            guard let inferred = try? ModelContainer(for: schema, configurations: [configuration]) else {
+                throw error
+            }
+            return inferred
+        }
+    }
+
     static func makeCupcakeStore(
         storeFileName: String = "CupcakeStore.store",
         inMemoryOnly: Bool,
@@ -387,7 +402,11 @@ struct CupcakeApp: App {
         }
 
         func openStore(at url: URL) throws -> ModelContainer {
-            try makeContainer(ModelConfiguration(schema: schema, url: url))
+            try openNotebookContainer(
+                schema: schema,
+                migrationPlan: CupcakeNotebookMigrationPlan.self,
+                configuration: ModelConfiguration(schema: schema, url: url)
+            )
         }
 
         let storeURL = storeDirectory.appendingPathComponent(storeFileName)

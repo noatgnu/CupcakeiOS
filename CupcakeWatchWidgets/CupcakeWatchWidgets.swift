@@ -14,14 +14,14 @@ struct CupcakeBenchWidgetProvider: TimelineProvider {
             date: Date(),
             summary: WatchBenchWidgetSummary(
                 sessionClientID: UUID(),
-                sessionName: "HEp-3 Dormancy Run 1",
-                stepNumber: 1,
+                sessionName: "Rab10 Prep, Batch 12",
+                stepNumber: 2,
                 totalSteps: 2,
-                sectionTitle: "Cell lysis",
+                sectionTitle: "Overnight culture",
                 timerRunning: true,
-                timerEndEpochMs: Int64((Date().timeIntervalSince1970 + 300) * 1000),
-                timerRemainingSeconds: 300,
-                timerPresetSeconds: 300,
+                timerEndEpochMs: Int64((Date().timeIntervalSince1970 + 14400) * 1000),
+                timerRemainingSeconds: 14400,
+                timerPresetSeconds: 14400,
                 pendingActionCount: 0
             )
         )

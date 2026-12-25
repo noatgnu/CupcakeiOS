@@ -1520,6 +1520,8 @@ struct BenchModeView: View {
                             currentIsDone ? "Done" : "Check Off",
                             systemImage: currentIsDone ? "checkmark.circle.fill" : "circle"
                         )
+                        .lineLimit(1)
+                        .fixedSize()
                         .frame(minHeight: stepButtonSize)
                     }
                     .buttonStyle(.bordered)
@@ -1556,6 +1558,7 @@ struct BenchModeView: View {
                     .tutorialAnchor("bench.nextStep", setAccessibilityIdentifier: false)
                     .accessibilityIdentifier("benchNextStepButton")
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
         }
     }

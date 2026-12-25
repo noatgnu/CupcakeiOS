@@ -39,7 +39,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
     @MainActor
     func testExpandedCoverageDocumentationScreenshots() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-seed-storage-instrument"]
+        app.launchArguments = ["--ui-testing-reset-state"]
         app.launch()
 
         signIn(app)
@@ -56,43 +56,25 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
     @MainActor
     private func documentProtocols(in app: XCUIApplication) {
         openTab("Protocols", in: app)
+        let protocolRow = findStaticText(containing: "Expression and purification of Rab10 (1-181)", in: app)
+        XCTAssertTrue(protocolRow.waitForExistence(timeout: 15), "The seeded Rab10 protocol should be listed")
         captureScreenshot(name: "protocols-list", caption: "Protocols: your lab's reusable, versioned procedures.", in: app)
 
-        waitUntilHittableAndTap(app.buttons["newProtocolButton"])
-        let titleField = app.textFields["newProtocolTitleField"]
-        XCTAssertTrue(titleField.waitForExistence(timeout: 10), "New Protocol sheet should appear")
-        titleField.press()
-        titleField.typeText("Protein Extraction Protocol")
-        let descriptionField = firstExisting(app.textViews["newProtocolDescriptionField"], app.textFields["newProtocolDescriptionField"])
-        if descriptionField.waitForExistence(timeout: 3) {
-            descriptionField.press()
-            descriptionField.typeText("Standard phenol-chloroform extraction for RNA and DNA samples.")
-        }
-        waitUntilHittableAndTap(app.buttons["createProtocolButton"])
-
-        XCTAssertTrue(waitForTextAppearing("Protein Extraction Protocol", in: app, timeout: 10), "The new protocol should appear in the list")
-        let newProtocolRow = findStaticText(containing: "Protein Extraction Protocol", in: app)
-        scrollDownUntilVisible(newProtocolRow, in: app)
-        waitUntilHittableAndTap(newProtocolRow)
+        waitUntilHittableAndTap(protocolRow)
+        let sectionRow = findStaticText(containing: "Overnight culture", in: app)
+        XCTAssertTrue(sectionRow.waitForExistence(timeout: 15), "The Rab10 protocol's sections should load")
+        XCTAssertTrue(waitForTextAppearing("Phosphorylation", in: app, timeout: 15))
         captureScreenshot(name: "protocols-detail", caption: "A protocol's sections and steps.", in: app)
 
-        let addSection = app.buttons["addSectionButton"]
-        if addSection.waitForExistence(timeout: 5) {
-            waitUntilHittableAndTap(addSection)
-            Thread.sleep(forTimeInterval: 0.5)
-            captureScreenshot(name: "protocols-sections", caption: "Organizing a protocol into sections and steps.", in: app)
-        }
+        waitUntilHittableAndTap(sectionRow)
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 15), "The Overnight culture steps should appear")
+        captureScreenshot(name: "protocols-sections", caption: "Organizing a protocol into sections and steps.", in: app)
 
-        _ = app.buttons["deleteProtocolButton"].waitForExistence(timeout: 10)
         let manageAccess = app.buttons["manageProtocolAccessButton"]
         if manageAccess.waitForExistence(timeout: 3), manageAccess.isHittable {
             waitUntilHittableAndTap(manageAccess)
         } else {
-            let window = frontmostWindow(in: app)
-            let overflow = firstExisting(window.popUpButtons["more toolbar items"], window.buttons["more toolbar items"], window.buttons["More"])
-            if overflow.waitForExistence(timeout: 3) {
-                tapToolbarButton("manageProtocolAccessButton", label: "Manage Access", in: app)
-            }
+            tapToolbarButton("manageProtocolAccessButton", label: "Manage Access", in: app)
         }
         if waitForTextAppearing("Manage Access", in: app, timeout: 10) {
             captureScreenshot(name: "protocols-access", caption: "Sharing a protocol with specific editors and viewers.", in: app)
@@ -106,19 +88,12 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
     @MainActor
     private func documentSessions(in app: XCUIApplication) {
         openTab("Sessions", in: app)
+        let sessionRow = findStaticText(containing: "Rab10 Prep, Batch 12", in: app)
+        XCTAssertTrue(sessionRow.waitForExistence(timeout: 15), "The seeded Rab10 session should be listed")
         captureScreenshot(name: "sessions-list", caption: "Sessions: your lab notebook for running a protocol step by step.", in: app)
 
-        waitUntilHittableAndTap(app.buttons["newStandaloneSessionButton"])
-        let nameField = app.textFields["newSessionNameField"]
-        XCTAssertTrue(nameField.waitForExistence(timeout: 10), "New Session sheet should appear")
-        nameField.press()
-        nameField.typeText("Weekly Calibration Session")
-        waitUntilHittableAndTap(app.buttons["createSessionButton"])
-
-        let sessionRow = app.descendants(matching: .any).matching(identifier: "sessionRow").firstMatch
-        if sessionRow.waitForExistence(timeout: 10) {
-            waitUntilHittableAndTap(sessionRow)
-        }
+        waitUntilHittableAndTap(sessionRow)
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 15), "The session's steps should appear")
         captureScreenshot(name: "sessions-detail", caption: "Recording notes, photos, and timers while running a session.", in: app)
 
         popBackToTabs(in: app)
@@ -128,16 +103,12 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
     @MainActor
     private func documentJobs(in app: XCUIApplication) {
         openTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_HEp-3 dormancy (PXD036453)").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 15), "The seeded HEp-3 job should be listed")
         captureScreenshot(name: "jobs-list", caption: "Jobs: submitting samples for instrument analysis and tracking metadata.", in: app)
 
-        let jobSearchField = app.textFields["jobSearchField"]
-        XCTAssertTrue(jobSearchField.waitForExistence(timeout: 10))
-        jobSearchField.press()
-        jobSearchField.typeText("TemplateReuseTest")
-        dismissKeyboardIfPresent(in: app)
-        let seededJobRow = app.descendants(matching: .any).matching(identifier: "jobRow_TemplateReuseTest").firstMatch
-        XCTAssertTrue(seededJobRow.waitForExistence(timeout: 10), "Seeded job \"TemplateReuseTest\" should exist for this test")
-        waitUntilHittableAndTap(seededJobRow)
+        waitUntilHittableAndTap(jobRow)
+        XCTAssertTrue(waitForTextAppearing("Translational Oncology Lab", in: app, timeout: 15))
         captureScreenshot(name: "jobs-detail", caption: "A job's funding, lab group, staff assignment, and metadata table.", in: app)
 
         let openFullTable = app.buttons["openFullMetadataTableViewButton"]
@@ -146,27 +117,36 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
             waitUntilHittableAndTap(openFullTable)
             let exportMenu = app.descendants(matching: .any).matching(identifier: "exportMenu").firstMatch
             XCTAssertTrue(exportMenu.waitForExistence(timeout: 15), "Metadata table view should open")
-            captureScreenshot(name: "jobs-metadata-table", caption: "Reviewing and editing a job's sample metadata table.", in: app)
+            Thread.sleep(forTimeInterval: 0.8)
+            captureScreenshot(name: "jobs-metadata-table", caption: "Reviewing and editing a job's sample metadata table.", wholeScreen: true, in: app)
 
-            if exportMenu.exists {
-                waitUntilHittableAndTap(exportMenu)
-                Thread.sleep(forTimeInterval: 0.3)
-                captureScreenshot(name: "jobs-metadata-export", caption: "Exporting a metadata table as Excel or SDRF.", in: app)
-                #if os(macOS)
-                app.typeKey(.escape, modifierFlags: [])
-                #else
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).press()
-                #endif
-                Thread.sleep(forTimeInterval: 0.3)
-            }
+            waitUntilHittableAndTap(exportMenu)
+            Thread.sleep(forTimeInterval: 0.3)
+            captureScreenshot(name: "jobs-metadata-export", caption: "Exporting a metadata table as Excel or SDRF.", wholeScreen: true, in: app)
+            #if os(macOS)
+            app.typeKey(.escape, modifierFlags: [])
+            #else
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).press()
+            #endif
+            Thread.sleep(forTimeInterval: 0.3)
 
             #if os(macOS)
             app.typeKey("w", modifierFlags: .command)
             Thread.sleep(forTimeInterval: 0.5)
             #else
-            let doneButton = app.buttons["Done"]
-            if doneButton.waitForExistence(timeout: 3) {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                let doneButton = app.descendants(matching: .any).matching(identifier: "doneButton_metadata-table-detail").firstMatch
+                XCTAssertTrue(doneButton.waitForExistence(timeout: 5), "The Metadata Table window should offer Done on iPad")
                 waitUntilHittableAndTap(doneButton, timeout: 5)
+                if !doneButton.waitForNonExistence(timeout: 2) {
+                    waitUntilHittableAndTap(doneButton, timeout: 5)
+                }
+                XCTAssertTrue(doneButton.waitForNonExistence(timeout: 5), "The Metadata Table window should close")
+            } else {
+                let doneButton = app.buttons["Done"]
+                if doneButton.waitForExistence(timeout: 3) {
+                    waitUntilHittableAndTap(doneButton, timeout: 5)
+                }
             }
             #endif
         }
@@ -178,39 +158,26 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
     @MainActor
     private func documentInventory(in app: XCUIApplication) {
         openTab("Inventory", in: app)
+        let storageRow = app.buttons["storageLocationRow_Proteomics Freezer"]
+        XCTAssertTrue(storageRow.waitForExistence(timeout: 15), "The seeded freezer should be listed")
         captureScreenshot(name: "inventory-storage", caption: "Storage: a hierarchy of locations and the reagents stored in them.", in: app)
 
-        let storageRow = app.buttons["storageLocationRow_Test Shelf"]
-        scrollDownUntilVisible(storageRow, in: app)
-        if storageRow.exists, storageRow.isHittable {
-            waitUntilHittableAndTap(storageRow)
-            captureScreenshot(name: "inventory-storage-location", caption: "Browsing a storage location's contents.", in: app)
-        }
+        waitUntilHittableAndTap(storageRow)
+        XCTAssertTrue(waitForTextAppearing("Trypsin Gold", in: app, timeout: 15), "The freezer's reagent should appear")
+        captureScreenshot(name: "inventory-storage-location", caption: "Browsing a storage location's contents.", in: app)
 
         let picker = app.segmentedControls["inventorySectionPicker"].exists
             ? app.segmentedControls["inventorySectionPicker"]
             : app.otherElements["inventorySectionPicker"]
-        if picker.waitForExistence(timeout: 5) {
-            let instrumentsSegment = picker.buttons["Instruments"]
-            if instrumentsSegment.waitForExistence(timeout: 3) {
-                waitUntilHittableAndTap(instrumentsSegment)
-            }
-        }
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(picker.buttons["Instruments"])
+        let instrumentRow = findStaticText(containing: "LTQ Orbitrap Velos", in: app)
+        XCTAssertTrue(instrumentRow.waitForExistence(timeout: 15), "The seeded instrument should be listed")
         captureScreenshot(name: "inventory-instruments", caption: "Instruments available for booking in the lab.", in: app)
 
-        let instrumentRow = app.staticTexts["Test Centrifuge"]
-        scrollDownUntilVisible(instrumentRow, in: app)
-        if instrumentRow.exists, instrumentRow.isHittable {
-            waitUntilHittableAndTap(instrumentRow)
-            captureScreenshot(name: "inventory-instrument-detail", caption: "An instrument's detail and booking.", in: app)
-        } else {
-            let instrumentButton = app.buttons["Test Centrifuge"]
-            scrollDownUntilVisible(instrumentButton, in: app)
-            if instrumentButton.exists, instrumentButton.isHittable {
-                waitUntilHittableAndTap(instrumentButton)
-                captureScreenshot(name: "inventory-instrument-detail", caption: "An instrument's detail and booking.", in: app)
-            }
-        }
+        waitUntilHittableAndTap(instrumentRow)
+        XCTAssertTrue(waitForTextAppearing("Orbitrap mass calibration", in: app, timeout: 15), "The instrument's detail should load")
+        captureScreenshot(name: "inventory-instrument-detail", caption: "An instrument's detail and booking.", in: app)
     }
 
 
@@ -290,7 +257,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
     }
 
     @MainActor
-    private func captureScreenshot(lineup: String? = nil, name: String, caption: String, in app: XCUIApplication) {
+    private func captureScreenshot(lineup: String? = nil, name: String, caption: String, wholeScreen: Bool = false, in app: XCUIApplication) {
         dismissBlockingAlertIfPresent(in: app)
         let resolvedLineup = lineup ?? "gui-\(lineupPrefix)"
         let attachmentName = "\(resolvedLineup)--\(name)"
@@ -298,7 +265,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         let window = app.windows.firstMatch
         let screenshot = window.exists ? window.screenshot() : XCUIScreen.main.screenshot()
         #else
-        let screenshot = app.screenshot()
+        let screenshot = wholeScreen ? XCUIScreen.main.screenshot() : app.screenshot()
         #endif
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = attachmentName
@@ -308,7 +275,7 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
     }
 
     @MainActor
-    private func signIn(_ app: XCUIApplication, baseURL: String = "http://127.0.0.1:8002/api/v1/", username: String = "testuser", password: String = "testuser123") {
+    private func signIn(_ app: XCUIApplication, baseURL: String = "http://127.0.0.1:8003/api/v1/", username: String = "testuser", password: String = "testuser123") {
         ensureSignedOut(in: app)
         let serverURLField = app.textFields["serverURLField"]
         XCTAssertTrue(serverURLField.waitForExistence(timeout: 10))

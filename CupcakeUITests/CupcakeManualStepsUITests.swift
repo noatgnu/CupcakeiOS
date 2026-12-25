@@ -1044,7 +1044,7 @@ final class CupcakeManualStepsUITests: XCTestCase {
         captureScreenshot(
             lineup: "gui-ipados",
             name: "bench-mode-ipad",
-            caption: "On iPadOS, Bench Mode uses a two-pane layout with rich step instructions and timers on the left and live status, hotkeys, notes, and command history on the right.",
+            caption: "On iPadOS, Bench Mode uses two columns: step instructions, the checklist and the timer on the left, and the current step and active hotkeys on the right.",
             in: app
         )
     }
