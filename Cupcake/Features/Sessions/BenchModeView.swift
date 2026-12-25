@@ -1477,22 +1477,30 @@ struct BenchModeView: View {
         }
     }
 
-    private func stepHeader(sectionTitle: String) -> some View {
-        let currentIsDone = currentStep.map {
+    private var currentStepIsDone: Bool {
+        currentStep.map {
             checklistStore.isStepCompleted(sessionClientID: sessionClientID, stepClientID: $0.clientID, contextKey: checklistContextKey)
         } ?? false
+    }
+
+    private var showsStepNavigationInHeader: Bool {
+        usesTwoPaneLayout || isFocusMode
+    }
+
+    private func stepHeader(sectionTitle: String) -> some View {
         let completedSteps = checklistStore.completedStepCount(
             sessionClientID: sessionClientID,
             stepClientIDs: orderedSteps.map(\.step.clientID),
             contextKey: checklistContextKey
         )
         #if os(iOS)
-        let layout: AnyLayout = dynamicTypeSize.isAccessibilitySize
+        let stacksNavigation = dynamicTypeSize.isAccessibilitySize || !usesTwoPaneLayout
+        #else
+        let stacksNavigation = false
+        #endif
+        let layout: AnyLayout = stacksNavigation
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-        #else
-        let layout = AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-        #endif
         return VStack(alignment: .leading, spacing: 8) {
             layout {
                 VStack(alignment: .leading, spacing: 2) {
@@ -1512,55 +1520,62 @@ struct BenchModeView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 12) {
-                    Button {
-                        toggleCurrentStepCompleted(explicit: nil, transcript: "Step checklist")
-                    } label: {
-                        Label(
-                            currentIsDone ? "Done" : "Check Off",
-                            systemImage: currentIsDone ? "checkmark.circle.fill" : "circle"
-                        )
-                        .lineLimit(1)
-                        .fixedSize()
-                        .frame(minHeight: stepButtonSize)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(currentIsDone ? ReadingComfortColors.primaryFill(for: colorScheme, increasedContrast: isHighContrast) : nil)
-                    .accessibilityLabel("Step \(currentStepIndex + 1) checklist")
-                    .accessibilityValue(currentIsDone ? "Done" : "Not done")
-                    .accessibilityIdentifier("benchStepCompleteToggle")
-                    .accessibilityActions {
-                        Button(currentIsDone ? "Mark step not done" : "Mark step done") {
-                            toggleCurrentStepCompleted(explicit: !currentIsDone, transcript: "Step checklist")
-                        }
-                    }
-
-                    Button {
-                        goToPreviousStep()
-                    } label: {
-                        Label("Previous", systemImage: "chevron.left")
-                            .labelStyle(.iconOnly)
-                            .frame(width: stepButtonSize, height: stepButtonSize)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(currentStepIndex <= 0)
-                    .accessibilityIdentifier("benchPreviousStepButton")
-
-                    Button {
-                        goToNextStep()
-                    } label: {
-                        Label("Next", systemImage: "chevron.right")
-                            .labelStyle(.iconOnly)
-                            .frame(width: stepButtonSize, height: stepButtonSize)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(currentStepIndex >= orderedSteps.count - 1)
-                    .tutorialAnchor("bench.nextStep", setAccessibilityIdentifier: false)
-                    .accessibilityIdentifier("benchNextStepButton")
+                if showsStepNavigationInHeader {
+                    stepNavigationButtons(expandsCheckOff: stacksNavigation)
                 }
-                .fixedSize(horizontal: true, vertical: false)
             }
         }
+    }
+
+    private func stepNavigationButtons(expandsCheckOff: Bool) -> some View {
+        let currentIsDone = currentStepIsDone
+        return HStack(spacing: 12) {
+            Button {
+                toggleCurrentStepCompleted(explicit: nil, transcript: "Step checklist")
+            } label: {
+                Label(
+                    currentIsDone ? "Done" : "Check Off",
+                    systemImage: currentIsDone ? "checkmark.circle.fill" : "circle"
+                )
+                .lineLimit(1)
+                .fixedSize()
+                .frame(maxWidth: expandsCheckOff ? .infinity : nil, minHeight: stepButtonSize)
+            }
+            .buttonStyle(.bordered)
+            .tint(currentIsDone ? ReadingComfortColors.primaryFill(for: colorScheme, increasedContrast: isHighContrast) : nil)
+            .accessibilityLabel("Step \(currentStepIndex + 1) checklist")
+            .accessibilityValue(currentIsDone ? "Done" : "Not done")
+            .accessibilityIdentifier("benchStepCompleteToggle")
+            .accessibilityActions {
+                Button(currentIsDone ? "Mark step not done" : "Mark step done") {
+                    toggleCurrentStepCompleted(explicit: !currentIsDone, transcript: "Step checklist")
+                }
+            }
+
+            Button {
+                goToPreviousStep()
+            } label: {
+                Label("Previous", systemImage: "chevron.left")
+                    .labelStyle(.iconOnly)
+                    .frame(width: stepButtonSize, height: stepButtonSize)
+            }
+            .buttonStyle(.bordered)
+            .disabled(currentStepIndex <= 0)
+            .accessibilityIdentifier("benchPreviousStepButton")
+
+            Button {
+                goToNextStep()
+            } label: {
+                Label("Next", systemImage: "chevron.right")
+                    .labelStyle(.iconOnly)
+                    .frame(width: stepButtonSize, height: stepButtonSize)
+            }
+            .buttonStyle(.bordered)
+            .disabled(currentStepIndex >= orderedSteps.count - 1)
+            .tutorialAnchor("bench.nextStep", setAccessibilityIdentifier: false)
+            .accessibilityIdentifier("benchNextStepButton")
+        }
+        .fixedSize(horizontal: !expandsCheckOff, vertical: false)
     }
 
     private func confirmationBanner(_ pending: PendingBenchMutation) -> some View {
@@ -2041,6 +2056,10 @@ struct BenchModeView: View {
                         .foregroundStyle(Color(uiColor: .label))
                         .fixedSize(horizontal: false, vertical: true)
                     #endif
+
+                    if currentEntry != nil && !showsStepNavigationInHeader {
+                        stepNavigationButtons(expandsCheckOff: true)
+                    }
 
                     HStack(spacing: 10) {
                         Button {

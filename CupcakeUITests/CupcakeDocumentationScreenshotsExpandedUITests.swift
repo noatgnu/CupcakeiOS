@@ -66,10 +66,6 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         XCTAssertTrue(waitForTextAppearing("Phosphorylation", in: app, timeout: 15))
         captureScreenshot(name: "protocols-detail", caption: "A protocol's sections and steps.", in: app)
 
-        waitUntilHittableAndTap(sectionRow)
-        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 15), "The Overnight culture steps should appear")
-        captureScreenshot(name: "protocols-sections", caption: "Organizing a protocol into sections and steps.", in: app)
-
         let manageAccess = app.buttons["manageProtocolAccessButton"]
         if manageAccess.waitForExistence(timeout: 3), manageAccess.isHittable {
             waitUntilHittableAndTap(manageAccess)
@@ -80,6 +76,10 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
             captureScreenshot(name: "protocols-access", caption: "Sharing a protocol with specific editors and viewers.", in: app)
             dismissTopSheet(in: app)
         }
+
+        waitUntilHittableAndTap(sectionRow)
+        XCTAssertTrue(waitForTextAppearing("Using a 200", in: app, timeout: 15), "The Overnight culture steps should appear")
+        captureScreenshot(name: "protocols-sections", caption: "Organizing a protocol into sections and steps.", in: app)
 
         popBackToTabs(in: app)
     }
@@ -166,17 +166,17 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         XCTAssertTrue(waitForTextAppearing("Trypsin Gold", in: app, timeout: 15), "The freezer's reagent should appear")
         captureScreenshot(name: "inventory-storage-location", caption: "Browsing a storage location's contents.", in: app)
 
-        let picker = app.segmentedControls["inventorySectionPicker"].exists
-            ? app.segmentedControls["inventorySectionPicker"]
-            : app.otherElements["inventorySectionPicker"]
+        let picker = firstExisting(app.segmentedControls["inventorySectionPicker"], app.radioGroups["inventorySectionPicker"], app.otherElements["inventorySectionPicker"])
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        waitUntilHittableAndTap(picker.buttons["Instruments"])
+        let instrumentsSegment = firstExisting(picker.radioButtons["Instruments"], picker.buttons["Instruments"])
+        XCTAssertTrue(instrumentsSegment.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(instrumentsSegment)
         let instrumentRow = findStaticText(containing: "LTQ Orbitrap Velos", in: app)
         XCTAssertTrue(instrumentRow.waitForExistence(timeout: 15), "The seeded instrument should be listed")
         captureScreenshot(name: "inventory-instruments", caption: "Instruments available for booking in the lab.", in: app)
 
         waitUntilHittableAndTap(instrumentRow)
-        XCTAssertTrue(waitForTextAppearing("Orbitrap mass calibration", in: app, timeout: 15), "The instrument's detail should load")
+        XCTAssertTrue(waitForTextAppearing("HEp-3 dormancy LC-MS/MS batch 1", in: app, timeout: 15), "The instrument's detail should load")
         captureScreenshot(name: "inventory-instrument-detail", caption: "An instrument's detail and booking.", in: app)
     }
 
@@ -338,11 +338,10 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         var lastText: String?
         var lastChangeTime = Date()
         while Date() < deadline {
-            let element = bannerQuery.firstMatch
-            if element.exists {
+            if let snapshot = try? bannerQuery.firstMatch.snapshot() {
                 consecutiveAbsences = 0
-                let valueText = (element.value as? String) ?? ""
-                let text = !valueText.isEmpty ? valueText : element.label
+                let valueText = (snapshot.value as? String) ?? ""
+                let text = !valueText.isEmpty ? valueText : snapshot.label
                 if text != lastText {
                     lastText = text
                     lastChangeTime = Date()

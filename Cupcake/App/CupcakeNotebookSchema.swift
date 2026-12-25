@@ -6,6 +6,71 @@ enum CupcakeNotebookSchemaV1: VersionedSchema {
 
     static var models: [any PersistentModel.Type] {
         [
+            CupcakeNotebookFrozenModels.CachedProtocol.self,
+            CupcakeNotebookFrozenModels.CachedProtocolSection.self,
+            CupcakeNotebookFrozenModels.CachedProtocolStep.self,
+            CupcakeNotebookFrozenModels.CachedSession.self,
+            CupcakeNotebookFrozenModels.CachedStepAnnotation.self,
+            CupcakeNotebookFrozenModels.CachedSessionAnnotation.self,
+            CupcakeNotebookFrozenModels.CachedAnnotationFolder.self,
+            CupcakeNotebookFrozenModels.CachedFolderAnnotation.self,
+            CupcakeNotebookFrozenModels.CachedStorageObject.self,
+            CupcakeNotebookFrozenModels.CachedReagent.self,
+            CupcakeNotebookFrozenModels.CachedStepReagent.self,
+            CupcakeNotebookFrozenModels.CachedStoredReagent.self,
+            CupcakeNotebookFrozenModels.CachedReagentAction.self,
+            CupcakeNotebookFrozenModels.CachedInstrument.self,
+            CupcakeNotebookFrozenModels.CachedInstrumentUsage.self,
+            CupcakeNotebookFrozenModels.CachedProject.self,
+            CupcakeNotebookFrozenModels.CachedInstrumentJob.self,
+            CupcakeNotebookFrozenModels.CachedLabGroup.self,
+            CupcakeNotebookFrozenModels.CachedMetadataTable.self,
+            CupcakeNotebookFrozenModels.CachedMetadataColumn.self,
+            CupcakeNotebookFrozenModels.CachedMetadataTableTemplate.self,
+            CupcakeNotebookFrozenModels.CachedFavouriteMetadataOption.self,
+            CupcakeNotebookFrozenModels.CachedInstrumentJobAnnotation.self,
+            CupcakeNotebookFrozenModels.CachedTimeKeeper.self,
+            CupcakeNotebookFrozenModels.CachedMaintenanceLog.self,
+            CupcakeNotebookFrozenModels.CachedStepVariation.self,
+            CupcakeNotebookFrozenModels.CachedProtocolRating.self,
+            CupcakeNotebookFrozenModels.CachedStoredReagentAnnotation.self,
+            CupcakeNotebookFrozenModels.CachedReagentSubscription.self,
+            CupcakeNotebookFrozenModels.CachedSamplePool.self,
+            CupcakeNotebookFrozenModels.OutboxEntry.self,
+            CupcakeNotebookFrozenModels.InstanceMetadata.self,
+        ]
+    }
+}
+
+enum CupcakeNotebookSchemaV2: VersionedSchema {
+    static let versionIdentifier = Schema.Version(2, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        CupcakeNotebookSchemaV1.models + [CupcakeNotebookFrozenModels.CachedRecordAuthor.self]
+    }
+}
+
+enum CupcakeNotebookSchemaV3: VersionedSchema {
+    static let versionIdentifier = Schema.Version(3, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        CupcakeNotebookSchemaV2.models + [CupcakeNotebookFrozenModels.CachedSessionAnnotationMetadataLink.self]
+    }
+}
+
+enum CupcakeNotebookSchemaV4: VersionedSchema {
+    static let versionIdentifier = Schema.Version(4, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        CupcakeNotebookSchemaV3.models + [CupcakeNotebookFrozenModels.CachedTranscriptionTerm.self]
+    }
+}
+
+enum CupcakeNotebookSchemaV5: VersionedSchema {
+    static let versionIdentifier = Schema.Version(5, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
             CachedProtocol.self,
             CachedProtocolSection.self,
             CachedProtocolStep.self,
@@ -38,39 +103,16 @@ enum CupcakeNotebookSchemaV1: VersionedSchema {
             CachedSamplePool.self,
             OutboxEntry.self,
             InstanceMetadata.self,
+        ] + [
+            CachedRecordAuthor.self,
+            CachedSessionAnnotationMetadataLink.self,
+            CachedTranscriptionTerm.self,
+            CachedTranscriptionJob.self,
         ]
     }
-}
 
-enum CupcakeNotebookSchemaV2: VersionedSchema {
-    static let versionIdentifier = Schema.Version(2, 0, 0)
-
-    static var models: [any PersistentModel.Type] {
-        CupcakeNotebookSchemaV1.models + [CachedRecordAuthor.self]
-    }
-}
-
-enum CupcakeNotebookSchemaV3: VersionedSchema {
-    static let versionIdentifier = Schema.Version(3, 0, 0)
-
-    static var models: [any PersistentModel.Type] {
-        CupcakeNotebookSchemaV2.models + [CachedSessionAnnotationMetadataLink.self]
-    }
-}
-
-enum CupcakeNotebookSchemaV4: VersionedSchema {
-    static let versionIdentifier = Schema.Version(4, 0, 0)
-
-    static var models: [any PersistentModel.Type] {
-        CupcakeNotebookSchemaV3.models + [CachedTranscriptionTerm.self]
-    }
-}
-
-enum CupcakeNotebookSchemaV5: VersionedSchema {
-    static let versionIdentifier = Schema.Version(5, 0, 0)
-
-    static var models: [any PersistentModel.Type] {
-        CupcakeNotebookSchemaV4.models + [CachedTranscriptionJob.self]
+    static var frozenModels: [any PersistentModel.Type] {
+        CupcakeNotebookSchemaV4.models + [CupcakeNotebookFrozenModels.CachedTranscriptionJob.self]
     }
 }
 

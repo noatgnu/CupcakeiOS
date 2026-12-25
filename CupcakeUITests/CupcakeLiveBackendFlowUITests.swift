@@ -114,10 +114,9 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         let bannerQuery = app.staticTexts.matching(bannerPredicate)
         let deadline = Date().addingTimeInterval(20)
         while Date() < deadline {
-            let element = bannerQuery.firstMatch
-            if element.exists {
-                let valueText = (element.value as? String) ?? ""
-                let text = !valueText.isEmpty ? valueText : element.label
+            if let snapshot = try? bannerQuery.firstMatch.snapshot() {
+                let valueText = (snapshot.value as? String) ?? ""
+                let text = !valueText.isEmpty ? valueText : snapshot.label
                 if text.hasPrefix("Pulling") {
                     sawPullBanner = true
                     sawPullLabel = text
@@ -2699,11 +2698,10 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         var lastText: String?
         var lastChangeTime = Date()
         while Date() < deadline {
-            let element = bannerQuery.firstMatch
-            if element.exists {
+            if let snapshot = try? bannerQuery.firstMatch.snapshot() {
                 consecutiveAbsences = 0
-                let valueText = (element.value as? String) ?? ""
-                let text = !valueText.isEmpty ? valueText : element.label
+                let valueText = (snapshot.value as? String) ?? ""
+                let text = !valueText.isEmpty ? valueText : snapshot.label
                 if text != lastText {
                     lastText = text
                     lastChangeTime = Date()
