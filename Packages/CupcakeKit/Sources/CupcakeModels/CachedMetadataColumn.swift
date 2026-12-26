@@ -28,6 +28,7 @@ public final class CachedMetadataColumn {
     public var ontologyType: String?
     public var staffOnly: Bool
     public var modifiers: [MetadataColumnModifier]
+    public var updatedAt: String?
 
     public init(
         serverID: Int64,
@@ -44,7 +45,8 @@ public final class CachedMetadataColumn {
         readonly: Bool = false,
         ontologyType: String? = nil,
         staffOnly: Bool = false,
-        modifiers: [MetadataColumnModifier] = []
+        modifiers: [MetadataColumnModifier] = [],
+        updatedAt: String? = nil
     ) {
         self.serverID = serverID
         self.metadataTableServerID = metadataTableServerID
@@ -61,5 +63,6 @@ public final class CachedMetadataColumn {
         self.ontologyType = ontologyType
         self.staffOnly = staffOnly
         self.modifiers = modifiers
+        self.updatedAt = updatedAt
     }
 }

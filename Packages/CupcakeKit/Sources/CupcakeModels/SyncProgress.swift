@@ -39,6 +39,7 @@ public extension OutboxOperationType {
         case .createFavouriteMetadataOption: return "favourite"
         case .deleteFavouriteMetadataOption: return "favourite removal"
         case .updateMetadataColumnValue: return "metadata edit"
+        case .bulkUpdateMetadataColumnValues: return "metadata bulk edit"
         case .addMetadataColumn: return "metadata column"
         case .updateStorageObjectAccess: return "storage access"
         case .createSessionTextAnnotation: return "session note"

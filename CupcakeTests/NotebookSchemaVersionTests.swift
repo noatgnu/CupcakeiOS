@@ -7,29 +7,31 @@ import Testing
 
 @MainActor
 struct NotebookSchemaVersionTests {
-    @Test("The live notebook models still match the frozen 6.0.0 schema")
+    @Test("The live notebook models still match the frozen 7.0.0 schema")
     func liveModelsMatchFrozenCurrentVersion() throws {
         try withDirectory { directory in
-            let live = try storeHashes(for: Schema(CupcakeNotebookSchemaV6.models), in: directory, named: "Live")
-            let frozen = try storeHashes(for: Schema(CupcakeNotebookSchemaV6.frozenModels), in: directory, named: "Frozen")
+            let live = try storeHashes(for: Schema(CupcakeNotebookSchemaV7.models), in: directory, named: "Live")
+            let frozen = try storeHashes(for: Schema(CupcakeNotebookSchemaV7.frozenModels), in: directory, named: "Frozen")
             #expect(Set(live.keys) == Set(frozen.keys))
             let changed = live.keys.filter { live[$0] != frozen[$0] }.sorted()
             #expect(
                 changed.isEmpty,
-                "These models changed shape without a new schema version: \(changed.joined(separator: ", ")). Add CupcakeNotebookSchemaV7 with the live models, give V6 the frozen copies, and add a migration stage."
+                "These models changed shape without a new schema version: \(changed.joined(separator: ", ")). Add CupcakeNotebookSchemaV8 with the live models, give V7 the frozen copies, and add a migration stage."
             )
         }
     }
 
-    @Test("Each frozen schema version is distinct", arguments: [1, 2, 3, 4, 5])
+    @Test("Each frozen schema version is distinct", arguments: [1, 2, 3, 4, 5, 6])
     func frozenVersionsDiffer(version: Int) throws {
-        let schemas: [any VersionedSchema.Type] = CupcakeNotebookMigrationPlan.schemas
-        let older = Schema(versionedSchema: schemas[version - 1])
-        let newer = Schema(versionedSchema: schemas[version])
-        #expect(older.entities.count < newer.entities.count)
+        try withDirectory { directory in
+            let schemas: [any VersionedSchema.Type] = CupcakeNotebookMigrationPlan.schemas
+            let older = try storeHashes(for: Schema(versionedSchema: schemas[version - 1]), in: directory, named: "V\(version)")
+            let newer = try storeHashes(for: Schema(versionedSchema: schemas[version]), in: directory, named: "V\(version + 1)")
+            #expect(older != newer)
+        }
     }
 
-    @Test("A notebook saved by an older schema version upgrades with its data", arguments: [1, 2, 3, 4, 5])
+    @Test("A notebook saved by an older schema version upgrades with its data", arguments: [1, 2, 3, 4, 5, 6])
     func olderVersionUpgrades(version: Int) throws {
         try withDirectory { directory in
             let url = directory.appendingPathComponent("Notebook.store")

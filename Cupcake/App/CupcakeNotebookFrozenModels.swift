@@ -359,6 +359,30 @@ enum CupcakeNotebookFrozenModels {
         init() {}
     }
 
+    enum V7 {
+        @Model
+        final class CachedMetadataColumn {
+            @Attribute(.unique) var serverID: Int64 = 0
+            var metadataTableServerID: Int64 = 0
+            var name: String = ""
+            var displayName: String? = nil
+            var type: String = ""
+            var columnPosition: Int = 0
+            var value: String? = nil
+            var notApplicable: Bool = false
+            var notAvailable: Bool = false
+            var mandatory: Bool = false
+            var hidden: Bool = false
+            var readonly: Bool = false
+            var ontologyType: String? = nil
+            var staffOnly: Bool = false
+            var modifiers: [MetadataColumnModifier] = []
+            var updatedAt: String? = nil
+
+            init() {}
+        }
+    }
+
     @Model
     final class CachedMetadataTableTemplate {
         @Attribute(.unique) var serverID: Int64 = 0

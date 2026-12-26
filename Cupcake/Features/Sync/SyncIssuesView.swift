@@ -1,4 +1,5 @@
 import CupcakeModels
+import CupcakeSync
 import CupcakeTranscription
 import SwiftData
 import SwiftUI
@@ -97,6 +98,12 @@ struct SyncIssuesView: View {
             return "Delete favourite metadata value"
         case .updateMetadataColumnValue:
             return "Update metadata value"
+        case .bulkUpdateMetadataColumnValues:
+            guard let payload = try? JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON) else {
+                return "Update metadata values"
+            }
+            let count = payload.updates.count
+            return "Update metadata values (\(count) sample\(count == 1 ? "" : "s"))"
         case .addMetadataColumn:
             guard let payload = try? JSONDecoder().decode(AddMetadataColumnPayload.self, from: entry.payloadJSON) else {
                 return "Add metadata column"
@@ -131,6 +138,34 @@ struct SyncIssuesView: View {
         }
     }
 
+    private func statusText(for entry: OutboxEntry) -> String {
+        switch entry.status {
+        case OutboxEntryStatus.conflict.rawValue:
+            return "Conflict with server"
+        case OutboxEntryStatus.rejected.rawValue:
+            return "Rejected by server"
+        case OutboxEntryStatus.failed.rawValue:
+            return "Failed"
+        default:
+            return "Waiting to sync"
+        }
+    }
+
+    private func resolveConflictKeepMine(_ entryID: UUID) async {
+        isRetrying = true
+        defer { isRetrying = false }
+        let services = appSession.makeSyncServices()
+        try? await services.outboxSync.keepLocalMetadataConflict(entryID: entryID)
+        await appSession.replayOutbox()
+    }
+
+    private func resolveConflictUseServer(_ entryID: UUID) async {
+        isRetrying = true
+        defer { isRetrying = false }
+        let services = appSession.makeSyncServices()
+        try? await services.outboxSync.useServerForMetadataConflict(entryID: entryID)
+    }
+
     var body: some View {
         Group {
             if entries.isEmpty {
@@ -141,20 +176,37 @@ struct SyncIssuesView: View {
                 )
             } else {
                 List(entries) { entry in
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(title(for: entry))
                         HStack(spacing: 4) {
-                            Text(entry.status == OutboxEntryStatus.failed.rawValue ? "Failed" : "Waiting to sync")
+                            Text(statusText(for: entry))
                             if entry.retryCount > 0 {
                                 Text("· \(entry.retryCount) retr\(entry.retryCount == 1 ? "y" : "ies")")
                             }
                         }
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(entry.status == OutboxEntryStatus.conflict.rawValue ? .orange : .secondary)
                         if let lastError = entry.lastError {
                             Text(lastError)
                                 .font(.caption2)
                                 .foregroundStyle(.red)
+                        }
+                        if entry.status == OutboxEntryStatus.conflict.rawValue {
+                            HStack(spacing: 12) {
+                                Button("Keep Mine") {
+                                    Task { await resolveConflictKeepMine(entry.id) }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(isRetrying)
+                                .accessibilityIdentifier("keepMineConflictButton_\(entry.id.uuidString)")
+                                Button("Use Server", role: .destructive) {
+                                    Task { await resolveConflictUseServer(entry.id) }
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(isRetrying)
+                                .accessibilityIdentifier("useServerConflictButton_\(entry.id.uuidString)")
+                            }
+                            .padding(.top, 2)
                         }
                     }
                 }

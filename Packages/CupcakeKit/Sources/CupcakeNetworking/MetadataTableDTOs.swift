@@ -1,6 +1,11 @@
 public struct MetadataColumnModifierDTO: Codable, Sendable {
     public let samples: String
     public let value: String
+
+    public init(samples: String, value: String) {
+        self.samples = samples
+        self.value = value
+    }
 }
 
 public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
@@ -18,6 +23,7 @@ public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
     public let ontologyType: String?
     public let staffOnly: Bool
     public let modifiers: [MetadataColumnModifierDTO]
+    public let updatedAt: String?
 
     public init(
         id: Int64,
@@ -33,7 +39,8 @@ public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
         readonly: Bool,
         ontologyType: String?,
         staffOnly: Bool,
-        modifiers: [MetadataColumnModifierDTO]
+        modifiers: [MetadataColumnModifierDTO],
+        updatedAt: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -49,6 +56,7 @@ public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
         self.ontologyType = ontologyType
         self.staffOnly = staffOnly
         self.modifiers = modifiers
+        self.updatedAt = updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -67,11 +75,12 @@ public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
         ontologyType = try container.decodeIfPresent(String.self, forKey: .ontologyType)
         staffOnly = try container.decode(Bool.self, forKey: .staffOnly)
         modifiers = try container.decodeIfPresent([MetadataColumnModifierDTO].self, forKey: .modifiers) ?? []
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, displayName, type, columnPosition, value, notApplicable, notAvailable
-        case mandatory, hidden, readonly, ontologyType, staffOnly, modifiers
+        case mandatory, hidden, readonly, ontologyType, staffOnly, modifiers, updatedAt
     }
 }
 
@@ -206,11 +215,18 @@ public struct UpdateColumnValueRequest: Encodable, Sendable {
     public var value: String
     public var sampleIndices: [Int]?
     public var valueType: ColumnValueUpdateType
+    public var expectedUpdatedAt: String?
 
-    public init(value: String, sampleIndices: [Int]? = nil, valueType: ColumnValueUpdateType = .default) {
+    public init(
+        value: String,
+        sampleIndices: [Int]? = nil,
+        valueType: ColumnValueUpdateType = .default,
+        expectedUpdatedAt: String? = nil
+    ) {
         self.value = value
         self.sampleIndices = sampleIndices
         self.valueType = valueType
+        self.expectedUpdatedAt = expectedUpdatedAt
     }
 }
 
@@ -547,7 +563,7 @@ public struct RemoveColumnResponse: Decodable, Sendable {
     public let message: String
 }
 
-public struct BulkUpdateSampleValueEntry: Encodable, Sendable {
+public struct BulkUpdateSampleValueEntry: Codable, Equatable, Hashable, Sendable {
     public var sampleIndex: Int
     public var value: String
 
@@ -559,9 +575,11 @@ public struct BulkUpdateSampleValueEntry: Encodable, Sendable {
 
 public struct BulkUpdateSampleValuesRequest: Encodable, Sendable {
     public var updates: [BulkUpdateSampleValueEntry]
+    public var expectedUpdatedAt: String?
 
-    public init(updates: [BulkUpdateSampleValueEntry]) {
+    public init(updates: [BulkUpdateSampleValueEntry], expectedUpdatedAt: String? = nil) {
         self.updates = updates
+        self.expectedUpdatedAt = expectedUpdatedAt
     }
 }
 

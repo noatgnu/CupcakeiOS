@@ -21,8 +21,14 @@ public actor OutboxService {
     public static let parentRejectedReason = "Parent change was rejected"
     public static let stillProcessingReason = "The server is still saving an earlier copy of this change. It is checked again on the next sync."
     public static let unavailableReason = "What this change belongs to is no longer available to you. It may have been deleted, or you may no longer have access to it."
+    public static let metadataConflictReason = "This metadata column changed on the server since your last sync. Choose Keep Mine to overwrite the server, or Use Server to drop this local edit."
     static let unavailableHTTPStatuses: Set<Int> = [403, 404, 410]
     static let permanentHTTPStatuses: Set<Int> = [400, 403, 404, 410, 422]
+    static let conflictHTTPStatus: Int = 409
+    static let metadataValueOperations: Set<String> = [
+        OutboxOperationType.updateMetadataColumnValue.rawValue,
+        OutboxOperationType.bulkUpdateMetadataColumnValues.rawValue,
+    ]
 
     private let protocolSync: ProtocolSyncService
     private let sessionSync: SessionSyncService
@@ -235,22 +241,73 @@ public actor OutboxService {
 
     public func enqueueUpdateMetadataColumnValue(
         columnServerID: Int64,
+        tableServerID: Int64? = nil,
         value: String,
         sampleIndices: [Int]? = nil,
-        valueType: ColumnValueUpdateType = .default
+        valueType: ColumnValueUpdateType = .default,
+        expectedUpdatedAt: String? = nil
     ) async throws {
         let payload = UpdateMetadataColumnValuePayload(
             columnServerID: columnServerID,
+            tableServerID: tableServerID,
             value: value,
             sampleIndices: sampleIndices,
-            valueType: valueType.rawValue
+            valueType: valueType.rawValue,
+            expectedUpdatedAt: expectedUpdatedAt
         )
-        let data = try JSONEncoder().encode(payload)
-        try await store.enqueue(OutboxEntry(
-            operationType: OutboxOperationType.updateMetadataColumnValue.rawValue,
-            payloadJSON: data,
-            relatedClientID: UUID()
-        ))
+        try await store.enqueueOrMergeMetadataColumnValue(payload)
+    }
+
+    public func enqueueBulkUpdateMetadataColumnValues(
+        columnServerID: Int64,
+        tableServerID: Int64? = nil,
+        updates: [BulkSampleValueUpdate],
+        expectedUpdatedAt: String? = nil
+    ) async throws {
+        guard !updates.isEmpty else { return }
+        let merged = BulkUpdateMetadataColumnValuesPayload.mergedUpdates(existing: [], incoming: updates)
+        let payload = BulkUpdateMetadataColumnValuesPayload(
+            columnServerID: columnServerID,
+            tableServerID: tableServerID,
+            updates: merged,
+            expectedUpdatedAt: expectedUpdatedAt
+        )
+        try await store.enqueueOrMergeBulkMetadataColumnValues(payload)
+    }
+
+    public func keepLocalMetadataConflict(entryID: UUID) async throws {
+        try await store.requeueConflictWithoutVersionCheck(entryID)
+    }
+
+    public func useServerForMetadataConflict(entryID: UUID) async throws {
+        guard let entry = try await store.snapshot(for: entryID) else { return }
+        let target = Self.metadataTarget(for: entry)
+        var resolvedTableID = target?.tableServerID
+        if resolvedTableID == nil, let columnID = target?.columnServerID {
+            resolvedTableID = try await metadataColumnSync?.cachedTableServerID(forColumnServerID: columnID)
+        }
+        if let tableID = resolvedTableID, tableID > 0 {
+            try await metadataColumnSync?.refreshTableColumnsFromServer(tableServerID: tableID)
+        }
+        try await store.delete(entryID)
+    }
+
+    private static func metadataTarget(for entry: OutboxEntrySnapshot) -> (columnServerID: Int64, tableServerID: Int64?)? {
+        guard let op = OutboxOperationType(rawValue: entry.operationType) else { return nil }
+        switch op {
+        case .bulkUpdateMetadataColumnValues:
+            guard let payload = try? JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON) else {
+                return nil
+            }
+            return (payload.columnServerID, payload.tableServerID)
+        case .updateMetadataColumnValue:
+            guard let payload = try? JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON) else {
+                return nil
+            }
+            return (payload.columnServerID, payload.tableServerID)
+        default:
+            return nil
+        }
     }
 
     public func enqueueAddMetadataColumn(
@@ -348,7 +405,12 @@ public actor OutboxService {
     public func replayPending(onProgress: (@MainActor @Sendable (SyncProgress) -> Void)? = nil) async {
         let entries = (try? await store.fetchPending()) ?? []
         var remappedColumnIDs: [Int64: Int64] = [:]
-        for entry in entries {
+        for snapshot in entries {
+            var entry = snapshot
+            if Self.metadataValueOperations.contains(snapshot.operationType) {
+                guard let current = try? await store.snapshot(for: snapshot.id) else { continue }
+                entry = current
+            }
             if let operationType = OutboxOperationType(rawValue: entry.operationType) {
                 await onProgress?(SyncProgress(direction: .push, label: "Pushing \(operationType.pushDisplayLabel)…"))
             }
@@ -362,6 +424,11 @@ public actor OutboxService {
                     try? await store.recordRetry(entry.id, error: error.userFacingMessage)
                 } else if error.isIdempotentRequestInProgress {
                     try? await store.recordRetry(entry.id, error: Self.stillProcessingReason)
+                } else if case let .http(status, _) = error,
+                          status == Self.conflictHTTPStatus,
+                          entry.operationType == OutboxOperationType.updateMetadataColumnValue.rawValue
+                              || entry.operationType == OutboxOperationType.bulkUpdateMetadataColumnValues.rawValue {
+                    try? await store.markConflict(entry.id, error: Self.metadataConflictReason)
                 } else if case let .http(status, _) = error, Self.unavailableHTTPStatuses.contains(status) {
                     try? await store.markRejected(entry.id, error: Self.unavailableReason)
                 } else if case let .http(status, _) = error, Self.permanentHTTPStatuses.contains(status) {
@@ -389,7 +456,9 @@ public actor OutboxService {
                 result[id] = .sent
                 continue
             }
-            result[id] = state.status == OutboxEntryStatus.rejected.rawValue ? .rejected(state.lastError ?? "") : .waiting(state.lastError)
+            result[id] = (state.status == OutboxEntryStatus.rejected.rawValue || state.status == OutboxEntryStatus.conflict.rawValue)
+                ? .rejected(state.lastError ?? "")
+                : .waiting(state.lastError)
         }
         return result
     }
@@ -468,7 +537,25 @@ public actor OutboxService {
             if let remappedID = remappedColumnIDs[payload.columnServerID] {
                 payload.columnServerID = remappedID
             }
-            try await metadataColumnSync?.syncQueuedColumnValueUpdate(payload: payload)
+            let newUpdatedAt = try await metadataColumnSync?.syncQueuedColumnValueUpdate(payload: payload)
+            try await store.restampMetadataExpectation(
+                columnServerID: payload.columnServerID,
+                from: payload.expectedUpdatedAt,
+                to: newUpdatedAt,
+                excluding: entry.id
+            )
+        case .bulkUpdateMetadataColumnValues:
+            var payload = try JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON)
+            if let remappedID = remappedColumnIDs[payload.columnServerID] {
+                payload.columnServerID = remappedID
+            }
+            let newUpdatedAt = try await metadataColumnSync?.syncQueuedBulkColumnValues(payload: payload)
+            try await store.restampMetadataExpectation(
+                columnServerID: payload.columnServerID,
+                from: payload.expectedUpdatedAt,
+                to: newUpdatedAt,
+                excluding: entry.id
+            )
         case .addMetadataColumn:
             let payload = try JSONDecoder().decode(AddMetadataColumnPayload.self, from: entry.payloadJSON)
             if let assignedServerID = try await metadataColumnSync?.syncQueuedAddColumn(payload: payload),
@@ -516,17 +603,26 @@ actor OutboxStore {
 
     func fetchPending() throws -> [OutboxEntrySnapshot] {
         let rejected = OutboxEntryStatus.rejected.rawValue
+        let conflict = OutboxEntryStatus.conflict.rawValue
         return try modelContext.fetch(FetchDescriptor<OutboxEntry>(
-            predicate: #Predicate { $0.status != rejected },
+            predicate: #Predicate { $0.status != rejected && $0.status != conflict },
             sortBy: [SortDescriptor(\.sequence)]
         ))
             .map { OutboxEntrySnapshot(id: $0.id, operationType: $0.operationType, payloadJSON: $0.payloadJSON, relatedClientID: $0.relatedClientID) }
     }
 
+    func snapshot(for id: UUID) throws -> OutboxEntrySnapshot? {
+        guard let entry = try modelContext.fetch(FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.id == id })).first else {
+            return nil
+        }
+        return OutboxEntrySnapshot(id: entry.id, operationType: entry.operationType, payloadJSON: entry.payloadJSON, relatedClientID: entry.relatedClientID)
+    }
+
     func hasPending(relatedClientID: UUID) throws -> Bool {
         let rejected = OutboxEntryStatus.rejected.rawValue
+        let conflict = OutboxEntryStatus.conflict.rawValue
         return try modelContext.fetchCount(FetchDescriptor<OutboxEntry>(
-            predicate: #Predicate { $0.relatedClientID == relatedClientID && $0.status != rejected }
+            predicate: #Predicate { $0.relatedClientID == relatedClientID && $0.status != rejected && $0.status != conflict }
         )) > 0
     }
 
@@ -659,19 +755,221 @@ actor OutboxStore {
         try modelContext.save()
     }
 
+    func markConflict(_ id: UUID, error: String) throws {
+        guard let entry = try modelContext.fetch(FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.id == id })).first else { return }
+        entry.status = OutboxEntryStatus.conflict.rawValue
+        entry.lastError = error
+        try modelContext.save()
+    }
+
+    func requeueConflictWithoutVersionCheck(_ id: UUID) throws {
+        guard let entry = try modelContext.fetch(FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.id == id })).first else { return }
+        if entry.operationType == OutboxOperationType.bulkUpdateMetadataColumnValues.rawValue,
+           var payload = try? JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON) {
+            payload.expectedUpdatedAt = nil
+            entry.payloadJSON = try JSONEncoder().encode(payload)
+        } else if entry.operationType == OutboxOperationType.updateMetadataColumnValue.rawValue,
+                  var payload = try? JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON) {
+            payload.expectedUpdatedAt = nil
+            entry.payloadJSON = try JSONEncoder().encode(payload)
+        }
+        entry.status = OutboxEntryStatus.pending.rawValue
+        entry.lastError = nil
+        try modelContext.save()
+    }
+
+    func enqueueOrMergeBulkMetadataColumnValues(_ incoming: BulkUpdateMetadataColumnValuesPayload) throws {
+        let rejected = OutboxEntryStatus.rejected.rawValue
+        let conflict = OutboxEntryStatus.conflict.rawValue
+        let bulkOp = OutboxOperationType.bulkUpdateMetadataColumnValues.rawValue
+        let singleOp = OutboxOperationType.updateMetadataColumnValue.rawValue
+        let entries = try modelContext.fetch(FetchDescriptor<OutboxEntry>(
+            predicate: #Predicate { $0.status != rejected && $0.status != conflict && ($0.operationType == bulkOp || $0.operationType == singleOp) },
+            sortBy: [SortDescriptor(\.sequence)]
+        ))
+
+        var combinedUpdates: [BulkSampleValueUpdate] = []
+        var earliestExpected: String?
+        var resolvedTableID: Int64? = incoming.tableServerID
+        var obsoleteEntries: [OutboxEntry] = []
+
+        for entry in entries {
+            if entry.operationType == bulkOp,
+               let decoded = try? JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON),
+               decoded.columnServerID == incoming.columnServerID {
+                combinedUpdates = BulkUpdateMetadataColumnValuesPayload.mergedUpdates(existing: combinedUpdates, incoming: decoded.updates)
+                if earliestExpected == nil { earliestExpected = decoded.expectedUpdatedAt }
+                if resolvedTableID == nil { resolvedTableID = decoded.tableServerID }
+                obsoleteEntries.append(entry)
+            } else if entry.operationType == singleOp,
+                      let decoded = try? JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON),
+                      decoded.columnServerID == incoming.columnServerID,
+                      decoded.valueType == ColumnValueUpdateType.sampleSpecific.rawValue,
+                      let sampleIndices = decoded.sampleIndices,
+                      !sampleIndices.isEmpty {
+                let converted = sampleIndices.map { BulkSampleValueUpdate(sampleIndex: $0, value: decoded.value) }
+                combinedUpdates = BulkUpdateMetadataColumnValuesPayload.mergedUpdates(existing: combinedUpdates, incoming: converted)
+                if earliestExpected == nil { earliestExpected = decoded.expectedUpdatedAt }
+                if resolvedTableID == nil { resolvedTableID = decoded.tableServerID }
+                obsoleteEntries.append(entry)
+            }
+        }
+
+        let finalUpdates = BulkUpdateMetadataColumnValuesPayload.mergedUpdates(existing: combinedUpdates, incoming: incoming.updates)
+        let mergedPayload = BulkUpdateMetadataColumnValuesPayload(
+            columnServerID: incoming.columnServerID,
+            tableServerID: resolvedTableID ?? incoming.tableServerID,
+            updates: finalUpdates,
+            expectedUpdatedAt: earliestExpected ?? incoming.expectedUpdatedAt
+        )
+        let encoded = try JSONEncoder().encode(mergedPayload)
+
+        for obsolete in obsoleteEntries {
+            modelContext.delete(obsolete)
+        }
+        try enqueue(OutboxEntry(
+            operationType: bulkOp,
+            payloadJSON: encoded,
+            relatedClientID: UUID()
+        ))
+    }
+
+    func enqueueOrMergeMetadataColumnValue(_ incoming: UpdateMetadataColumnValuePayload) throws {
+        let rejected = OutboxEntryStatus.rejected.rawValue
+        let conflict = OutboxEntryStatus.conflict.rawValue
+        let bulkOp = OutboxOperationType.bulkUpdateMetadataColumnValues.rawValue
+        let singleOp = OutboxOperationType.updateMetadataColumnValue.rawValue
+        let entries = try modelContext.fetch(FetchDescriptor<OutboxEntry>(
+            predicate: #Predicate { $0.status != rejected && $0.status != conflict && ($0.operationType == bulkOp || $0.operationType == singleOp) },
+            sortBy: [SortDescriptor(\.sequence)]
+        ))
+
+        if incoming.valueType == ColumnValueUpdateType.sampleSpecific.rawValue,
+           let sampleIndices = incoming.sampleIndices,
+           !sampleIndices.isEmpty {
+            let hasExistingSampleEdit = entries.contains { entry in
+                if entry.operationType == bulkOp,
+                   let decoded = try? JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON),
+                   decoded.columnServerID == incoming.columnServerID {
+                    return true
+                }
+                if entry.operationType == singleOp,
+                   let decoded = try? JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON),
+                   decoded.columnServerID == incoming.columnServerID,
+                   decoded.valueType == ColumnValueUpdateType.sampleSpecific.rawValue {
+                    return true
+                }
+                return false
+            }
+            if hasExistingSampleEdit {
+                let updates = sampleIndices.map { BulkSampleValueUpdate(sampleIndex: $0, value: incoming.value) }
+                try enqueueOrMergeBulkMetadataColumnValues(BulkUpdateMetadataColumnValuesPayload(
+                    columnServerID: incoming.columnServerID,
+                    tableServerID: incoming.tableServerID,
+                    updates: updates,
+                    expectedUpdatedAt: incoming.expectedUpdatedAt
+                ))
+                return
+            }
+        }
+
+        var earliestExpected: String?
+        var resolvedTableID: Int64? = incoming.tableServerID
+        var obsoleteEntries: [OutboxEntry] = []
+
+        for entry in entries {
+            if entry.operationType == singleOp,
+               let decoded = try? JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON),
+               decoded.columnServerID == incoming.columnServerID {
+                if incoming.valueType == ColumnValueUpdateType.replaceAll.rawValue || decoded.valueType == incoming.valueType {
+                    if earliestExpected == nil { earliestExpected = decoded.expectedUpdatedAt }
+                    if resolvedTableID == nil { resolvedTableID = decoded.tableServerID }
+                    obsoleteEntries.append(entry)
+                }
+            } else if incoming.valueType == ColumnValueUpdateType.replaceAll.rawValue,
+                      entry.operationType == bulkOp,
+                      let decoded = try? JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON),
+                      decoded.columnServerID == incoming.columnServerID {
+                if earliestExpected == nil { earliestExpected = decoded.expectedUpdatedAt }
+                if resolvedTableID == nil { resolvedTableID = decoded.tableServerID }
+                obsoleteEntries.append(entry)
+            }
+        }
+
+        let finalPayload = UpdateMetadataColumnValuePayload(
+            columnServerID: incoming.columnServerID,
+            tableServerID: resolvedTableID ?? incoming.tableServerID,
+            value: incoming.value,
+            sampleIndices: incoming.sampleIndices,
+            valueType: incoming.valueType,
+            expectedUpdatedAt: earliestExpected ?? incoming.expectedUpdatedAt
+        )
+        let encoded = try JSONEncoder().encode(finalPayload)
+
+        for obsolete in obsoleteEntries {
+            modelContext.delete(obsolete)
+        }
+        try enqueue(OutboxEntry(
+            operationType: singleOp,
+            payloadJSON: encoded,
+            relatedClientID: UUID()
+        ))
+    }
+
+    func restampMetadataExpectation(columnServerID: Int64, from oldValue: String?, to newValue: String?, excluding sentID: UUID) throws {
+        guard let oldValue, let newValue, oldValue != newValue else { return }
+        let updateOp = OutboxOperationType.updateMetadataColumnValue.rawValue
+        let bulkOp = OutboxOperationType.bulkUpdateMetadataColumnValues.rawValue
+        let entries = try modelContext.fetch(
+            FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.operationType == updateOp || $0.operationType == bulkOp })
+        )
+        var changed = false
+        for entry in entries where entry.id != sentID {
+            if entry.operationType == updateOp,
+               var payload = try? JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON),
+               payload.columnServerID == columnServerID,
+               payload.expectedUpdatedAt == oldValue {
+                payload.expectedUpdatedAt = newValue
+                entry.payloadJSON = try JSONEncoder().encode(payload)
+                changed = true
+            } else if entry.operationType == bulkOp,
+                      var payload = try? JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON),
+                      payload.columnServerID == columnServerID,
+                      payload.expectedUpdatedAt == oldValue {
+                payload.expectedUpdatedAt = newValue
+                entry.payloadJSON = try JSONEncoder().encode(payload)
+                changed = true
+            }
+        }
+        if changed {
+            try modelContext.save()
+        }
+    }
+
     func remapMetadataColumnServerID(from oldID: Int64, to newID: Int64) throws {
         let updateOp = OutboxOperationType.updateMetadataColumnValue.rawValue
+        let bulkOp = OutboxOperationType.bulkUpdateMetadataColumnValues.rawValue
         let entries = try modelContext.fetch(
-            FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.operationType == updateOp })
+            FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.operationType == updateOp || $0.operationType == bulkOp })
         )
         var changed = false
         for entry in entries {
-            guard var payload = try? JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON),
-                  payload.columnServerID == oldID else { continue }
-            payload.columnServerID = newID
-            if let encoded = try? JSONEncoder().encode(payload) {
-                entry.payloadJSON = encoded
-                changed = true
+            if entry.operationType == updateOp,
+               var payload = try? JSONDecoder().decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON),
+               payload.columnServerID == oldID {
+                payload.columnServerID = newID
+                if let encoded = try? JSONEncoder().encode(payload) {
+                    entry.payloadJSON = encoded
+                    changed = true
+                }
+            } else if entry.operationType == bulkOp,
+                      var payload = try? JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON),
+                      payload.columnServerID == oldID {
+                payload.columnServerID = newID
+                if let encoded = try? JSONEncoder().encode(payload) {
+                    entry.payloadJSON = encoded
+                    changed = true
+                }
             }
         }
         if changed {

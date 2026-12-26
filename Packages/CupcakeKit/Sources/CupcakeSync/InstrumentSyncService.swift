@@ -205,7 +205,8 @@ actor InstrumentStore {
                 readonly: columnDTO.readonly,
                 ontologyType: columnDTO.ontologyType,
                 staffOnly: columnDTO.staffOnly,
-                modifiers: columnDTO.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+                modifiers: columnDTO.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) },
+                updatedAt: columnDTO.updatedAt
             )
             modelContext.insert(column)
         }

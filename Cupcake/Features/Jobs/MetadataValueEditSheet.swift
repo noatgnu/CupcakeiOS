@@ -727,9 +727,11 @@ struct MetadataValueEditSheet: View {
             )
             try? await services.outboxSync.enqueueUpdateMetadataColumnValue(
                 columnServerID: column.serverID,
+                tableServerID: column.metadataTableServerID,
                 value: newValue,
                 sampleIndices: sampleIndices,
-                valueType: valueType
+                valueType: valueType,
+                expectedUpdatedAt: column.updatedAt
             )
             closeEditor()
             return
@@ -742,15 +744,21 @@ struct MetadataValueEditSheet: View {
                     columnServerID: column.serverID,
                     value: newValue,
                     sampleIndices: [sampleIndex],
-                    valueType: .sampleSpecific
+                    valueType: .sampleSpecific,
+                    expectedUpdatedAt: column.updatedAt
                 )
             } else {
-                dto = try await services.metadataColumnSync.updateColumnValue(columnServerID: column.serverID, value: newValue)
+                dto = try await services.metadataColumnSync.updateColumnValue(
+                    columnServerID: column.serverID,
+                    value: newValue,
+                    expectedUpdatedAt: column.updatedAt
+                )
             }
             column.value = dto.value
             column.notApplicable = dto.notApplicable
             column.notAvailable = dto.notAvailable
             column.modifiers = dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+            column.updatedAt = dto.updatedAt
             try? modelContext.save()
             closeEditor()
         } catch let error as APIError {
@@ -764,11 +772,24 @@ struct MetadataValueEditSheet: View {
                 )
                 try? await services.outboxSync.enqueueUpdateMetadataColumnValue(
                     columnServerID: column.serverID,
+                    tableServerID: column.metadataTableServerID,
                     value: newValue,
                     sampleIndices: sampleIndices,
-                    valueType: valueType
+                    valueType: valueType,
+                    expectedUpdatedAt: column.updatedAt
                 )
                 closeEditor()
+            } else if case let .http(status, _) = error, status == 409 {
+                if let latest = try? await services.metadataColumnSync.refreshColumnFromServer(columnServerID: column.serverID) {
+                    column.value = latest.value
+                    column.notApplicable = latest.notApplicable
+                    column.notAvailable = latest.notAvailable
+                    column.modifiers = latest.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+                    column.updatedAt = latest.updatedAt
+                    try? modelContext.save()
+                }
+                errorMessage = "This column was changed on the server since it was loaded. The latest values are now shown. Check them, then save your change again."
+                isShowingError = true
             } else {
                 errorMessage = error.userFacingMessage
                 isShowingError = true
@@ -783,9 +804,11 @@ struct MetadataValueEditSheet: View {
             )
             try? await services.outboxSync.enqueueUpdateMetadataColumnValue(
                 columnServerID: column.serverID,
+                tableServerID: column.metadataTableServerID,
                 value: newValue,
                 sampleIndices: sampleIndices,
-                valueType: valueType
+                valueType: valueType,
+                expectedUpdatedAt: column.updatedAt
             )
             closeEditor()
         } catch {

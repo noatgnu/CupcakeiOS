@@ -787,7 +787,8 @@ extension CachedMetadataColumn {
             readonly: readonly,
             ontologyType: ontologyType,
             staffOnly: staffOnly,
-            modifiers: []
+            modifiers: modifiers.map { MetadataColumnModifierDTO(samples: $0.samples, value: $0.value) },
+            updatedAt: updatedAt
         )
     }
 }

@@ -593,7 +593,8 @@ struct MetadataTableDetailView: View {
                     readonly: columnDTO.readonly,
                     ontologyType: columnDTO.ontologyType,
                     staffOnly: columnDTO.staffOnly,
-                    modifiers: columnDTO.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+                    modifiers: columnDTO.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) },
+                    updatedAt: columnDTO.updatedAt
                 ))
             }
             try modelContext.save()

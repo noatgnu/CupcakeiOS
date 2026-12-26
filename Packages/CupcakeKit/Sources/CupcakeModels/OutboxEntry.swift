@@ -40,6 +40,7 @@ public enum OutboxEntryStatus: String, Sendable {
     case pending
     case failed
     case rejected
+    case conflict
 }
 
 public enum OutboxOperationType: String, Sendable {
@@ -68,6 +69,7 @@ public enum OutboxOperationType: String, Sendable {
     case createFavouriteMetadataOption
     case deleteFavouriteMetadataOption
     case updateMetadataColumnValue
+    case bulkUpdateMetadataColumnValues
     case addMetadataColumn
     case updateStorageObjectAccess
     case createSessionTextAnnotation
@@ -141,17 +143,71 @@ public struct SetSessionAnnotationMetadataValuePayload: Codable, Sendable {
     }
 }
 
-public struct UpdateMetadataColumnValuePayload: Codable, Sendable {
+public struct UpdateMetadataColumnValuePayload: Codable, Equatable, Sendable {
     public var columnServerID: Int64
+    public var tableServerID: Int64?
     public var value: String
     public var sampleIndices: [Int]?
     public var valueType: String
+    public var expectedUpdatedAt: String?
 
-    public init(columnServerID: Int64, value: String, sampleIndices: [Int]? = nil, valueType: String = "default") {
+    public init(
+        columnServerID: Int64,
+        tableServerID: Int64? = nil,
+        value: String,
+        sampleIndices: [Int]? = nil,
+        valueType: String = "default",
+        expectedUpdatedAt: String? = nil
+    ) {
         self.columnServerID = columnServerID
+        self.tableServerID = tableServerID
         self.value = value
         self.sampleIndices = sampleIndices
         self.valueType = valueType
+        self.expectedUpdatedAt = expectedUpdatedAt
+    }
+}
+
+public struct BulkSampleValueUpdate: Codable, Equatable, Hashable, Sendable {
+    public var sampleIndex: Int
+    public var value: String
+
+    public init(sampleIndex: Int, value: String) {
+        self.sampleIndex = sampleIndex
+        self.value = value
+    }
+}
+
+public struct BulkUpdateMetadataColumnValuesPayload: Codable, Equatable, Sendable {
+    public var columnServerID: Int64
+    public var tableServerID: Int64?
+    public var updates: [BulkSampleValueUpdate]
+    public var expectedUpdatedAt: String?
+
+    public init(
+        columnServerID: Int64,
+        tableServerID: Int64? = nil,
+        updates: [BulkSampleValueUpdate],
+        expectedUpdatedAt: String? = nil
+    ) {
+        self.columnServerID = columnServerID
+        self.tableServerID = tableServerID
+        self.updates = updates
+        self.expectedUpdatedAt = expectedUpdatedAt
+    }
+
+    public static func mergedUpdates(
+        existing: [BulkSampleValueUpdate],
+        incoming: [BulkSampleValueUpdate]
+    ) -> [BulkSampleValueUpdate] {
+        var bySample: [Int: String] = [:]
+        for item in existing {
+            bySample[item.sampleIndex] = item.value
+        }
+        for item in incoming {
+            bySample[item.sampleIndex] = item.value
+        }
+        return bySample.keys.sorted().map { BulkSampleValueUpdate(sampleIndex: $0, value: bySample[$0] ?? "") }
     }
 }
 

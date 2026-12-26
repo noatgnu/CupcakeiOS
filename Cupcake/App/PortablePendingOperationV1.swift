@@ -58,7 +58,9 @@ nonisolated struct PortablePendingOperationV1: Codable, Equatable, Identifiable 
     }
 
     init(exporting entry: OutboxEntry) throws {
-        guard let state = entry.status == OutboxEntryStatus.rejected.rawValue ? .failed : SourceState(rawValue: entry.status),
+        let isRejectedOrConflict = entry.status == OutboxEntryStatus.rejected.rawValue
+            || entry.status == OutboxEntryStatus.conflict.rawValue
+        guard let state = isRejectedOrConflict ? .failed : SourceState(rawValue: entry.status),
               let timestamp = PortableRecordValuesV1.milliseconds(entry.createdAt),
               let retries = Int32(exactly: entry.retryCount) else { throw ValidationError.invalidOperation }
         id = entry.id.uuidString.lowercased()

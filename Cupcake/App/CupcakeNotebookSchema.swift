@@ -78,6 +78,14 @@ enum CupcakeNotebookSchemaV6: VersionedSchema {
     static let versionIdentifier = Schema.Version(6, 0, 0)
 
     static var models: [any PersistentModel.Type] {
+        CupcakeNotebookSchemaV5.models + [CupcakeNotebookFrozenModels.CachedInstrumentJobNote.self]
+    }
+}
+
+enum CupcakeNotebookSchemaV7: VersionedSchema {
+    static let versionIdentifier = Schema.Version(7, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
         [
             CachedProtocol.self,
             CachedProtocolSection.self,
@@ -121,15 +129,27 @@ enum CupcakeNotebookSchemaV6: VersionedSchema {
     }
 
     static var frozenModels: [any PersistentModel.Type] {
-        CupcakeNotebookSchemaV5.models + [CupcakeNotebookFrozenModels.CachedInstrumentJobNote.self]
+        CupcakeNotebookSchemaV6.models.map { model in
+            model == CupcakeNotebookFrozenModels.CachedMetadataColumn.self
+                ? CupcakeNotebookFrozenModels.V7.CachedMetadataColumn.self
+                : model
+        }
     }
 }
 
-typealias CupcakeNotebookCurrentSchema = CupcakeNotebookSchemaV6
+typealias CupcakeNotebookCurrentSchema = CupcakeNotebookSchemaV7
 
 enum CupcakeNotebookMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [CupcakeNotebookSchemaV1.self, CupcakeNotebookSchemaV2.self, CupcakeNotebookSchemaV3.self, CupcakeNotebookSchemaV4.self, CupcakeNotebookSchemaV5.self, CupcakeNotebookSchemaV6.self]
+        [
+            CupcakeNotebookSchemaV1.self,
+            CupcakeNotebookSchemaV2.self,
+            CupcakeNotebookSchemaV3.self,
+            CupcakeNotebookSchemaV4.self,
+            CupcakeNotebookSchemaV5.self,
+            CupcakeNotebookSchemaV6.self,
+            CupcakeNotebookSchemaV7.self,
+        ]
     }
     static var stages: [MigrationStage] {
         [
@@ -138,6 +158,7 @@ enum CupcakeNotebookMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: CupcakeNotebookSchemaV3.self, toVersion: CupcakeNotebookSchemaV4.self),
             .lightweight(fromVersion: CupcakeNotebookSchemaV4.self, toVersion: CupcakeNotebookSchemaV5.self),
             .lightweight(fromVersion: CupcakeNotebookSchemaV5.self, toVersion: CupcakeNotebookSchemaV6.self),
+            .lightweight(fromVersion: CupcakeNotebookSchemaV6.self, toVersion: CupcakeNotebookSchemaV7.self),
         ]
     }
 }

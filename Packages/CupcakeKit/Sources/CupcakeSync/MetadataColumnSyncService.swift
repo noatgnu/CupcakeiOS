@@ -23,7 +23,8 @@ public actor MetadataColumnSyncService {
         columnServerID: Int64,
         value: String,
         sampleIndices: [Int]? = nil,
-        valueType: ColumnValueUpdateType = .default
+        valueType: ColumnValueUpdateType = .default,
+        expectedUpdatedAt: String? = nil
     ) async throws -> MetadataColumnDTO {
         guard let token = deviceToken() else {
             throw MetadataColumnSyncError.noDeviceToken
@@ -31,7 +32,12 @@ public actor MetadataColumnSyncService {
         let response: UpdateColumnValueResponse = try await apiClient.send(
             "metadata-columns/\(columnServerID)/update_column_value/",
             method: .post,
-            body: UpdateColumnValueRequest(value: value, sampleIndices: sampleIndices, valueType: valueType),
+            body: UpdateColumnValueRequest(
+                value: value,
+                sampleIndices: sampleIndices,
+                valueType: valueType,
+                expectedUpdatedAt: expectedUpdatedAt
+            ),
             authorizationHeader: "DeviceToken \(token)"
         )
         try await store.updateSingle(response.column)
@@ -52,17 +58,73 @@ public actor MetadataColumnSyncService {
         )
     }
 
-    public func syncQueuedColumnValueUpdate(payload: UpdateMetadataColumnValuePayload) async throws {
+    public func applyLocalBulkSampleValueUpdates(
+        columnServerID: Int64,
+        updates: [BulkSampleValueUpdate]
+    ) async throws {
+        try await store.applyLocalBulkSampleValueUpdates(
+            columnServerID: columnServerID,
+            updates: updates
+        )
+    }
+
+    @discardableResult
+    public func syncQueuedColumnValueUpdate(payload: UpdateMetadataColumnValuePayload) async throws -> String? {
         if payload.columnServerID < 0 {
             throw SyncDependencyError.parentNotSynced
         }
         let valueType = ColumnValueUpdateType(rawValue: payload.valueType) ?? .default
-        _ = try await updateColumnValue(
+        return try await updateColumnValue(
             columnServerID: payload.columnServerID,
             value: payload.value,
             sampleIndices: payload.sampleIndices,
-            valueType: valueType
+            valueType: valueType,
+            expectedUpdatedAt: payload.expectedUpdatedAt
+        ).updatedAt
+    }
+
+    @discardableResult
+    public func syncQueuedBulkColumnValues(payload: BulkUpdateMetadataColumnValuesPayload) async throws -> String? {
+        if payload.columnServerID < 0 {
+            throw SyncDependencyError.parentNotSynced
+        }
+        let entries = payload.updates.map { BulkUpdateSampleValueEntry(sampleIndex: $0.sampleIndex, value: $0.value) }
+        return try await bulkUpdateSampleValues(
+            columnServerID: payload.columnServerID,
+            updates: entries,
+            expectedUpdatedAt: payload.expectedUpdatedAt
+        ).column.updatedAt
+    }
+
+    public func refreshTableColumnsFromServer(tableServerID: Int64) async throws {
+        guard let token = deviceToken() else {
+            throw MetadataColumnSyncError.noDeviceToken
+        }
+        let detail: MetadataTableDTO = try await apiClient.get(
+            "metadata-tables/\(tableServerID)/",
+            authorizationHeader: "DeviceToken \(token)"
         )
+        try await store.replaceTableColumns(tableServerID: tableServerID, columns: detail.columns)
+    }
+
+    public func refreshColumnFromServer(columnServerID: Int64) async throws -> MetadataColumnDTO {
+        guard let token = deviceToken() else {
+            throw MetadataColumnSyncError.noDeviceToken
+        }
+        let dto: MetadataColumnDTO = try await apiClient.get(
+            "metadata-columns/\(columnServerID)/",
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.updateSingle(dto)
+        return dto
+    }
+
+    public func cachedTableServerID(forColumnServerID columnServerID: Int64) async throws -> Int64? {
+        try await store.tableServerID(forColumnServerID: columnServerID)
+    }
+
+    public func cachedUpdatedAt(forColumnServerID columnServerID: Int64) async throws -> String? {
+        try await store.updatedAt(forColumnServerID: columnServerID)
     }
 
     public func createLocalColumn(tableServerID: Int64, columnData: AddColumnDataRequest) async throws -> Int64 {
@@ -154,16 +216,22 @@ public actor MetadataColumnSyncService {
     }
 
     @discardableResult
-    public func bulkUpdateSampleValues(columnServerID: Int64, updates: [BulkUpdateSampleValueEntry]) async throws -> BulkUpdateSampleValuesResponse {
+    public func bulkUpdateSampleValues(
+        columnServerID: Int64,
+        updates: [BulkUpdateSampleValueEntry],
+        expectedUpdatedAt: String? = nil
+    ) async throws -> BulkUpdateSampleValuesResponse {
         guard let token = deviceToken() else {
             throw MetadataColumnSyncError.noDeviceToken
         }
-        return try await apiClient.send(
+        let response: BulkUpdateSampleValuesResponse = try await apiClient.send(
             "metadata-columns/\(columnServerID)/bulk_update_sample_values/",
             method: .post,
-            body: BulkUpdateSampleValuesRequest(updates: updates),
+            body: BulkUpdateSampleValuesRequest(updates: updates, expectedUpdatedAt: expectedUpdatedAt),
             authorizationHeader: "DeviceToken \(token)"
         )
+        try await store.updateSingle(response.column)
+        return response
     }
 
     @discardableResult
@@ -210,6 +278,7 @@ actor MetadataColumnStore {
         column.notApplicable = dto.notApplicable
         column.notAvailable = dto.notAvailable
         column.modifiers = dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+        column.updatedAt = dto.updatedAt
         try modelContext.save()
     }
 
@@ -232,6 +301,7 @@ actor MetadataColumnStore {
             existing.ontologyType = dto.ontologyType
             existing.staffOnly = dto.staffOnly
             existing.modifiers = dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+            existing.updatedAt = dto.updatedAt
         } else {
             modelContext.insert(CachedMetadataColumn(
                 serverID: dto.id,
@@ -248,10 +318,37 @@ actor MetadataColumnStore {
                 readonly: dto.readonly,
                 ontologyType: dto.ontologyType,
                 staffOnly: dto.staffOnly,
-                modifiers: dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+                modifiers: dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) },
+                updatedAt: dto.updatedAt
             ))
         }
         try modelContext.save()
+    }
+
+    func replaceTableColumns(tableServerID: Int64, columns: [MetadataColumnDTO]) throws {
+        let serverIDs = Set(columns.map(\.id))
+        let existing = try modelContext.fetch(
+            FetchDescriptor<CachedMetadataColumn>(predicate: #Predicate { $0.metadataTableServerID == tableServerID })
+        )
+        for column in existing where column.serverID > 0 && !serverIDs.contains(column.serverID) {
+            modelContext.delete(column)
+        }
+        for dto in columns {
+            try upsertSingle(dto, tableServerID: tableServerID)
+        }
+        try modelContext.save()
+    }
+
+    func tableServerID(forColumnServerID columnServerID: Int64) throws -> Int64? {
+        try modelContext.fetch(
+            FetchDescriptor<CachedMetadataColumn>(predicate: #Predicate { $0.serverID == columnServerID })
+        ).first?.metadataTableServerID
+    }
+
+    func updatedAt(forColumnServerID columnServerID: Int64) throws -> String? {
+        try modelContext.fetch(
+            FetchDescriptor<CachedMetadataColumn>(predicate: #Predicate { $0.serverID == columnServerID })
+        ).first?.updatedAt
     }
 
     func insertLocalColumn(tableServerID: Int64, columnData: AddColumnDataRequest) throws -> Int64 {
@@ -304,30 +401,84 @@ actor MetadataColumnStore {
             FetchDescriptor<CachedMetadataColumn>(predicate: #Predicate { $0.serverID == columnServerID })
         ).first else { return }
         if valueType == .sampleSpecific, let sampleIndices, !sampleIndices.isEmpty {
-            let targetSet = Set(sampleIndices)
-            var updatedModifiers: [MetadataColumnModifier] = []
-            for modifier in column.modifiers {
-                let remaining = Self.parseSampleIndices(modifier.samples).filter { !targetSet.contains($0) }
-                if !remaining.isEmpty {
-                    updatedModifiers.append(MetadataColumnModifier(
-                        samples: remaining.map(String.init).joined(separator: ","),
-                        value: modifier.value
-                    ))
-                }
-            }
-            let sortedTargets = Array(targetSet).sorted()
-            updatedModifiers.append(MetadataColumnModifier(
-                samples: sortedTargets.map(String.init).joined(separator: ","),
-                value: value
-            ))
-            column.modifiers = updatedModifiers
+            let updates = sampleIndices.map { BulkSampleValueUpdate(sampleIndex: $0, value: value) }
+            column.modifiers = Self.applyingSampleUpdates(updates, to: column.modifiers)
         } else {
             column.value = value
+            if valueType == .replaceAll {
+                column.modifiers = []
+            }
             let lower = value.lowercased()
             column.notApplicable = lower == "not applicable"
             column.notAvailable = lower == "not available"
         }
         try modelContext.save()
+    }
+
+    func applyLocalBulkSampleValueUpdates(
+        columnServerID: Int64,
+        updates: [BulkSampleValueUpdate]
+    ) throws {
+        guard !updates.isEmpty,
+              let column = try modelContext.fetch(
+                  FetchDescriptor<CachedMetadataColumn>(predicate: #Predicate { $0.serverID == columnServerID })
+              ).first else { return }
+        column.modifiers = Self.applyingSampleUpdates(updates, to: column.modifiers)
+        try modelContext.save()
+    }
+
+    static func applyingSampleUpdates(
+        _ updates: [BulkSampleValueUpdate],
+        to existingModifiers: [MetadataColumnModifier]
+    ) -> [MetadataColumnModifier] {
+        var latestBySample: [Int: String] = [:]
+        var orderedValues: [String] = []
+        for modifier in existingModifiers {
+            for sample in parseSampleIndices(modifier.samples) {
+                latestBySample[sample] = modifier.value
+            }
+            if !orderedValues.contains(modifier.value) {
+                orderedValues.append(modifier.value)
+            }
+        }
+        for update in updates {
+            latestBySample[update.sampleIndex] = update.value
+            if !orderedValues.contains(update.value) {
+                orderedValues.append(update.value)
+            }
+        }
+        var grouped: [String: [Int]] = [:]
+        for (sample, val) in latestBySample {
+            grouped[val, default: []].append(sample)
+        }
+        var result: [MetadataColumnModifier] = []
+        for val in orderedValues {
+            guard let samples = grouped[val], !samples.isEmpty else { continue }
+            result.append(MetadataColumnModifier(
+                samples: formatSampleIndices(samples),
+                value: val
+            ))
+        }
+        return result
+    }
+
+    private static func formatSampleIndices(_ indices: [Int]) -> String {
+        let sorted = Array(Set(indices)).sorted()
+        guard !sorted.isEmpty else { return "" }
+        var segments: [String] = []
+        var rangeStart = sorted[0]
+        var rangeEnd = sorted[0]
+        for value in sorted.dropFirst() {
+            if value == rangeEnd + 1 {
+                rangeEnd = value
+            } else {
+                segments.append(rangeStart == rangeEnd ? "\(rangeStart)" : "\(rangeStart)-\(rangeEnd)")
+                rangeStart = value
+                rangeEnd = value
+            }
+        }
+        segments.append(rangeStart == rangeEnd ? "\(rangeStart)" : "\(rangeStart)-\(rangeEnd)")
+        return segments.joined(separator: ",")
     }
 
     private static func parseSampleIndices(_ text: String) -> [Int] {

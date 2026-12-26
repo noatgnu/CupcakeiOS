@@ -68,6 +68,7 @@ enum NotebookReconciliation {
         .updateTranscriptionTerm,
         .deleteTranscriptionTerm,
         .updateMetadataColumnValue,
+        .bulkUpdateMetadataColumnValues,
         .addMetadataColumn,
         .updateStorageObjectAccess,
         .syncTimeKeeperAction,

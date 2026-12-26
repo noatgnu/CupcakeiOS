@@ -1,4 +1,6 @@
 import CupcakeModels
+import CupcakeNetworking
+import CupcakeSync
 import Foundation
 import SwiftData
 import Testing
@@ -1206,5 +1208,94 @@ struct NotebookBackupRestoreTests {
         #expect(checklistStore.isStepCompleted(sessionClientID: sessionID, stepClientID: strayStepID, contextKey: restoredKey) == false)
         #expect(checklistStore.isReagentCompleted(sessionClientID: sessionID, stepReagentClientID: stepReagentID, contextKey: restoredKey) == true)
         #expect(checklistStore.hasAnyCheckedItems(sessionClientID: sessionID, contextKey: "other-instance") == false)
+    }
+
+    @Test @MainActor
+    func backupExportAndRestorePreservesBulkMetadataEditAndPausedOperation() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("bulk-meta-backup-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let sourceStoreURL = root.appendingPathComponent("SourceBulkMeta.store")
+        let sourceContextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: sourceStoreURL.lastPathComponent)
+        let expectedTimestamp = "2026-12-26T10:00:00.000000Z"
+
+        let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
+        let ctx = ModelContext(container)
+        ctx.insert(CachedMetadataTable(serverID: 400, name: "SDRF Table", sampleCount: 4, version: "1", canEdit: true))
+        ctx.insert(CachedMetadataColumn(
+            serverID: 401,
+            metadataTableServerID: 400,
+            name: "characteristics[organism]",
+            type: "characteristics",
+            columnPosition: 0,
+            value: "Homo sapiens",
+            updatedAt: expectedTimestamp
+        ))
+        try ctx.save()
+
+        let token: @Sendable () -> String? = { nil }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1")!)
+        let columnSync = MetadataColumnSyncService(modelContainer: container, apiClient: apiClient, deviceToken: token)
+        let outbox = OutboxService(
+            modelContainer: container,
+            protocolSync: ProtocolSyncService(modelContainer: container, apiClient: apiClient, deviceToken: token),
+            sessionSync: SessionSyncService(modelContainer: container, apiClient: apiClient, deviceToken: token),
+            stepReagentSync: StepReagentSyncService(modelContainer: container, apiClient: apiClient, deviceToken: token),
+            stepAnnotationSync: StepAnnotationSyncService(modelContainer: container, apiClient: apiClient, deviceToken: token),
+            sessionAnnotationSync: SessionAnnotationSyncService(modelContainer: container, apiClient: apiClient, deviceToken: token),
+            inventorySync: InventorySyncService(modelContainer: container, apiClient: apiClient, deviceToken: token),
+            instrumentSync: InstrumentSyncService(modelContainer: container, apiClient: apiClient, deviceToken: token),
+            projectSync: ProjectSyncService(modelContainer: container, apiClient: apiClient, deviceToken: token),
+            instrumentJobSync: InstrumentJobSyncService(modelContainer: container, apiClient: apiClient, deviceToken: token),
+            metadataColumnSync: columnSync
+        )
+
+        let updates = [
+            BulkSampleValueUpdate(sampleIndex: 1, value: "Mus musculus"),
+            BulkSampleValueUpdate(sampleIndex: 2, value: "Mus musculus"),
+            BulkSampleValueUpdate(sampleIndex: 3, value: "Rattus norvegicus"),
+        ]
+        try await columnSync.applyLocalBulkSampleValueUpdates(columnServerID: 401, updates: updates)
+        try await outbox.enqueueBulkUpdateMetadataColumnValues(
+            columnServerID: 401,
+            tableServerID: 400,
+            updates: updates,
+            expectedUpdatedAt: expectedTimestamp
+        )
+
+        let payloadURL = root.appendingPathComponent("bulk-meta.payload")
+        let backupURL = root.appendingPathComponent("bulk-meta.cupcakebackup")
+        try NotebookBackupSnapshot.writeSupportedPayload(
+            from: sourceStoreURL,
+            to: payloadURL,
+            appVersion: "1.5.0",
+            attachmentContextKey: sourceContextKey
+        )
+        try NotebookBackupEnvelope.encrypt(from: payloadURL, to: backupURL, passphrase: "bulk-meta-passphrase")
+
+        let restoredDir = root.appendingPathComponent("restored", isDirectory: true)
+        let restored = try NotebookBackupRestore.restore(
+            from: backupURL,
+            passphrase: "bulk-meta-passphrase",
+            into: restoredDir
+        )
+
+        let pausedBulk = try #require(restored.metadata.pausedPendingOperations.first { $0.operation == "bulkUpdateMetadataColumnValues" })
+        let payloadData = try #require(pausedBulk.payloadBase64.flatMap { Data(base64Encoded: $0) })
+        let decodedPayload = try JSONDecoder().decode(BulkUpdateMetadataColumnValuesPayload.self, from: payloadData)
+        #expect(decodedPayload.columnServerID == 401)
+        #expect(decodedPayload.tableServerID == 400)
+        #expect(decodedPayload.expectedUpdatedAt == expectedTimestamp)
+        #expect(decodedPayload.updates == updates)
+
+        let restoredContainer = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)]
+        )
+        let restoredColumn = try #require(ModelContext(restoredContainer).fetch(FetchDescriptor<CachedMetadataColumn>()).first)
+        #expect(restoredColumn.modifiers.contains(MetadataColumnModifier(samples: "1-2", value: "Mus musculus")))
+        #expect(restoredColumn.modifiers.contains(MetadataColumnModifier(samples: "3", value: "Rattus norvegicus")))
     }
 }
