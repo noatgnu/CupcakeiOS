@@ -5,6 +5,11 @@ import CupcakeSync
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 struct MetadataTableDetailWindowID: Codable, Hashable {
     let namespaceID: UUID
@@ -95,7 +100,16 @@ struct MetadataTableDetailView: View {
     @State private var staffOnlyFilter: StaffOnlyFilter = .all
     @State private var columnFilter = ""
     @State private var needsAttentionOnly = false
-    @State private var selectedCell: MetadataGridCellSelection?
+    @State private var selectedRange: MetadataCellRange?
+    @State private var isRangeSelectionMode = false
+    @State private var spreadsheetSession = MetadataSpreadsheetSession()
+    @State private var isShowingFillSeriesSheet = false
+    @State private var fillSeriesConfig = MetadataFillSeriesConfig()
+    @State private var isShowingPastePreviewSheet = false
+    @State private var pasteRawTSV = ""
+    @State private var pasteOntologyLookupCache: [String: Bool] = [:]
+    @State private var isShowingTableFindReplaceSheet = false
+    @State private var tableFindReplaceScope: MetadataFindReplaceScope = .currentColumn
     @State private var expandedUniqueColumnIDs: Set<Int64> = []
     @State private var currentSampleIndex = 1
     @State private var overviewZoomStep = 0
@@ -141,6 +155,86 @@ struct MetadataTableDetailView: View {
 
     private var wideLayout: WideLayoutMode {
         WideLayoutMode(rawValue: wideLayoutRaw) ?? .grid
+    }
+
+    private var selectedCellBinding: Binding<MetadataGridCellSelection?> {
+        Binding(
+            get: {
+                guard let focus = selectedRange?.focus, columns.indices.contains(focus.columnIndex) else {
+                    return nil
+                }
+                return MetadataGridCellSelection(columnServerID: columns[focus.columnIndex].serverID, sampleIndex: focus.sampleIndex)
+            },
+            set: { newSelection in
+                guard let newSelection,
+                      let colIndex = columns.firstIndex(where: { $0.serverID == newSelection.columnServerID }) else {
+                    selectedRange = nil
+                    return
+                }
+                let coord = MetadataCellCoord(columnIndex: colIndex, sampleIndex: newSelection.sampleIndex)
+                selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+            }
+        )
+    }
+
+    private var activeColumnKey: String? {
+        guard let focus = selectedRange?.focus, columns.indices.contains(focus.columnIndex) else {
+            return columns.first.map { String($0.serverID) }
+        }
+        return String(columns[focus.columnIndex].serverID)
+    }
+
+    private func makeEditableColumns(_ source: [CachedMetadataColumn]) -> [MetadataEditableColumn] {
+        source.map { column in
+            MetadataEditableColumn(
+                id: String(column.serverID),
+                name: column.name,
+                displayName: column.displayName,
+                type: column.type,
+                value: column.value,
+                notApplicable: column.notApplicable,
+                notAvailable: column.notAvailable,
+                modifiers: column.modifiers.map { MetadataEditableModifier(samples: $0.samples, value: $0.value) },
+                mandatory: column.mandatory,
+                canEdit: canEditCell(column),
+                rules: rulesByColumnID[column.serverID] ?? MetadataEditorColumnRules.from(column: column)
+            )
+        }
+    }
+
+    private func makeSpreadsheetBackend() -> ServerMetadataSpreadsheetBackend {
+        ServerMetadataSpreadsheetBackend(
+            visibleColumns: columns,
+            allTableColumns: allTableColumns,
+            sampleCount: sampleCount,
+            rulesByColumnID: rulesByColumnID,
+            canEditColumn: canEditCell,
+            appSession: appSession,
+            modelContext: modelContext
+        )
+    }
+
+    private var pasteStartCoord: MetadataCellCoord {
+        if let range = selectedRange {
+            return MetadataCellCoord(
+                columnIndex: min(range.columnRange.lowerBound, max(0, columns.count - 1)),
+                sampleIndex: min(max(1, range.sampleRange.lowerBound), max(1, sampleCount))
+            )
+        }
+        return MetadataCellCoord(columnIndex: 0, sampleIndex: 1)
+    }
+
+    private var selectedRangeSummary: String? {
+        guard let range = selectedRange, !columns.isEmpty, sampleCount > 0 else { return nil }
+        let startCol = columns[min(range.columnRange.lowerBound, columns.count - 1)]
+        let endCol = columns[min(range.columnRange.upperBound, columns.count - 1)]
+        let colText = range.columnRange.count == 1
+            ? (startCol.displayName ?? startCol.name)
+            : "\(startCol.displayName ?? startCol.name) to \(endCol.displayName ?? endCol.name)"
+        let sampleText = range.sampleRange.count == 1
+            ? "Sample \(range.sampleRange.lowerBound)"
+            : "Samples \(range.sampleRange.lowerBound)-\(range.sampleRange.upperBound)"
+        return "\(colText) · \(sampleText)"
     }
 
     private var contextEditable: Bool {
@@ -285,7 +379,7 @@ struct MetadataTableDetailView: View {
                             conflictColumnIDs: status.conflict,
                             needsAttentionOnly: needsAttentionOnly,
                             canEditColumn: canEditCell,
-                            selectedCell: $selectedCell,
+                            selectedCell: selectedCellBinding,
                             expandedUniqueColumnIDs: $expandedUniqueColumnIDs,
                             onEditGroup: { column, indices in
                                 openCellEditor(column: column, sampleIndex: nil, sampleIndices: indices)
@@ -330,6 +424,7 @@ struct MetadataTableDetailView: View {
                 }
             } else {
                 wideFilterHeader
+                spreadsheetToolsBar
                 Divider()
                 if wideLayout == .grid {
                     MetadataEditorGridView(
@@ -340,10 +435,19 @@ struct MetadataTableDetailView: View {
                         pendingColumnIDs: status.pending,
                         conflictColumnIDs: status.conflict,
                         canEditColumn: canEditCell,
-                        selectedCell: $selectedCell,
+                        selectedRange: $selectedRange,
+                        isRangeSelectionMode: $isRangeSelectionMode,
                         onEditCell: { column, sampleIndex in
                             openCellEditor(column: column, sampleIndex: sampleIndex, sampleIndices: nil)
                         },
+                        onFillDown: { Task { await performFillDown() } },
+                        onOpenFillSeries: { openFillSeriesSheet() },
+                        onClearRange: { Task { await performClearRange() } },
+                        onCopyTSV: { copySelectionAsTSV() },
+                        onOpenPastePreview: { openPastePreviewSheet() },
+                        onOpenFindReplace: { openTableFindReplace(scope: .currentColumn) },
+                        onUndo: { Task { await performUndo() } },
+                        onRedo: { Task { await performRedo() } },
                         onOpenColumnSettings: { columnSettingsTarget = $0 },
                         onOpenColumnAutofill: { autofillTarget = $0 },
                         onOpenColumnFindReplace: { findReplaceTarget = $0 },
@@ -360,7 +464,7 @@ struct MetadataTableDetailView: View {
                             conflictColumnIDs: status.conflict,
                             needsAttentionOnly: needsAttentionOnly,
                             canEditColumn: canEditCell,
-                            selectedCell: $selectedCell,
+                            selectedCell: selectedCellBinding,
                             expandedUniqueColumnIDs: $expandedUniqueColumnIDs,
                             onEditGroup: { column, indices in
                                 openCellEditor(column: column, sampleIndex: nil, sampleIndices: indices)
@@ -537,9 +641,56 @@ struct MetadataTableDetailView: View {
                 column: target.column,
                 sampleIndex: target.sampleIndex,
                 sampleIndices: target.sampleIndices,
+                sampleCount: sampleCount,
                 jobServerID: jobServerID,
                 ontologyStore: ontologyStore
             )
+        }
+        .sheet(isPresented: $isShowingFillSeriesSheet) {
+            MetadataFillSeriesSheet(
+                rangeDescription: selectedRangeSummary ?? "Selected cells",
+                config: $fillSeriesConfig
+            ) { config in
+                Task { await performFillSeries(config: config) }
+            }
+        }
+        .sheet(isPresented: $isShowingPastePreviewSheet) {
+            let editableColumns = makeEditableColumns(columns)
+            MetadataTSVPastePreviewSheet(
+                rawTSV: $pasteRawTSV,
+                columns: editableColumns,
+                sampleCount: sampleCount,
+                startCoord: pasteStartCoord,
+                ontologyLookup: pasteOntologyLookupCache.isEmpty ? nil : { value, keys in
+                    let cacheKey = Self.pasteOntologyCacheKey(value: value, keys: keys)
+                    return pasteOntologyLookupCache[cacheKey] ?? true
+                },
+                onRefreshOntologyCache: { raw in
+                    await refreshPasteOntologyCache(rawTSV: raw, columns: editableColumns, startCoord: pasteStartCoord)
+                }
+            ) { patches in
+                Task { await applySpreadsheetPatches(patches, label: "Paste TSV", recordUndo: true) }
+            }
+        }
+        .sheet(isPresented: $isShowingTableFindReplaceSheet) {
+            MetadataTableFindReplaceSheet(
+                columns: makeEditableColumns(columns),
+                sampleCount: sampleCount,
+                currentColumnKey: activeColumnKey,
+                scope: $tableFindReplaceScope
+            ) { patches in
+                Task { await applySpreadsheetPatches(patches, label: "Find & Replace", recordUndo: true) }
+            }
+        }
+        .onChange(of: columns.map(\.serverID)) { oldIDs, newIDs in
+            selectedRange = MetadataSpreadsheetEngine.remapRange(selectedRange, from: oldIDs, to: newIDs)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .metadataColumnUndoableEdit)) { notification in
+            guard let payload = notification.object as? MetadataUndoableEditPayload,
+                  payload.metadataTableServerID == metadataTableServerID else {
+                return
+            }
+            spreadsheetSession.recordExternalEdit(label: payload.label, patches: [payload.patch])
         }
         .sheet(isPresented: $isShowingAddColumnSheet) {
             AddMetadataColumnSheet(tableServerID: metadataTableServerID, ontologyStore: ontologyStore) {
@@ -711,9 +862,185 @@ struct MetadataTableDetailView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("staffOnlyFilterPicker")
             }
+
+            phoneSpreadsheetToolsBar
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private var spreadsheetToolsBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if wideLayout == .grid {
+                    Toggle(isOn: $isRangeSelectionMode) {
+                        Label("Select Range", systemImage: "selection.pin.in.out")
+                    }
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("rangeSelectionModeButton")
+
+                    if isEditable {
+                        Button {
+                            Task { await performFillDown() }
+                        } label: {
+                            Label("Fill Down", systemImage: "arrow.down.to.line")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(selectedRange == nil || spreadsheetSession.isApplying)
+                        .accessibilityIdentifier("fillDownButton")
+
+                        Button {
+                            openFillSeriesSheet()
+                        } label: {
+                            Label("Fill Series", systemImage: "list.number")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(selectedRange == nil || spreadsheetSession.isApplying)
+                        .accessibilityIdentifier("fillSeriesButton")
+
+                        Button {
+                            Task { await performClearRange() }
+                        } label: {
+                            Label("Clear", systemImage: "eraser")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(selectedRange == nil || spreadsheetSession.isApplying)
+                        .accessibilityIdentifier("clearRangeButton")
+                    }
+                }
+
+                Button {
+                    copySelectionAsTSV()
+                } label: {
+                    Label("Copy TSV", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(columns.isEmpty || sampleCount <= 0)
+                .accessibilityIdentifier("copyTSVButton")
+
+                if isEditable {
+                    Button {
+                        openPastePreviewSheet()
+                    } label: {
+                        Label("Paste TSV", systemImage: "doc.on.clipboard")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(columns.isEmpty || sampleCount <= 0 || spreadsheetSession.isApplying)
+                    .accessibilityIdentifier("pasteTSVButton")
+
+                    Button {
+                        openTableFindReplace(scope: wideLayout == .grid ? .currentColumn : .wholeTable)
+                    } label: {
+                        Label("Find & Replace", systemImage: "text.magnifyingglass")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(columns.isEmpty || sampleCount <= 0 || spreadsheetSession.isApplying)
+                    .accessibilityIdentifier("tableFindReplaceButton")
+
+                    Button {
+                        Task { await performUndo() }
+                    } label: {
+                        Label("Undo", systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!spreadsheetSession.canUndo || spreadsheetSession.isApplying)
+                    .help(spreadsheetSession.undoLabel.map { "Undo \($0)" } ?? "Undo")
+                    .accessibilityIdentifier("metadataUndoButton")
+
+                    Button {
+                        Task { await performRedo() }
+                    } label: {
+                        Label("Redo", systemImage: "arrow.uturn.forward")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!spreadsheetSession.canRedo || spreadsheetSession.isApplying)
+                    .help(spreadsheetSession.redoLabel.map { "Redo \($0)" } ?? "Redo")
+                    .accessibilityIdentifier("metadataRedoButton")
+                }
+
+                if spreadsheetSession.isApplying {
+                    ProgressView()
+                        .controlSize(.small)
+                } else if let statusText = spreadsheetSession.statusMessage ?? selectedRangeSummary {
+                    Text(statusText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("spreadsheetStatusLabel")
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 6)
+        }
+    }
+
+    @ViewBuilder
+    private var phoneSpreadsheetToolsBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                if isEditable {
+                    Button {
+                        Task { await performUndo() }
+                    } label: {
+                        Label("Undo", systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!spreadsheetSession.canUndo || spreadsheetSession.isApplying)
+                    .accessibilityIdentifier("metadataUndoButton")
+
+                    Button {
+                        Task { await performRedo() }
+                    } label: {
+                        Label("Redo", systemImage: "arrow.uturn.forward")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!spreadsheetSession.canRedo || spreadsheetSession.isApplying)
+                    .accessibilityIdentifier("metadataRedoButton")
+
+                    Button {
+                        openTableFindReplace(scope: .wholeTable)
+                    } label: {
+                        Label("Find & Replace", systemImage: "text.magnifyingglass")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(columns.isEmpty || sampleCount <= 0 || spreadsheetSession.isApplying)
+                    .accessibilityIdentifier("tableFindReplaceButton")
+
+                    Button {
+                        openPastePreviewSheet()
+                    } label: {
+                        Label("Paste TSV", systemImage: "doc.on.clipboard")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(columns.isEmpty || sampleCount <= 0 || spreadsheetSession.isApplying)
+                    .accessibilityIdentifier("pasteTSVButton")
+                }
+
+                Button {
+                    copySelectionAsTSV()
+                } label: {
+                    Label("Copy TSV", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(columns.isEmpty || sampleCount <= 0)
+                .accessibilityIdentifier("copyTSVButton")
+            }
+        }
     }
 
     @ViewBuilder
@@ -818,11 +1145,196 @@ struct MetadataTableDetailView: View {
                 columnServerID: column.serverID,
                 sampleIndex: sampleIndex,
                 sampleIndices: sampleIndices,
+                sampleCount: sampleCount,
                 jobServerID: jobServerID
             )
         )
         #else
         editingCell = MetadataCellEditTarget(column: column, sampleIndex: sampleIndex, sampleIndices: sampleIndices)
+        #endif
+    }
+
+    private func openFillSeriesSheet() {
+        guard let range = selectedRange, !columns.isEmpty, sampleCount > 0 else { return }
+        let startColIdx = min(range.columnRange.lowerBound, columns.count - 1)
+        let startSample = min(max(1, range.sampleRange.lowerBound), sampleCount)
+        let seed = MetadataEditorEngine.resolvedValues(for: columns[startColIdx], sampleCount: sampleCount)[startSample] ?? ""
+        fillSeriesConfig = MetadataFillSeriesConfig.inferred(from: seed)
+        isShowingFillSeriesSheet = true
+    }
+
+    private func openPastePreviewSheet() {
+        pasteRawTSV = readClipboardString() ?? ""
+        isShowingPastePreviewSheet = true
+    }
+
+    private static func pasteOntologyCacheKey(value: String, keys: [String]) -> String {
+        "\(keys.joined(separator: "|"))::\(value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    }
+
+    private func refreshPasteOntologyCache(
+        rawTSV: String,
+        columns: [MetadataEditableColumn],
+        startCoord: MetadataCellCoord
+    ) async {
+        let matrix = MetadataSpreadsheetEngine.parseTSV(rawTSV)
+        guard !matrix.isEmpty else {
+            pasteOntologyLookupCache = [:]
+            return
+        }
+        var candidates: [(value: String, keys: [String])] = []
+        var seen = Set<String>()
+        var allKeys = Set<String>()
+        for (rowOffset, row) in matrix.enumerated() {
+            let targetSample = startCoord.sampleIndex + rowOffset
+            guard targetSample >= 1 && targetSample <= sampleCount else { continue }
+            for (colOffset, rawVal) in row.enumerated() {
+                let colIdx = startCoord.columnIndex + colOffset
+                guard columns.indices.contains(colIdx) else { continue }
+                let col = columns[colIdx]
+                guard col.canEdit else { continue }
+                let trimmed = rawVal.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.count >= 2, !trimmed.contains("NT="), !trimmed.contains("AC=") else { continue }
+                let keys = col.rules.effectiveOntologyKeys
+                guard col.rules.isOntologyColumn, !keys.isEmpty else { continue }
+                let key = Self.pasteOntologyCacheKey(value: trimmed, keys: keys)
+                if seen.insert(key).inserted {
+                    candidates.append((trimmed, keys))
+                    allKeys.formUnion(keys)
+                }
+                if candidates.count >= 50 { break }
+            }
+            if candidates.count >= 50 { break }
+        }
+        guard !candidates.isEmpty else {
+            pasteOntologyLookupCache = [:]
+            return
+        }
+        let service = OfflineOntologySearchService(modelContainer: ontologyStore)
+        var importedKeys = Set<String>()
+        for key in allKeys {
+            let probeA = (try? await service.search(text: "a", enabledTypeKeys: [key], matchType: .contains, limitPerType: 1))?[key] ?? []
+            if !probeA.isEmpty {
+                importedKeys.insert(key)
+                continue
+            }
+            let probeE = (try? await service.search(text: "e", enabledTypeKeys: [key], matchType: .contains, limitPerType: 1))?[key] ?? []
+            if !probeE.isEmpty {
+                importedKeys.insert(key)
+            }
+        }
+        guard !importedKeys.isEmpty else {
+            pasteOntologyLookupCache = [:]
+            return
+        }
+        var updated: [String: Bool] = [:]
+        for candidate in candidates {
+            let activeKeys = candidate.keys.filter { importedKeys.contains($0) }
+            guard !activeKeys.isEmpty else { continue }
+            let cacheKey = Self.pasteOntologyCacheKey(value: candidate.value, keys: candidate.keys)
+            let buckets = (try? await service.search(text: candidate.value, enabledTypeKeys: Set(activeKeys), matchType: .contains, limitPerType: 20)) ?? [:]
+            let matched = buckets.values.joined().contains { item in
+                switch item {
+                case .simpleTerm(let term):
+                    return term.title.caseInsensitiveCompare(candidate.value) == .orderedSame
+                        || term.accession?.caseInsensitiveCompare(candidate.value) == .orderedSame
+                case .taxonomy(let term):
+                    return term.scientificName.caseInsensitiveCompare(candidate.value) == .orderedSame
+                        || term.commonName?.caseInsensitiveCompare(candidate.value) == .orderedSame
+                case .chemicalCompound(let term):
+                    return term.name.caseInsensitiveCompare(candidate.value) == .orderedSame
+                        || term.id.caseInsensitiveCompare(candidate.value) == .orderedSame
+                case .subcellularLocation(let term):
+                    return term.title.caseInsensitiveCompare(candidate.value) == .orderedSame
+                        || term.accession?.caseInsensitiveCompare(candidate.value) == .orderedSame
+                case .unimod(let term):
+                    return term.name.caseInsensitiveCompare(candidate.value) == .orderedSame
+                        || term.accession?.caseInsensitiveCompare(candidate.value) == .orderedSame
+                }
+            }
+            updated[cacheKey] = matched
+        }
+        pasteOntologyLookupCache = updated
+    }
+
+    private func openTableFindReplace(scope: MetadataFindReplaceScope) {
+        tableFindReplaceScope = scope
+        isShowingTableFindReplaceSheet = true
+    }
+
+    private func copySelectionAsTSV() {
+        let backend = makeSpreadsheetBackend()
+        if let exported = spreadsheetSession.exportTSV(range: selectedRange, backend: backend) {
+            writeClipboardString(exported.tsv)
+        }
+    }
+
+    private func surfaceSessionErrorIfNeeded() {
+        if let message = spreadsheetSession.errorMessage {
+            errorMessage = message
+            isShowingError = true
+            spreadsheetSession.errorMessage = nil
+        }
+    }
+
+    private func performFillDown() async {
+        guard let range = selectedRange else { return }
+        await spreadsheetSession.fillDown(range: range, backend: makeSpreadsheetBackend())
+        surfaceSessionErrorIfNeeded()
+    }
+
+    private func performFillSeries(config: MetadataFillSeriesConfig) async {
+        guard let range = selectedRange else { return }
+        await spreadsheetSession.fillSeries(range: range, config: config, backend: makeSpreadsheetBackend())
+        surfaceSessionErrorIfNeeded()
+    }
+
+    private func performClearRange() async {
+        guard let range = selectedRange else { return }
+        await spreadsheetSession.clearRange(range: range, backend: makeSpreadsheetBackend())
+        surfaceSessionErrorIfNeeded()
+    }
+
+    private func performUndo() async {
+        await spreadsheetSession.undo(backend: makeSpreadsheetBackend())
+        surfaceSessionErrorIfNeeded()
+    }
+
+    private func performRedo() async {
+        await spreadsheetSession.redo(backend: makeSpreadsheetBackend())
+        surfaceSessionErrorIfNeeded()
+    }
+
+    @discardableResult
+    private func applySpreadsheetPatches(
+        _ patches: [MetadataColumnPatch],
+        label: String,
+        recordUndo: Bool
+    ) async -> Bool {
+        let ok = await spreadsheetSession.applyPatches(
+            patches,
+            label: label,
+            recordUndo: recordUndo,
+            backend: makeSpreadsheetBackend()
+        )
+        surfaceSessionErrorIfNeeded()
+        return ok
+    }
+
+    private func readClipboardString() -> String? {
+        #if os(macOS)
+        return NSPasteboard.general.string(forType: .string)
+        #else
+        return UIPasteboard.general.string
+        #endif
+    }
+
+    private func writeClipboardString(_ value: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
+        #else
+        UIPasteboard.general.string = value
         #endif
     }
 
@@ -994,5 +1506,150 @@ struct MetadataTableDetailView: View {
             pendingAsyncTaskCount = page.results.filter { !$0.isTerminal || $0.status == "FAILURE" }.count
         } catch {
         }
+    }
+}
+
+@MainActor
+private final class ServerMetadataSpreadsheetBackend: MetadataSpreadsheetEditBackend {
+    private let visibleColumns: [CachedMetadataColumn]
+    private let allTableColumns: [CachedMetadataColumn]
+    let sampleCount: Int
+    private let rulesByColumnID: [Int64: MetadataEditorColumnRules]
+    private let canEditColumn: (CachedMetadataColumn) -> Bool
+    private let appSession: AppSession
+    private let modelContext: ModelContext
+
+    init(
+        visibleColumns: [CachedMetadataColumn],
+        allTableColumns: [CachedMetadataColumn],
+        sampleCount: Int,
+        rulesByColumnID: [Int64: MetadataEditorColumnRules],
+        canEditColumn: @escaping (CachedMetadataColumn) -> Bool,
+        appSession: AppSession,
+        modelContext: ModelContext
+    ) {
+        self.visibleColumns = visibleColumns
+        self.allTableColumns = allTableColumns
+        self.sampleCount = sampleCount
+        self.rulesByColumnID = rulesByColumnID
+        self.canEditColumn = canEditColumn
+        self.appSession = appSession
+        self.modelContext = modelContext
+    }
+
+    func loadColumns() -> [MetadataEditableColumn] {
+        visibleColumns.map { column in
+            MetadataEditableColumn(
+                id: String(column.serverID),
+                name: column.name,
+                displayName: column.displayName,
+                type: column.type,
+                value: column.value,
+                notApplicable: column.notApplicable,
+                notAvailable: column.notAvailable,
+                modifiers: column.modifiers.map { MetadataEditableModifier(samples: $0.samples, value: $0.value) },
+                mandatory: column.mandatory,
+                canEdit: canEditColumn(column),
+                rules: rulesByColumnID[column.serverID] ?? MetadataEditorColumnRules.from(column: column)
+            )
+        }
+    }
+
+    func applySampleChanges(
+        toColumnKey columnKey: String,
+        changes: [MetadataSampleCellChange]
+    ) async -> MetadataColumnApplyOutcome {
+        guard let serverID = Int64(columnKey),
+              let column = allTableColumns.first(where: { $0.serverID == serverID }) else {
+            return .failed(message: "Column not found.")
+        }
+        let services = appSession.makeSyncServices()
+        let bulkUpdates = changes.map { BulkSampleValueUpdate(sampleIndex: $0.sampleIndex, value: $0.value) }
+        let bulkEntries = changes.map { BulkUpdateSampleValueEntry(sampleIndex: $0.sampleIndex, value: $0.value) }
+
+        if column.serverID < 0 || appSession.isForceOffline {
+            applyLocalBulkChanges(to: column, changes: changes)
+            try? await services.metadataColumnSync.applyLocalBulkSampleValueUpdates(
+                columnServerID: column.serverID,
+                updates: bulkUpdates
+            )
+            try? await services.outboxSync.enqueueBulkUpdateMetadataColumnValues(
+                columnServerID: column.serverID,
+                tableServerID: column.metadataTableServerID,
+                updates: bulkUpdates,
+                expectedUpdatedAt: column.updatedAt
+            )
+            return .applied(queuedOffline: true)
+        }
+
+        do {
+            let response = try await services.metadataColumnSync.bulkUpdateSampleValues(
+                columnServerID: column.serverID,
+                updates: bulkEntries,
+                expectedUpdatedAt: column.updatedAt
+            )
+            let dto = response.column
+            column.value = dto.value
+            column.notApplicable = dto.notApplicable
+            column.notAvailable = dto.notAvailable
+            column.modifiers = dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+            column.updatedAt = dto.updatedAt
+            return .applied(queuedOffline: false)
+        } catch let error as APIError {
+            if case .transport = error {
+                applyLocalBulkChanges(to: column, changes: changes)
+                try? await services.metadataColumnSync.applyLocalBulkSampleValueUpdates(
+                    columnServerID: column.serverID,
+                    updates: bulkUpdates
+                )
+                try? await services.outboxSync.enqueueBulkUpdateMetadataColumnValues(
+                    columnServerID: column.serverID,
+                    tableServerID: column.metadataTableServerID,
+                    updates: bulkUpdates,
+                    expectedUpdatedAt: column.updatedAt
+                )
+                return .applied(queuedOffline: true)
+            } else if case let .http(status, _) = error, status == 409 {
+                if let latest = try? await services.metadataColumnSync.refreshColumnFromServer(columnServerID: column.serverID) {
+                    column.value = latest.value
+                    column.notApplicable = latest.notApplicable
+                    column.notAvailable = latest.notAvailable
+                    column.modifiers = latest.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+                    column.updatedAt = latest.updatedAt
+                }
+                return .failed(message: "Column \(column.displayName ?? column.name) changed on the server. The latest values are now shown.")
+            }
+            return .failed(message: error.userFacingMessage)
+        } catch MetadataColumnSyncError.noDeviceToken {
+            applyLocalBulkChanges(to: column, changes: changes)
+            try? await services.metadataColumnSync.applyLocalBulkSampleValueUpdates(
+                columnServerID: column.serverID,
+                updates: bulkUpdates
+            )
+            try? await services.outboxSync.enqueueBulkUpdateMetadataColumnValues(
+                columnServerID: column.serverID,
+                tableServerID: column.metadataTableServerID,
+                updates: bulkUpdates,
+                expectedUpdatedAt: column.updatedAt
+            )
+            return .applied(queuedOffline: true)
+        } catch {
+            return .failed(message: error.userFacingMessage)
+        }
+    }
+
+    func save() async -> String? {
+        do {
+            try modelContext.save()
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    private func applyLocalBulkChanges(to column: CachedMetadataColumn, changes: [MetadataSampleCellChange]) {
+        let existing = column.modifiers.map { MetadataEditableModifier(samples: $0.samples, value: $0.value) }
+        let updated = MetadataSpreadsheetEngine.applyChangesToModifiers(existing: existing, changes: changes)
+        column.modifiers = updated.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
     }
 }

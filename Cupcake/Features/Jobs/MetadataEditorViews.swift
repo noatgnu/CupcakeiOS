@@ -1,5 +1,8 @@
 import CupcakeModels
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 struct MetadataGridCellSelection: Equatable, Hashable {
     let columnServerID: Int64
@@ -14,8 +17,17 @@ struct MetadataEditorGridView: View {
     let pendingColumnIDs: Set<Int64>
     let conflictColumnIDs: Set<Int64>
     let canEditColumn: (CachedMetadataColumn) -> Bool
-    @Binding var selectedCell: MetadataGridCellSelection?
+    @Binding var selectedRange: MetadataCellRange?
+    @Binding var isRangeSelectionMode: Bool
     let onEditCell: (CachedMetadataColumn, Int) -> Void
+    let onFillDown: () -> Void
+    let onOpenFillSeries: () -> Void
+    let onClearRange: () -> Void
+    let onCopyTSV: () -> Void
+    let onOpenPastePreview: () -> Void
+    let onOpenFindReplace: () -> Void
+    let onUndo: () -> Void
+    let onRedo: () -> Void
     let onOpenColumnSettings: (CachedMetadataColumn) -> Void
     let onOpenColumnAutofill: (CachedMetadataColumn) -> Void
     let onOpenColumnFindReplace: (CachedMetadataColumn) -> Void
@@ -79,7 +91,7 @@ struct MetadataEditorGridView: View {
                             Section {
                                 ForEach(1...sampleCount, id: \.self) { sampleIndex in
                                     HStack(spacing: 0) {
-                                        ForEach(columns) { column in
+                                        ForEach(Array(columns.enumerated()), id: \.element.id) { colIndex, column in
                                             let value = resolvedByColumn[column.serverID]?[sampleIndex] ?? ""
                                             let editable = canEditColumn(column)
                                             let rules = rulesByColumnID[column.serverID] ?? MetadataEditorColumnRules.from(column: column)
@@ -92,16 +104,17 @@ struct MetadataEditorGridView: View {
                                                 hasSyncConflict: conflictColumnIDs.contains(column.serverID),
                                                 rules: rules
                                             )
-                                            let isSelected = selectedCell == MetadataGridCellSelection(
-                                                columnServerID: column.serverID,
-                                                sampleIndex: sampleIndex
-                                            )
+                                            let coord = MetadataCellCoord(columnIndex: colIndex, sampleIndex: sampleIndex)
+                                            let isFocus = selectedRange?.focus == coord
+                                            let isInRange = selectedRange?.contains(columnIndex: colIndex, sampleIndex: sampleIndex) ?? false
                                             gridCellButton(
                                                 column: column,
+                                                columnIndex: colIndex,
                                                 sampleIndex: sampleIndex,
                                                 evaluation: eval,
                                                 editable: editable,
-                                                isSelected: isSelected
+                                                isFocus: isFocus,
+                                                isInRange: isInRange
                                             )
                                         }
                                     }
@@ -118,14 +131,89 @@ struct MetadataEditorGridView: View {
                 }
             }
             .focusable(true)
-            .onKeyPress(.return) {
-                guard let selectedCell,
-                      let column = columns.first(where: { $0.serverID == selectedCell.columnServerID }),
-                      canEditColumn(column) else {
+            .onKeyPress(phases: .down) { press in
+                let extend = press.modifiers.contains(.shift)
+                if press.modifiers.contains(.command) {
+                    switch press.characters.lowercased() {
+                    case "c":
+                        onCopyTSV()
+                        return .handled
+                    case "v":
+                        onOpenPastePreview()
+                        return .handled
+                    case "d":
+                        onFillDown()
+                        return .handled
+                    case "f":
+                        onOpenFindReplace()
+                        return .handled
+                    case "z":
+                        if extend {
+                            onRedo()
+                        } else {
+                            onUndo()
+                        }
+                        return .handled
+                    default:
+                        break
+                    }
+                }
+                switch press.key {
+                case .upArrow:
+                    selectedRange = MetadataSpreadsheetEngine.moveSelection(
+                        current: selectedRange, direction: .up, extendSelection: extend,
+                        columnCount: columns.count, sampleCount: sampleCount
+                    )
+                    return .handled
+                case .downArrow:
+                    selectedRange = MetadataSpreadsheetEngine.moveSelection(
+                        current: selectedRange, direction: .down, extendSelection: extend,
+                        columnCount: columns.count, sampleCount: sampleCount
+                    )
+                    return .handled
+                case .leftArrow:
+                    selectedRange = MetadataSpreadsheetEngine.moveSelection(
+                        current: selectedRange, direction: .left, extendSelection: extend,
+                        columnCount: columns.count, sampleCount: sampleCount
+                    )
+                    return .handled
+                case .rightArrow:
+                    selectedRange = MetadataSpreadsheetEngine.moveSelection(
+                        current: selectedRange, direction: .right, extendSelection: extend,
+                        columnCount: columns.count, sampleCount: sampleCount
+                    )
+                    return .handled
+                case .tab:
+                    selectedRange = MetadataSpreadsheetEngine.moveSelection(
+                        current: selectedRange, direction: extend ? .tabBackward : .tabForward, extendSelection: false,
+                        columnCount: columns.count, sampleCount: sampleCount
+                    )
+                    return .handled
+                case .return:
+                    guard let focus = selectedRange?.focus,
+                          columns.indices.contains(focus.columnIndex) else {
+                        return .ignored
+                    }
+                    let column = columns[focus.columnIndex]
+                    guard canEditColumn(column) else { return .ignored }
+                    onEditCell(column, focus.sampleIndex)
+                    return .handled
+                case .delete, .deleteForward:
+                    if selectedRange != nil {
+                        onClearRange()
+                        return .handled
+                    }
+                    return .ignored
+                case .escape:
+                    if let focus = selectedRange?.focus {
+                        selectedRange = MetadataCellRange(anchor: focus, focus: focus)
+                        isRangeSelectionMode = false
+                        return .handled
+                    }
+                    return .ignored
+                default:
                     return .ignored
                 }
-                onEditCell(column, selectedCell.sampleIndex)
-                return .handled
             }
             .accessibilityIdentifier("metadataEditorGridView")
         }
@@ -198,15 +286,31 @@ struct MetadataEditorGridView: View {
     @ViewBuilder
     private func gridCellButton(
         column: CachedMetadataColumn,
+        columnIndex: Int,
         sampleIndex: Int,
         evaluation: MetadataCellEvaluation,
         editable: Bool,
-        isSelected: Bool
+        isFocus: Bool,
+        isInRange: Bool
     ) -> some View {
+        let coord = MetadataCellCoord(columnIndex: columnIndex, sampleIndex: sampleIndex)
         Button {
-            selectedCell = MetadataGridCellSelection(columnServerID: column.serverID, sampleIndex: sampleIndex)
-            if editable {
-                onEditCell(column, sampleIndex)
+            #if os(macOS)
+            let isShiftHeld = NSEvent.modifierFlags.contains(.shift)
+            #else
+            let isShiftHeld = false
+            #endif
+            if isShiftHeld || isRangeSelectionMode {
+                if let current = selectedRange {
+                    selectedRange = current.extended(to: coord)
+                } else {
+                    selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+                }
+            } else {
+                selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+                if editable {
+                    onEditCell(column, sampleIndex)
+                }
             }
         } label: {
             HStack(spacing: 4) {
@@ -224,10 +328,16 @@ struct MetadataEditorGridView: View {
             }
             .padding(.horizontal, 8)
             .frame(width: dataColumnWidth, height: rowHeight, alignment: .leading)
-            .background(evaluation.state == .filled || evaluation.state == .emptyOptional ? Color.clear : evaluation.state.fillColor)
+            .background(
+                isInRange
+                    ? Color.accentColor.opacity(isFocus ? 0.2 : 0.12)
+                    : (evaluation.state == .filled || evaluation.state == .emptyOptional ? Color.clear : evaluation.state.fillColor)
+            )
             .overlay {
-                if isSelected {
+                if isFocus {
                     Rectangle().stroke(Color.accentColor, lineWidth: 2)
+                } else if isInRange {
+                    Rectangle().stroke(Color.accentColor.opacity(0.65), lineWidth: 1)
                 } else if evaluation.state == .emptyRequired || evaluation.state == .invalid || evaluation.state == .syncConflict {
                     Rectangle().stroke(evaluation.state.displayColor.opacity(0.8), lineWidth: 1)
                 }
@@ -237,7 +347,78 @@ struct MetadataEditorGridView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!editable)
+        .disabled(!editable && !isRangeSelectionMode)
+        .contextMenu {
+            if editable {
+                Button {
+                    selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+                    onEditCell(column, sampleIndex)
+                } label: {
+                    Label("Edit Value", systemImage: "pencil")
+                }
+            }
+            Button {
+                if let current = selectedRange {
+                    selectedRange = current.extended(to: coord)
+                } else {
+                    selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+                }
+            } label: {
+                Label("Extend Selection Here", systemImage: "selection.pin.in.out")
+            }
+            Button {
+                selectedRange = MetadataCellRange(
+                    anchor: MetadataCellCoord(columnIndex: columnIndex, sampleIndex: 1),
+                    focus: MetadataCellCoord(columnIndex: columnIndex, sampleIndex: sampleCount)
+                )
+            } label: {
+                Label("Select Column Samples", systemImage: "arrow.up.and.down.text.horizontal")
+            }
+            if editable {
+                Divider()
+                Button {
+                    if selectedRange == nil || !(selectedRange?.contains(columnIndex: columnIndex, sampleIndex: sampleIndex) ?? false) {
+                        selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+                    }
+                    onFillDown()
+                } label: {
+                    Label("Fill Down", systemImage: "arrow.down.to.line")
+                }
+                Button {
+                    if selectedRange == nil || !(selectedRange?.contains(columnIndex: columnIndex, sampleIndex: sampleIndex) ?? false) {
+                        selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+                    }
+                    onOpenFillSeries()
+                } label: {
+                    Label("Fill Series…", systemImage: "list.number")
+                }
+                Button(role: .destructive) {
+                    if selectedRange == nil || !(selectedRange?.contains(columnIndex: columnIndex, sampleIndex: sampleIndex) ?? false) {
+                        selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+                    }
+                    onClearRange()
+                } label: {
+                    Label("Clear Selection", systemImage: "eraser")
+                }
+            }
+            Divider()
+            Button {
+                if selectedRange == nil || !(selectedRange?.contains(columnIndex: columnIndex, sampleIndex: sampleIndex) ?? false) {
+                    selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+                }
+                onCopyTSV()
+            } label: {
+                Label("Copy TSV", systemImage: "doc.on.doc")
+            }
+            if editable {
+                Button {
+                    selectedRange = MetadataCellRange(anchor: coord, focus: coord)
+                    onOpenPastePreview()
+                } label: {
+                    Label("Paste TSV…", systemImage: "doc.on.clipboard")
+                }
+            }
+        }
         .accessibilityLabel("\(column.displayName ?? column.name), sample \(sampleIndex), \(evaluation.value.isEmpty ? "empty" : evaluation.value), \(evaluation.state.label)")
         .accessibilityHint(evaluation.validationError ?? (editable ? "Opens value editor" : "Locked"))
         .accessibilityIdentifier("metadataTableCell_\(column.name)_\(sampleIndex)")

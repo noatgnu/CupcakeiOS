@@ -25,6 +25,16 @@ enum UnimodMapping {
     }
 }
 
+extension Notification.Name {
+    static let metadataColumnUndoableEdit = Notification.Name("metadataColumnUndoableEdit")
+}
+
+struct MetadataUndoableEditPayload {
+    let metadataTableServerID: Int64
+    let label: String
+    let patch: MetadataColumnPatch
+}
+
 struct MetadataCellEditTarget: Identifiable {
     let column: CachedMetadataColumn
     let sampleIndex: Int?
@@ -49,6 +59,7 @@ struct MetadataValueEditWindowID: Codable, Hashable {
     let columnServerID: Int64
     let sampleIndex: Int?
     let sampleIndices: [Int]?
+    let sampleCount: Int
     let jobServerID: Int64?
 
     init(
@@ -56,12 +67,14 @@ struct MetadataValueEditWindowID: Codable, Hashable {
         columnServerID: Int64,
         sampleIndex: Int? = nil,
         sampleIndices: [Int]? = nil,
+        sampleCount: Int = 0,
         jobServerID: Int64? = nil
     ) {
         self.namespaceID = namespaceID
         self.columnServerID = columnServerID
         self.sampleIndex = sampleIndex
         self.sampleIndices = sampleIndices
+        self.sampleCount = sampleCount
         self.jobServerID = jobServerID
     }
 }
@@ -83,6 +96,7 @@ struct MetadataValueEditWindowContent: View {
                 column: column,
                 sampleIndex: windowID.sampleIndex,
                 sampleIndices: windowID.sampleIndices,
+                sampleCount: windowID.sampleCount,
                 jobServerID: windowID.jobServerID,
                 ontologyStore: ontologyStore
             )
@@ -104,6 +118,7 @@ struct MetadataValueEditSheet: View {
     let column: CachedMetadataColumn
     let sampleIndex: Int?
     let sampleIndices: [Int]?
+    let sampleCount: Int
     let jobServerID: Int64?
     let ontologyStore: ModelContainer
 
@@ -138,12 +153,14 @@ struct MetadataValueEditSheet: View {
         column: CachedMetadataColumn,
         sampleIndex: Int? = nil,
         sampleIndices: [Int]? = nil,
+        sampleCount: Int = 0,
         jobServerID: Int64?,
         ontologyStore: ModelContainer
     ) {
         self.column = column
         self.sampleIndex = sampleIndex
         self.sampleIndices = sampleIndices
+        self.sampleCount = sampleCount
         self.jobServerID = jobServerID
         self.ontologyStore = ontologyStore
         let seedSample = sampleIndex ?? sampleIndices?.first
@@ -796,6 +813,41 @@ struct MetadataValueEditSheet: View {
         let services = appSession.makeSyncServices()
         let newValue = valueToSave
         let targetIndices = effectiveSampleIndices
+        let resolvedBefore: [Int: String]
+        let patchIndices: [Int]
+        if let targetIndices, !targetIndices.isEmpty {
+            let maxIdx = max(sampleCount, targetIndices.max() ?? 0)
+            resolvedBefore = MetadataEditorEngine.resolvedValues(for: column, sampleCount: maxIdx)
+            patchIndices = targetIndices
+        } else if sampleCount > 0 {
+            resolvedBefore = MetadataEditorEngine.resolvedValues(for: column, sampleCount: sampleCount)
+            let overridden = Set(column.modifiers.flatMap { SampleIndexTextParser.parse($0.samples) })
+            patchIndices = (1...sampleCount).filter { !overridden.contains($0) }
+        } else {
+            resolvedBefore = [:]
+            patchIndices = []
+        }
+
+        func emitUndoableEdit() {
+            guard !patchIndices.isEmpty else { return }
+            var beforeChanges: [MetadataSampleCellChange] = []
+            var afterChanges: [MetadataSampleCellChange] = []
+            for idx in patchIndices {
+                let oldVal = resolvedBefore[idx] ?? ""
+                if oldVal != newValue {
+                    beforeChanges.append(MetadataSampleCellChange(sampleIndex: idx, value: oldVal))
+                    afterChanges.append(MetadataSampleCellChange(sampleIndex: idx, value: newValue))
+                }
+            }
+            guard !afterChanges.isEmpty else { return }
+            let patch = MetadataColumnPatch(columnKey: String(column.serverID), before: beforeChanges, after: afterChanges)
+            let payload = MetadataUndoableEditPayload(
+                metadataTableServerID: column.metadataTableServerID,
+                label: "Edit \(column.displayName ?? column.name)",
+                patch: patch
+            )
+            NotificationCenter.default.post(name: .metadataColumnUndoableEdit, object: payload)
+        }
 
         if let targetIndices, targetIndices.count > 1 {
             let bulkUpdates = targetIndices.map { BulkSampleValueUpdate(sampleIndex: $0, value: newValue) }
@@ -812,6 +864,7 @@ struct MetadataValueEditSheet: View {
                     updates: bulkUpdates,
                     expectedUpdatedAt: column.updatedAt
                 )
+                emitUndoableEdit()
                 closeEditor()
                 return
             }
@@ -828,6 +881,7 @@ struct MetadataValueEditSheet: View {
                 column.modifiers = dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
                 column.updatedAt = dto.updatedAt
                 try? modelContext.save()
+                emitUndoableEdit()
                 closeEditor()
             } catch let error as APIError {
                 if case .transport = error {
@@ -842,6 +896,7 @@ struct MetadataValueEditSheet: View {
                         updates: bulkUpdates,
                         expectedUpdatedAt: column.updatedAt
                     )
+                    emitUndoableEdit()
                     closeEditor()
                 } else if case let .http(status, _) = error, status == 409 {
                     if let latest = try? await services.metadataColumnSync.refreshColumnFromServer(columnServerID: column.serverID) {
@@ -870,6 +925,7 @@ struct MetadataValueEditSheet: View {
                     updates: bulkUpdates,
                     expectedUpdatedAt: column.updatedAt
                 )
+                emitUndoableEdit()
                 closeEditor()
             } catch {
                 errorMessage = error.userFacingMessage
@@ -898,6 +954,7 @@ struct MetadataValueEditSheet: View {
                 valueType: valueType,
                 expectedUpdatedAt: column.updatedAt
             )
+            emitUndoableEdit()
             closeEditor()
             return
         }
@@ -925,6 +982,7 @@ struct MetadataValueEditSheet: View {
             column.modifiers = dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
             column.updatedAt = dto.updatedAt
             try? modelContext.save()
+            emitUndoableEdit()
             closeEditor()
         } catch let error as APIError {
             if case .transport = error {
@@ -943,6 +1001,7 @@ struct MetadataValueEditSheet: View {
                     valueType: valueType,
                     expectedUpdatedAt: column.updatedAt
                 )
+                emitUndoableEdit()
                 closeEditor()
             } else if case let .http(status, _) = error, status == 409 {
                 if let latest = try? await services.metadataColumnSync.refreshColumnFromServer(columnServerID: column.serverID) {
@@ -975,6 +1034,7 @@ struct MetadataValueEditSheet: View {
                 valueType: valueType,
                 expectedUpdatedAt: column.updatedAt
             )
+            emitUndoableEdit()
             closeEditor()
         } catch {
             errorMessage = error.userFacingMessage

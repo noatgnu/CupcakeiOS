@@ -24,6 +24,28 @@ struct MetadataEditorColumnRules: Equatable, Sendable {
     let customAccessionFormat: String?
     let customSpecialValues: [String]
 
+    init(
+        ontologyType: String? = nil,
+        ontologyOptions: [String] = [],
+        inputType: String? = nil,
+        units: [String] = [],
+        possibleDefaultValues: [String] = [],
+        validators: [MetadataValidatorSpec] = [],
+        customPattern: String? = nil,
+        customAccessionFormat: String? = nil,
+        customSpecialValues: [String] = []
+    ) {
+        self.ontologyType = ontologyType
+        self.ontologyOptions = ontologyOptions
+        self.inputType = inputType
+        self.units = units
+        self.possibleDefaultValues = possibleDefaultValues
+        self.validators = validators
+        self.customPattern = customPattern
+        self.customAccessionFormat = customAccessionFormat
+        self.customSpecialValues = customSpecialValues
+    }
+
     var isOntologyColumn: Bool {
         if let ontologyType, !ontologyType.isEmpty { return true }
         if !ontologyOptions.isEmpty { return true }
