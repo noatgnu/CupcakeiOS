@@ -17,10 +17,16 @@ struct MetadataTableDetailWindowContent: View {
     let ontologyStore: ModelContainer
 
     @Query private var metadataTables: [CachedMetadataTable]
+    @Query private var jobs: [CachedInstrumentJob]
 
     private var table: CachedMetadataTable? {
         guard let windowID else { return nil }
         return metadataTables.first { $0.serverID == windowID.metadataTableServerID }
+    }
+
+    private var job: CachedInstrumentJob? {
+        guard let jobClientID = windowID?.jobClientID else { return nil }
+        return jobs.first { $0.clientID == jobClientID }
     }
 
     var body: some View {
@@ -31,10 +37,12 @@ struct MetadataTableDetailWindowContent: View {
                     sampleCount: table.sampleCount,
                     canEdit: table.canEdit,
                     jobServerID: windowID.jobServerID,
+                    canEditStaffOnlyColumns: job?.canEditStaffOnlyColumns ?? (windowID.jobClientID == nil),
                     ontologyStore: ontologyStore
                 )
                 .closableWindowToolbar(id: "metadata-table-detail")
             }
+            .tutorialOverlayHost(showsCompletionDialog: false)
         } else {
             ContentUnavailableView("Metadata Table Not Found", systemImage: "tablecells")
         }
@@ -46,6 +54,7 @@ struct MetadataTableDetailView: View {
     let sampleCount: Int
     let canEdit: Bool
     let jobServerID: Int64?
+    var canEditStaffOnlyColumns: Bool = true
     let ontologyStore: ModelContainer
 
     @Environment(AppSession.self) private var appSession
@@ -53,6 +62,7 @@ struct MetadataTableDetailView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.namespaceID) private var namespaceID
     @Query private var allColumns: [CachedMetadataColumn]
+    @Query private var cachedSamplePools: [CachedSamplePool]
 
     private enum ViewMode: String, CaseIterable, Identifiable {
         case list = "List"
@@ -60,15 +70,25 @@ struct MetadataTableDetailView: View {
         var id: String { rawValue }
     }
 
+    private enum StaffOnlyFilter: String, CaseIterable {
+        case all = "All"
+        case user = "User"
+        case staff = "Staff"
+    }
+
     private static let pageSizes = [10, 25, 50, 100]
 
     @State private var viewMode: ViewMode = .table
+    @State private var staffOnlyFilter: StaffOnlyFilter = .all
     @State private var columnFilter = ""
     @State private var pageSize = 10
     @State private var currentPage = 1
     @State private var samplePools: [SamplePoolDTO] = []
     @State private var isLoadingPools = false
     @State private var editingCell: MetadataCellEditTarget?
+    @State private var isShowingAddColumnSheet = false
+    @State private var isShowingNewSamplePoolSheet = false
+    @State private var editingSamplePool: CachedSamplePool?
     @State private var columnSettingsTarget: CachedMetadataColumn?
     @State private var autofillTarget: CachedMetadataColumn?
     @State private var findReplaceTarget: CachedMetadataColumn?
@@ -93,8 +113,20 @@ struct MetadataTableDetailView: View {
     }
 
     private var columns: [CachedMetadataColumn] {
-        allTableColumns
+        let staffFiltered: [CachedMetadataColumn]
+        switch staffOnlyFilter {
+        case .all: staffFiltered = allTableColumns
+        case .user: staffFiltered = allTableColumns.filter { !$0.staffOnly }
+        case .staff: staffFiltered = allTableColumns.filter { $0.staffOnly }
+        }
+        return staffFiltered
             .filter { columnFilter.isEmpty || ($0.displayName ?? $0.name).localizedCaseInsensitiveContains(columnFilter) }
+    }
+
+    private var sortedCachedSamplePools: [CachedSamplePool] {
+        cachedSamplePools
+            .filter { $0.metadataTableServerID == metadataTableServerID }
+            .sorted { $0.poolName < $1.poolName }
     }
 
     private var totalPages: Int {
@@ -120,7 +152,8 @@ struct MetadataTableDetailView: View {
     }
 
     private func canEditCell(_ column: CachedMetadataColumn) -> Bool {
-        isEditable && !column.readonly
+        guard isEditable, !column.readonly else { return false }
+        return !column.staffOnly || canEditStaffOnlyColumns
     }
 
     var body: some View {
@@ -135,15 +168,28 @@ struct MetadataTableDetailView: View {
                 .accessibilityIdentifier("metadataTableViewModePicker")
                 TextField("Filter columns", text: $columnFilter)
                     .accessibilityIdentifier("metadataTableColumnFilterField")
+                if allTableColumns.contains(where: \.staffOnly) {
+                    Picker("Show", selection: $staffOnlyFilter) {
+                        ForEach(StaffOnlyFilter.allCases, id: \.self) { filter in
+                            Text(filter.rawValue).tag(filter)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("staffOnlyFilterPicker")
+                }
+                if isEditable {
+                    Button("Add Column") {
+                        isShowingAddColumnSheet = true
+                    }
+                    .accessibilityIdentifier("addMetadataColumnButton")
+                }
             }
             if viewMode == .list {
                 listModeContent
             } else {
                 tableModeContent
             }
-            if !samplePools.isEmpty {
-                samplePoolsSection
-            }
+            samplePoolsSection
         }
         .formStyle(.grouped)
         .navigationTitle("Metadata Table")
@@ -242,7 +288,7 @@ struct MetadataTableDetailView: View {
                 .help("Async Tasks")
             }
         }
-        .alert("Couldn't load sample pools", isPresented: $isShowingError) {
+        .alert("Error", isPresented: $isShowingError) {
             Button("OK") {}
         } message: {
             Text(errorMessage ?? "")
@@ -277,8 +323,15 @@ struct MetadataTableDetailView: View {
         .sheet(item: $editingCell) { target in
             MetadataValueEditSheet(column: target.column, sampleIndex: target.sampleIndex, jobServerID: jobServerID, ontologyStore: ontologyStore)
         }
+        .sheet(isPresented: $isShowingAddColumnSheet) {
+            AddMetadataColumnSheet(tableServerID: metadataTableServerID, ontologyStore: ontologyStore) {
+                await refreshColumns(reportErrors: false)
+            }
+        }
         .sheet(item: $columnSettingsTarget) { column in
-            MetadataColumnSettingsSheet(column: column.asDTO) { _ in }
+            MetadataColumnSettingsSheet(column: column.asDTO) { _ in
+                await refreshColumns(reportErrors: false)
+            }
         }
         .sheet(item: $autofillTarget) { column in
             MetadataColumnAutofillSheet(
@@ -287,17 +340,23 @@ struct MetadataTableDetailView: View {
                 sampleCount: sampleCount,
                 allColumns: columns.map(\.asDTO)
             ) {
-                await refreshColumns()
+                await refreshColumns(reportErrors: false)
             }
         }
         .sheet(item: $findReplaceTarget) { column in
             ColumnFindReplaceSheet(column: column.asDTO) {
-                await refreshColumns()
+                await refreshColumns(reportErrors: false)
             }
         }
+        .sheet(isPresented: $isShowingNewSamplePoolSheet) {
+            SamplePoolEditSheet(metadataTableServerID: metadataTableServerID, sampleCount: sampleCount)
+        }
+        .sheet(item: $editingSamplePool) { pool in
+            SamplePoolEditSheet(metadataTableServerID: pool.metadataTableServerID, sampleCount: sampleCount, existingPool: pool)
+        }
         .task {
-            await refreshColumns()
-            await loadPools()
+            await refreshColumns(reportErrors: false)
+            await loadPools(reportErrors: false)
         }
         .task {
             await refreshAsyncTaskAttentionCount()
@@ -341,6 +400,7 @@ struct MetadataTableDetailView: View {
                                         Image(systemName: "lock.shield")
                                             .font(.caption2)
                                             .foregroundStyle(.orange)
+                                            .accessibilityIdentifier("staffOnlyBadge_\(column.name)")
                                     }
                                     if column.ontologyType != nil {
                                         Image(systemName: "list.bullet.rectangle")
@@ -361,6 +421,7 @@ struct MetadataTableDetailView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .disabled(!canEditCell(column))
                         .accessibilityIdentifier("metadataTableListRow_\(column.name)")
                         Spacer()
                         Menu {
@@ -382,6 +443,14 @@ struct MetadataTableDetailView: View {
                                 Label("Find & Replace", systemImage: "text.magnifyingglass")
                             }
                             .accessibilityIdentifier("metadataTableColumnFindReplaceMenuItem_\(column.name)")
+                            if isEditable {
+                                Button(role: .destructive) {
+                                    Task { await removeColumn(column) }
+                                } label: {
+                                    Label("Delete Column", systemImage: "trash")
+                                }
+                                .accessibilityIdentifier("metadataTableColumnDeleteMenuItem_\(column.name)")
+                            }
                         } label: {
                             Image(systemName: "ellipsis.circle")
                                 .accessibleTapTarget()
@@ -391,8 +460,10 @@ struct MetadataTableDetailView: View {
                         .help("Column Actions")
                     }
                     .accessibilityActions {
-                        Button("Edit Value") {
-                            openCellEditor(column: column, sampleIndex: nil)
+                        if canEditCell(column) {
+                            Button("Edit Value") {
+                                openCellEditor(column: column, sampleIndex: nil)
+                            }
                         }
                         Button("Column Settings") {
                             columnSettingsTarget = column
@@ -402,6 +473,11 @@ struct MetadataTableDetailView: View {
                         }
                         Button("Find & Replace") {
                             findReplaceTarget = column
+                        }
+                        if isEditable {
+                            Button("Delete Column", role: .destructive) {
+                                Task { await removeColumn(column) }
+                            }
                         }
                     }
                     .swipeActions(edge: .leading) {
@@ -420,6 +496,10 @@ struct MetadataTableDetailView: View {
                         .tint(.purple)
                         .accessibilityIdentifier("metadataTableColumnAutofillButton_\(column.name)")
                     }
+                    .deleteDisabled(!isEditable)
+                }
+                .onDelete { offsets in
+                    Task { await removeColumns(at: offsets) }
                 }
             }
         }
@@ -509,9 +589,43 @@ struct MetadataTableDetailView: View {
     @ViewBuilder
     private var samplePoolsSection: some View {
         Section("Sample Pools") {
+            ForEach(sortedCachedSamplePools) { pool in
+                Button {
+                    editingSamplePool = pool
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(pool.poolName)
+                                .foregroundStyle(.primary)
+                            if pool.isReference {
+                                Text("· Reference")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Text("\(pool.totalSamples) sample(s)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(!isEditable)
+                .deleteDisabled(!isEditable)
+                .accessibilityIdentifier("samplePoolRow_\(pool.poolName)")
+            }
+            .onDelete { offsets in
+                Task { await deleteSamplePools(at: offsets) }
+            }
+            if isEditable {
+                Button("New Sample Pool") {
+                    isShowingNewSamplePoolSheet = true
+                }
+                .disabled(sampleCount < 1)
+                .accessibilityIdentifier("newSamplePoolButton")
+            }
             if isLoadingPools {
                 ProgressView()
-            } else {
+            } else if !samplePools.isEmpty {
                 ScrollView(.horizontal) {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                         GridRow {
@@ -547,26 +661,61 @@ struct MetadataTableDetailView: View {
     }
 
     private func openCellEditor(column: CachedMetadataColumn, sampleIndex: Int?) {
-        if PlatformWindowPreference.prefersSeparateWindow {
-            openWindow(id: "metadata-value-editor", value: MetadataValueEditWindowID(namespaceID: namespaceID, columnServerID: column.serverID, sampleIndex: sampleIndex, jobServerID: jobServerID))
-        } else {
-            editingCell = MetadataCellEditTarget(column: column, sampleIndex: sampleIndex)
-        }
+        #if os(macOS)
+        openWindow(id: "metadata-value-editor", value: MetadataValueEditWindowID(namespaceID: namespaceID, columnServerID: column.serverID, sampleIndex: sampleIndex, jobServerID: jobServerID))
+        #else
+        editingCell = MetadataCellEditTarget(column: column, sampleIndex: sampleIndex)
+        #endif
     }
 
-    private func loadPools() async {
-        isLoadingPools = true
-        defer { isLoadingPools = false }
+    private func deleteSamplePools(at offsets: IndexSet) async {
+        let poolsToRemove = offsets.map { sortedCachedSamplePools[$0] }
         do {
             let services = appSession.makeSyncServices()
-            samplePools = try await services.samplePoolSync.fetchDetail(metadataTableServerID: metadataTableServerID)
+            for pool in poolsToRemove {
+                try await services.samplePoolSync.delete(serverID: pool.serverID)
+            }
+            await loadPools(reportErrors: false)
         } catch {
             errorMessage = error.userFacingMessage
             isShowingError = true
         }
     }
 
-    private func refreshColumns() async {
+    private func removeColumns(at offsets: IndexSet) async {
+        let columnsToRemove = offsets.map { columns[$0] }
+        for column in columnsToRemove {
+            await removeColumn(column)
+        }
+    }
+
+    private func removeColumn(_ column: CachedMetadataColumn) async {
+        do {
+            let services = appSession.makeSyncServices()
+            try await services.metadataColumnSync.removeColumn(tableServerID: metadataTableServerID, columnServerID: column.serverID)
+            await refreshColumns(reportErrors: false)
+        } catch {
+            errorMessage = error.userFacingMessage
+            isShowingError = true
+        }
+    }
+
+    private func loadPools(reportErrors: Bool = true) async {
+        isLoadingPools = true
+        defer { isLoadingPools = false }
+        let services = appSession.makeSyncServices()
+        try? await services.samplePoolSync.refetch(metadataTableServerID: metadataTableServerID)
+        do {
+            samplePools = try await services.samplePoolSync.fetchDetail(metadataTableServerID: metadataTableServerID)
+        } catch {
+            if reportErrors {
+                errorMessage = error.userFacingMessage
+                isShowingError = true
+            }
+        }
+    }
+
+    private func refreshColumns(reportErrors: Bool = true) async {
         do {
             let services = appSession.makeSyncServices()
             let detail = try await services.metadataTableSync.fetchDetail(tableServerID: metadataTableServerID)
@@ -599,8 +748,10 @@ struct MetadataTableDetailView: View {
             }
             try modelContext.save()
         } catch {
-            errorMessage = error.userFacingMessage
-            isShowingError = true
+            if reportErrors {
+                errorMessage = error.userFacingMessage
+                isShowingError = true
+            }
         }
     }
 
@@ -685,7 +836,6 @@ struct MetadataTableDetailView: View {
             let page = try await services.asyncTaskSync.fetchAll(limit: 100)
             pendingAsyncTaskCount = page.results.filter { !$0.isTerminal || $0.status == "FAILURE" }.count
         } catch {
-            // Leave the last known count as-is; this is a best-effort indicator, not a source of truth.
         }
     }
 }

@@ -29,7 +29,7 @@
     {
       "id": "set-organism",
       "title": "Fill in the organism",
-      "body": "The characteristics[organism] column is still empty. Select it, enter Homo sapiens, and save.",
+      "body": "Tap Open Editor to open the metadata editor, select characteristics[organism], enter Homo sapiens, and save.",
       "completion": {
         "kind": "recordExists",
         "entity": "metadata_columns",

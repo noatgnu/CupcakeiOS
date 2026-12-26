@@ -3,6 +3,9 @@ import CupcakeNetworking
 import CupcakeSync
 import SwiftData
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct JobDetailWindowID: Codable, Hashable {
     let namespaceID: UUID
@@ -39,37 +42,22 @@ struct JobDetailView: View {
     @Query private var metadataColumns: [CachedMetadataColumn]
     @Query private var jobAnnotations: [CachedInstrumentJobAnnotation]
     @Query private var instrumentUsages: [CachedInstrumentUsage]
-    @Query private var samplePools: [CachedSamplePool]
 
     @State private var isSubmitting = false
     @State private var errorMessage: String?
     @State private var isShowingError = false
     @State private var isShowingCreateMetadataSheet = false
-    @State private var isShowingNewTemplateSheet = false
     @State private var isShowingBookInstrumentSheet = false
     @State private var isShowingStaffAssignmentSheet = false
-    @State private var editingCell: MetadataCellEditTarget?
     @State private var isLoadingBookings = false
-    @State private var isShowingAddColumnSheet = false
-    @State private var columnSettingsTarget: CachedMetadataColumn?
-    @State private var isShowingFullTableView = false
-    @State private var isShowingNewSamplePoolSheet = false
-    @State private var editingSamplePool: CachedSamplePool?
-    @State private var staffOnlyFilter: StaffOnlyFilter = .all
-    @State private var columnSearchText = ""
-    @State private var isGridPreviewExpanded = true
+    @State private var isShowingFullScreenMetadataEditor = false
+    @State private var isShowingPushedMetadataEditor = false
     @State private var funderText = ""
     @State private var labGroupSearchText = ""
     @State private var isChangingLabGroup = false
     @State private var costCenterText = ""
     @State private var isSavingJobDetails = false
     @State private var isSavingProject = false
-
-    private enum StaffOnlyFilter: String, CaseIterable {
-        case all = "All"
-        case user = "User"
-        case staff = "Staff"
-    }
 
     private var job: CachedInstrumentJob? {
         jobs.first(where: { $0.clientID == jobClientID })
@@ -123,42 +111,12 @@ struct JobDetailView: View {
             .sorted { $0.columnPosition < $1.columnPosition }
     }
 
-    private var filteredColumns: [CachedMetadataColumn] {
-        let staffFiltered: [CachedMetadataColumn]
-        switch staffOnlyFilter {
-        case .all: staffFiltered = sortedColumns
-        case .user: staffFiltered = sortedColumns.filter { !$0.staffOnly }
-        case .staff: staffFiltered = sortedColumns.filter { $0.staffOnly }
-        }
-        guard !columnSearchText.isEmpty else { return staffFiltered }
-        return staffFiltered.filter { ($0.displayName ?? $0.name).localizedCaseInsensitiveContains(columnSearchText) }
-    }
-
     private var canEditStaffOnlyColumns: Bool {
         job?.canEditStaffOnlyColumns ?? false
     }
 
     private var isLocked: Bool {
         !appSession.isEditableInContext(serverID: job?.serverID)
-    }
-
-    private func canEditCell(_ column: CachedMetadataColumn) -> Bool {
-        guard !isLocked, let metadataTable, metadataTable.canEdit, !column.readonly else { return false }
-        return !column.staffOnly || canEditStaffOnlyColumns
-    }
-
-    private func resolvedValue(column: CachedMetadataColumn, sampleIndex: Int) -> String {
-        if let modifier = column.modifiers.first(where: { SampleIndexTextParser.parse($0.samples).contains(sampleIndex) }) {
-            return modifier.value
-        }
-        return column.value ?? ""
-    }
-
-    private var sortedSamplePools: [CachedSamplePool] {
-        guard let tableServerID = metadataTable?.serverID else { return [] }
-        return samplePools
-            .filter { $0.metadataTableServerID == tableServerID }
-            .sorted { $0.poolName < $1.poolName }
     }
 
     private var canSubmit: Bool {
@@ -299,161 +257,36 @@ struct JobDetailView: View {
                 }
                 Section("Metadata Table") {
                     if let metadataTable {
-                        LabeledContent("Name", value: metadataTable.name)
-                        LabeledContent("Samples", value: "\(metadataTable.sampleCount)")
+                        let summary = MetadataTableSummary.compute(
+                            tableName: metadataTable.name,
+                            sampleCount: metadataTable.sampleCount,
+                            columns: sortedColumns
+                        )
+                        LabeledContent("Name", value: summary.tableName)
+                            .accessibilityIdentifier("metadataSummaryTableName")
+                        LabeledContent("Samples", value: "\(summary.sampleCount)")
+                            .accessibilityIdentifier("metadataSummarySamples")
+                        LabeledContent("Columns", value: "\(summary.columnCount)")
+                            .accessibilityIdentifier("metadataSummaryColumns")
+                        LabeledContent("Required Empty Cells") {
+                            Text("\(summary.emptyRequiredCells)")
+                                .foregroundStyle(summary.emptyRequiredCells > 0 ? .orange : .secondary)
+                        }
+                        .accessibilityIdentifier("metadataSummaryRequiredEmpty")
+                        LabeledContent("Staff-Only Columns", value: "\(summary.staffOnlyCount)")
+                            .accessibilityIdentifier("metadataSummaryStaffOnly")
                         Button {
-                            openFullTableView(metadataTable: metadataTable)
+                            openMetadataEditor(metadataTable: metadataTable)
                         } label: {
-                            Label("Open Full Table View", systemImage: "tablecells")
+                            Label("Open Editor", systemImage: "tablecells")
                         }
-                        .accessibilityIdentifier("openFullMetadataTableViewButton")
-                        if sortedColumns.count > 5 {
-                            TextField("Search columns", text: $columnSearchText)
-                                .accessibilityIdentifier("jobMetadataColumnSearchField")
-                        }
-                        if sortedColumns.contains(where: \.staffOnly) {
-                            Picker("Show", selection: $staffOnlyFilter) {
-                                ForEach(StaffOnlyFilter.allCases, id: \.self) { filter in
-                                    Text(filter.rawValue).tag(filter)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .accessibilityIdentifier("staffOnlyFilterPicker")
-                        }
-                        ForEach(filteredColumns) { column in
-                            Button {
-                                openCellEditor(column: column, sampleIndex: nil)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 4) {
-                                        Text(column.displayName ?? column.name)
-                                            .foregroundStyle(.primary)
-                                        if column.staffOnly {
-                                            Image(systemName: "lock.shield")
-                                                .font(.caption2)
-                                                .foregroundStyle(.orange)
-                                                .accessibilityIdentifier("staffOnlyBadge_\(column.name)")
-                                        }
-                                        if column.mandatory {
-                                            Image(systemName: "asterisk")
-                                                .font(.caption2)
-                                                .foregroundStyle(.red)
-                                        }
-                                        if column.readonly {
-                                            Image(systemName: "lock")
-                                                .font(.caption2)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    if let value = column.value, !value.isEmpty {
-                                        Text(value)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!canEditCell(column))
-                            .accessibilityIdentifier("metadataColumnRow_\(column.name)")
-                            .swipeActions(edge: .leading) {
-                                if !isLocked {
-                                    Button {
-                                        columnSettingsTarget = column
-                                    } label: {
-                                        Label("Settings", systemImage: "gearshape")
-                                    }
-                                    .tint(.gray)
-                                    .accessibilityIdentifier("columnSettingsButton_\(column.name)")
-                                }
-                            }
-                            .contextMenu {
-                                if !isLocked {
-                                    Button {
-                                        columnSettingsTarget = column
-                                    } label: {
-                                        Label("Settings", systemImage: "gearshape")
-                                    }
-                                    .accessibilityIdentifier("columnSettingsMenuButton_\(column.name)")
-                                }
-                            }
-                            .accessibilityActions {
-                                if canEditCell(column) {
-                                    Button("Edit Value") {
-                                        openCellEditor(column: column, sampleIndex: nil)
-                                    }
-                                }
-                                if !isLocked {
-                                    Button("Column Settings") {
-                                        columnSettingsTarget = column
-                                    }
-                                    Button("Delete Column", role: .destructive) {
-                                        if let idx = filteredColumns.firstIndex(where: { $0.id == column.id }) {
-                                            Task { await removeColumns(at: IndexSet(integer: idx)) }
-                                        }
-                                    }
-                                }
-                            }
-                            .deleteDisabled(isLocked)
-                        }
-                        .onDelete { offsets in
-                            Task { await removeColumns(at: offsets) }
-                        }
-                        if metadataTable.canEdit, !isLocked {
-                            Button("Add Column") {
-                                isShowingAddColumnSheet = true
-                            }
-                            .accessibilityIdentifier("addMetadataColumnButton")
-                        }
-                        if metadataTable.sampleCount > 0, !filteredColumns.isEmpty {
-                            DisclosureGroup("Sample Grid Preview", isExpanded: $isGridPreviewExpanded) {
-                                metadataGrid(sampleCount: metadataTable.sampleCount)
-                            }
-                            .accessibilityIdentifier("metadataGridPreviewDisclosure")
-                        }
+                        .accessibilityIdentifier("openMetadataEditorButton")
                     } else {
                         Button("Create from Template") {
                             isShowingCreateMetadataSheet = true
                         }
                         .disabled(!canCreateMetadataTable)
                         .accessibilityIdentifier("createMetadataFromTemplateButton")
-                    }
-                }
-                if let metadataTable {
-                    Section("Sample Pools") {
-                        ForEach(sortedSamplePools) { pool in
-                            Button {
-                                editingSamplePool = pool
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack {
-                                        Text(pool.poolName)
-                                            .foregroundStyle(.primary)
-                                        if pool.isReference {
-                                            Text("· Reference")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Text("\(pool.totalSamples) sample(s)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isLocked)
-                            .deleteDisabled(isLocked)
-                            .accessibilityIdentifier("samplePoolRow_\(pool.poolName)")
-                        }
-                        .onDelete { offsets in
-                            Task { await deleteSamplePools(at: offsets) }
-                        }
-                        Button("New Sample Pool") {
-                            isShowingNewSamplePoolSheet = true
-                        }
-                        .disabled(metadataTable.sampleCount < 1 || isLocked)
-                        .accessibilityIdentifier("newSamplePoolButton")
                     }
                 }
                 Section("Bookings") {
@@ -528,22 +361,8 @@ struct JobDetailView: View {
                 )
             }
         }
-        .sheet(item: $editingCell) { target in
-            MetadataValueEditSheet(column: target.column, sampleIndex: target.sampleIndex, jobServerID: job?.serverID, ontologyStore: ontologyStore)
-        }
-        .sheet(isPresented: $isShowingAddColumnSheet) {
-            if let tableServerID = metadataTable?.serverID {
-                AddMetadataColumnSheet(tableServerID: tableServerID, ontologyStore: ontologyStore) {
-                    await refreshMetadataTable()
-                }
-            }
-        }
-        .sheet(item: $columnSettingsTarget) { column in
-            MetadataColumnSettingsSheet(column: column.asDTO) { _ in
-                await refreshMetadataTable()
-            }
-        }
-        .sheet(isPresented: $isShowingFullTableView) {
+        #if os(iOS)
+        .fullScreenCover(isPresented: $isShowingFullScreenMetadataEditor) {
             if let metadataTable {
                 NavigationStack {
                     MetadataTableDetailView(
@@ -551,32 +370,37 @@ struct JobDetailView: View {
                         sampleCount: metadataTable.sampleCount,
                         canEdit: metadataTable.canEdit,
                         jobServerID: job?.serverID,
+                        canEditStaffOnlyColumns: canEditStaffOnlyColumns,
                         ontologyStore: ontologyStore
                     )
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { isShowingFullTableView = false }
+                            Button("Done") { isShowingFullScreenMetadataEditor = false }
+                                .accessibilityIdentifier("doneButton_metadata-table-detail")
                         }
                     }
                 }
+                .tutorialOverlayHost(showsCompletionDialog: false)
             }
         }
-        .sheet(isPresented: $isShowingNewSamplePoolSheet) {
+        .navigationDestination(isPresented: $isShowingPushedMetadataEditor) {
             if let metadataTable {
-                SamplePoolEditSheet(metadataTableServerID: metadataTable.serverID, sampleCount: metadataTable.sampleCount)
+                MetadataTableDetailView(
+                    metadataTableServerID: metadataTable.serverID,
+                    sampleCount: metadataTable.sampleCount,
+                    canEdit: metadataTable.canEdit,
+                    jobServerID: job?.serverID,
+                    canEditStaffOnlyColumns: canEditStaffOnlyColumns,
+                    ontologyStore: ontologyStore
+                )
             }
         }
-        .sheet(item: $editingSamplePool) { pool in
-            SamplePoolEditSheet(metadataTableServerID: pool.metadataTableServerID, sampleCount: metadataTable?.sampleCount ?? 0, existingPool: pool)
-        }
+        #endif
         .task(id: job?.serverID) {
             await loadBookings()
             if job?.serverID != nil, metadataTable == nil {
                 await refreshMetadataTable()
             }
-        }
-        .task(id: metadataTable?.serverID) {
-            await refreshSamplePools()
         }
         .task(id: job?.clientID) {
             funderText = job?.funder ?? ""
@@ -600,95 +424,24 @@ struct JobDetailView: View {
         _ = try? await appSession.makeSyncServices().instrumentJobSync.refreshMetadataTable(jobServerID: serverID, jobClientID: jobClientID)
     }
 
-    private func refreshSamplePools() async {
-        guard let tableServerID = metadataTable?.serverID else { return }
-        try? await appSession.makeSyncServices().samplePoolSync.refetch(metadataTableServerID: tableServerID)
-    }
-
-    private func deleteSamplePools(at offsets: IndexSet) async {
-        let poolsToRemove = offsets.map { sortedSamplePools[$0] }
-        do {
-            let services = appSession.makeSyncServices()
-            for pool in poolsToRemove {
-                try await services.samplePoolSync.delete(serverID: pool.serverID)
-            }
-        } catch {
-            errorMessage = error.userFacingMessage
-            isShowingError = true
-        }
-    }
-
-    private func openCellEditor(column: CachedMetadataColumn, sampleIndex: Int?) {
-        if PlatformWindowPreference.prefersSeparateWindow {
-            openWindow(id: "metadata-value-editor", value: MetadataValueEditWindowID(namespaceID: namespaceID, columnServerID: column.serverID, sampleIndex: sampleIndex, jobServerID: job?.serverID))
+    private func openMetadataEditor(metadataTable: CachedMetadataTable) {
+        #if os(macOS)
+        openWindow(
+            id: "metadata-table-detail",
+            value: MetadataTableDetailWindowID(
+                namespaceID: namespaceID,
+                metadataTableServerID: metadataTable.serverID,
+                jobClientID: jobClientID,
+                jobServerID: job?.serverID
+            )
+        )
+        #elseif os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            isShowingFullScreenMetadataEditor = true
         } else {
-            editingCell = MetadataCellEditTarget(column: column, sampleIndex: sampleIndex)
+            isShowingPushedMetadataEditor = true
         }
-    }
-
-    private func openFullTableView(metadataTable: CachedMetadataTable) {
-        if PlatformWindowPreference.prefersSeparateWindow {
-            openWindow(id: "metadata-table-detail", value: MetadataTableDetailWindowID(namespaceID: namespaceID, metadataTableServerID: metadataTable.serverID, jobClientID: jobClientID, jobServerID: job?.serverID))
-        } else {
-            isShowingFullTableView = true
-        }
-    }
-
-    @ViewBuilder
-    private func metadataGrid(sampleCount: Int) -> some View {
-        ScrollView(.horizontal) {
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                GridRow {
-                    Text("Sample")
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
-                    ForEach(filteredColumns) { column in
-                        Text(column.displayName ?? column.name)
-                            .font(.caption.bold())
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Divider().gridCellUnsizedAxes(.horizontal)
-                ForEach(1...sampleCount, id: \.self) { sampleIndex in
-                    GridRow {
-                        Text("\(sampleIndex)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ForEach(filteredColumns) { column in
-                            let cellValue = resolvedValue(column: column, sampleIndex: sampleIndex)
-                            Button {
-                                openCellEditor(column: column, sampleIndex: sampleIndex)
-                            } label: {
-                                Text(cellValue.isEmpty ? "-" : cellValue)
-                                    .font(.caption)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(minWidth: 80, alignment: .leading)
-                                    .accessibleTapTarget()
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!canEditCell(column))
-                            .accessibilityIdentifier("metadataCell_\(column.name)_\(sampleIndex)")
-                        }
-                    }
-                }
-            }
-            .padding(.vertical, 4)
-        }
-    }
-
-    private func removeColumns(at offsets: IndexSet) async {
-        guard let tableServerID = metadataTable?.serverID else { return }
-        let columnsToRemove = offsets.map { filteredColumns[$0] }
-        do {
-            let services = appSession.makeSyncServices()
-            for column in columnsToRemove {
-                try await services.metadataColumnSync.removeColumn(tableServerID: tableServerID, columnServerID: column.serverID)
-            }
-            await refreshMetadataTable()
-        } catch {
-            errorMessage = error.userFacingMessage
-            isShowingError = true
-        }
+        #endif
     }
 
     private enum Action {

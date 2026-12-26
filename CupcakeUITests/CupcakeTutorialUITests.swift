@@ -929,8 +929,33 @@ final class CupcakeTutorialUITests: XCTestCase {
         jobRow.press()
 
         XCTAssertTrue(waitForStepTitle("Fill in the organism", in: app))
-        let organismRow = app.buttons["metadataColumnRow_characteristics[organism]"].firstMatch
+        let openEditorButton = app.buttons["openMetadataEditorButton"].firstMatch
+        scrollUntilHittable(openEditorButton, in: app)
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10))
+        openEditorButton.press()
+
+        #if os(macOS)
+        let tableWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-table-detail", "Metadata Table")).firstMatch
+        XCTAssertTrue(tableWindow.waitForExistence(timeout: 10))
+        let listSegment = firstExisting(
+            tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["List"],
+            tableWindow.buttons["List"]
+        )
+        if listSegment.waitForExistence(timeout: 5) {
+            listSegment.press()
+        }
+        let organismRow = tableWindow.buttons["metadataTableListRow_characteristics[organism]"].firstMatch
+        #else
+        let listSegment = firstExisting(
+            app.segmentedControls["metadataTableViewModePicker"].buttons["List"],
+            app.buttons["List"]
+        )
+        if listSegment.waitForExistence(timeout: 5) {
+            listSegment.press()
+        }
+        let organismRow = app.buttons["metadataTableListRow_characteristics[organism]"].firstMatch
         scrollUntilHittable(organismRow, in: app)
+        #endif
         XCTAssertTrue(organismRow.waitForExistence(timeout: 10))
         organismRow.press()
 
@@ -945,6 +970,20 @@ final class CupcakeTutorialUITests: XCTestCase {
         valueField.press()
         valueField.typeText("Homo sapiens")
         saveMetadataValue(in: editor, app: app)
+
+        #if os(macOS)
+        let closeTableButton = tableWindow.buttons["_XCUI:CloseWindow"]
+        if closeTableButton.waitForExistence(timeout: 5) {
+            closeTableButton.click()
+        }
+        #else
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let doneButton = app.descendants(matching: .any).matching(identifier: "doneButton_metadata-table-detail").firstMatch
+            if doneButton.waitForExistence(timeout: 5) {
+                doneButton.press()
+            }
+        }
+        #endif
 
         XCTAssertTrue(waitForStepTitle("Favourites and SDRF export", in: app))
         let finishButton = app.buttons["tutorialNextButton"].firstMatch

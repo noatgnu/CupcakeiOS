@@ -157,7 +157,15 @@ final class CupcakeManualStepsUITests: XCTestCase {
         XCTAssertTrue(waitForTextAppearing(fixture.projectName, in: app, timeout: 10))
         captureScreenshot(lineup: "steps-ios", name: "job-project-assignment", caption: "The job belongs to the same project as the session.", in: app)
 
-        let column = app.buttons["metadataColumnRow_\(fixture.columnName)"]
+        let openEditor = app.buttons["openMetadataEditorButton"]
+        scrollDownUntilVisible(openEditor, in: app)
+        XCTAssertTrue(openEditor.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(openEditor)
+        let listSegment = app.segmentedControls["metadataTableViewModePicker"].buttons["List"]
+        if listSegment.waitForExistence(timeout: 5) {
+            waitUntilHittableAndTap(listSegment)
+        }
+        let column = app.buttons["metadataTableListRow_\(fixture.columnName)"]
         scrollDownUntilVisible(column, in: app)
         XCTAssertTrue(column.waitForExistence(timeout: 10))
         waitUntilHittableAndTap(column)
@@ -1436,26 +1444,36 @@ final class CupcakeManualStepsUITests: XCTestCase {
         captureScreenshot(lineup: "steps-ios", name: "job-06-create-table", caption: "Creating the metadata table from a template with 13 samples.", in: app)
 
         waitUntilHittableAndTap(app.buttons["createMetadataTableButton"])
-        let openFullTable = app.buttons["openFullMetadataTableViewButton"]
+        let openEditor = app.buttons["openMetadataEditorButton"]
         Thread.sleep(forTimeInterval: 2.0)
-        scrollDownUntilVisible(openFullTable, in: app)
-        XCTAssertTrue(openFullTable.waitForExistence(timeout: 15))
+        scrollDownUntilVisible(openEditor, in: app)
+        XCTAssertTrue(openEditor.waitForExistence(timeout: 15))
 
         importCanonicalSDRFIntoLatestJobTable()
 
-        scrollDownUntilVisible(openFullTable, in: app)
-        waitUntilHittableAndTap(openFullTable)
+        scrollDownUntilVisible(openEditor, in: app)
+        waitUntilHittableAndTap(openEditor)
         let exportMenu = app.descendants(matching: .any).matching(identifier: "exportMenu").firstMatch
         XCTAssertTrue(exportMenu.waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 1.5)
-        captureScreenshot(lineup: "steps-ios", name: "job-07-metadata-populated", caption: "The full metadata table view showing the populated SDRF sample rows.", in: app)
+        captureScreenshot(lineup: "steps-ios", name: "job-07-metadata-populated", caption: "The metadata editor showing the populated SDRF sample rows.", in: app)
 
         waitUntilHittableAndTap(exportMenu)
         Thread.sleep(forTimeInterval: 0.4)
         captureScreenshot(lineup: "steps-ios", name: "job-08-export-menu", caption: "Exporting the metadata table as an Excel spreadsheet or SDRF file.", in: app)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         Thread.sleep(forTimeInterval: 0.4)
-        dismissTopSheet(in: app)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let doneButton = app.descendants(matching: .any).matching(identifier: "doneButton_metadata-table-detail").firstMatch
+            if doneButton.waitForExistence(timeout: 5) {
+                waitUntilHittableAndTap(doneButton)
+            }
+        } else {
+            let backButton = app.navigationBars.buttons.element(boundBy: 0)
+            if backButton.waitForExistence(timeout: 5) {
+                waitUntilHittableAndTap(backButton)
+            }
+        }
 
         let submitButton = app.buttons["submitJobButton"]
         scrollUpUntilVisible(submitButton, in: app)

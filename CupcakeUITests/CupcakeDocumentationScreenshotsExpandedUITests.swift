@@ -111,12 +111,12 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
         XCTAssertTrue(waitForTextAppearing("Translational Oncology Lab", in: app, timeout: 15))
         captureScreenshot(name: "jobs-detail", caption: "A job's funding, lab group, staff assignment, and metadata table.", in: app)
 
-        let openFullTable = app.buttons["openFullMetadataTableViewButton"]
-        scrollDownUntilVisible(openFullTable, in: app)
-        if openFullTable.exists, openFullTable.isHittable {
-            waitUntilHittableAndTap(openFullTable)
+        let openEditor = app.buttons["openMetadataEditorButton"]
+        scrollDownUntilVisible(openEditor, in: app)
+        if openEditor.exists, openEditor.isHittable {
+            waitUntilHittableAndTap(openEditor)
             let exportMenu = app.descendants(matching: .any).matching(identifier: "exportMenu").firstMatch
-            XCTAssertTrue(exportMenu.waitForExistence(timeout: 15), "Metadata table view should open")
+            XCTAssertTrue(exportMenu.waitForExistence(timeout: 15), "Metadata table editor should open")
             Thread.sleep(forTimeInterval: 0.8)
             captureScreenshot(name: "jobs-metadata-table", caption: "Reviewing and editing a job's sample metadata table.", wholeScreen: true, in: app)
 
@@ -136,16 +136,16 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
             #else
             if UIDevice.current.userInterfaceIdiom == .pad {
                 let doneButton = app.descendants(matching: .any).matching(identifier: "doneButton_metadata-table-detail").firstMatch
-                XCTAssertTrue(doneButton.waitForExistence(timeout: 5), "The Metadata Table window should offer Done on iPad")
+                XCTAssertTrue(doneButton.waitForExistence(timeout: 5), "The Metadata Table editor should offer Done on iPad")
                 waitUntilHittableAndTap(doneButton, timeout: 5)
                 if !doneButton.waitForNonExistence(timeout: 2) {
                     waitUntilHittableAndTap(doneButton, timeout: 5)
                 }
-                XCTAssertTrue(doneButton.waitForNonExistence(timeout: 5), "The Metadata Table window should close")
+                XCTAssertTrue(doneButton.waitForNonExistence(timeout: 5), "The Metadata Table editor should close")
             } else {
-                let doneButton = app.buttons["Done"]
-                if doneButton.waitForExistence(timeout: 3) {
-                    waitUntilHittableAndTap(doneButton, timeout: 5)
+                let backButton = app.navigationBars.buttons.element(boundBy: 0)
+                if backButton.waitForExistence(timeout: 3) {
+                    waitUntilHittableAndTap(backButton, timeout: 5)
                 }
             }
             #endif

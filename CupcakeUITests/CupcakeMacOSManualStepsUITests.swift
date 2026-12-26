@@ -432,8 +432,20 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         XCTAssertTrue(waitForTextAppearing(fixture.projectName, in: app, timeout: 10))
         captureScreenshot(lineup: "steps-macos", name: "job-project-assignment", caption: "The job belongs to the same project as the session.", in: app)
 
-        let column = app.buttons["metadataColumnRow_\(fixture.columnName)"]
-        scrollDetailDown(untilVisible: column, in: app)
+        let openEditor = app.buttons["openMetadataEditorButton"]
+        scrollDetailDown(untilVisible: openEditor, in: app)
+        XCTAssertTrue(openEditor.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(openEditor)
+
+        let tableWindow = app.windows.matching(NSPredicate(
+            format: "identifier CONTAINS %@ OR title == %@", "metadata-table-detail", "Metadata Table"
+        )).firstMatch
+        XCTAssertTrue(tableWindow.waitForExistence(timeout: 10))
+        let listSegment = tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["List"]
+        if listSegment.waitForExistence(timeout: 5) {
+            listSegment.click()
+        }
+        let column = tableWindow.buttons["metadataTableListRow_\(fixture.columnName)"]
         XCTAssertTrue(column.waitForExistence(timeout: 10))
         waitUntilHittableAndTap(column)
 
@@ -455,7 +467,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         XCTAssertTrue(waitForTextAppearing(fixture.suggestedValue, in: app, timeout: 10))
         let savedValue = try await fixture.savedValue()
         XCTAssertEqual(savedValue, fixture.suggestedValue)
-        captureScreenshot(lineup: "steps-macos", name: "job-project-suggestion-saved", caption: "The job metadata shows the organism value after saving.", in: app)
+        captureScreenshot(lineup: "steps-macos", name: "job-project-suggestion-saved", caption: "The job metadata shows the organism value after saving.", window: tableWindow, in: app)
     }
 
     @MainActor
@@ -1294,15 +1306,15 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         captureScreenshot(lineup: "steps-macos", name: "job-06-create-table", caption: "Creating a metadata table from a template with 13 samples.", in: app)
 
         waitUntilHittableAndTap(app.buttons["createMetadataTableButton"])
-        let openFullTable = app.buttons["openFullMetadataTableViewButton"]
+        let openEditor = app.buttons["openMetadataEditorButton"]
         Thread.sleep(forTimeInterval: 2.0)
-        scrollDetailDown(untilVisible: openFullTable, in: app)
-        XCTAssertTrue(openFullTable.waitForExistence(timeout: 15))
+        scrollDetailDown(untilVisible: openEditor, in: app)
+        XCTAssertTrue(openEditor.waitForExistence(timeout: 15))
 
         importCanonicalSDRFIntoLatestJobTable()
 
-        scrollDetailDown(untilVisible: openFullTable, in: app)
-        waitUntilHittableAndTap(openFullTable)
+        scrollDetailDown(untilVisible: openEditor, in: app)
+        waitUntilHittableAndTap(openEditor)
         let tableWindow = app.windows["Metadata Table"].waitForExistence(timeout: 10) ? app.windows["Metadata Table"] : app.windows.firstMatch
         let exportMenu = tableWindow.descendants(matching: .any).matching(identifier: "exportMenu").firstMatch
         XCTAssertTrue(exportMenu.waitForExistence(timeout: 15))

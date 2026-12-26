@@ -225,8 +225,15 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         sampleCountFieldForEdit.typeText("1")
         app.buttons["createMetadataTableButton"].press()
 
-        let columnRow = app.buttons["metadataColumnRow_\(seed.columnName)"]
-        scrollDownUntilVisible(columnRow, in: app)
+        let openEditorButton = app.buttons["openMetadataEditorButton"]
+        scrollDownUntilVisible(openEditorButton, in: app)
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10), "The Open Editor button should appear once the metadata table is created")
+        openEditorButton.press()
+
+        tapSegment("List", within: "metadataTableViewModePicker", in: app)
+        let tableWindow = frontmostWindow(in: app, matching: "metadata-table-detail")
+        let columnRow = tableWindow.buttons["metadataTableListRow_\(seed.columnName)"]
+        scrollDownUntilVisible(columnRow, in: app, window: "metadata-table-detail")
         XCTAssertTrue(columnRow.waitForExistence(timeout: 10), "The job's editable metadata column should be listed")
         columnRow.press()
 
@@ -249,7 +256,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         }
         XCTAssertFalse(editorWindow.exists, "The Edit Value window should close on its own once the save genuinely completes")
 
-        scrollDownUntilVisible(columnRow, in: app, window: "main-AppWindow")
+        scrollDownUntilVisible(columnRow, in: app, window: "metadata-table-detail")
         XCTAssertTrue(waitForTextAppearing(newValue, in: app, timeout: 10), "The updated value should appear in the column list after saving")
     }
 
@@ -288,8 +295,15 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         sampleCountField.typeText("1")
         app.buttons["createMetadataTableButton"].press()
 
-        let columnRow = app.buttons["metadataColumnRow_\(seed.columnName)"]
-        scrollDownUntilVisible(columnRow, in: app)
+        let openEditorButton = app.buttons["openMetadataEditorButton"]
+        scrollDownUntilVisible(openEditorButton, in: app)
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10))
+        openEditorButton.press()
+
+        tapSegment("List", within: "metadataTableViewModePicker", in: app)
+        let tableWindow = frontmostWindow(in: app, matching: "metadata-table-detail")
+        let columnRow = tableWindow.buttons["metadataTableListRow_\(seed.columnName)"]
+        scrollDownUntilVisible(columnRow, in: app, window: "metadata-table-detail")
         XCTAssertTrue(columnRow.waitForExistence(timeout: 10), "The seeded modification-parameters column should be listed")
         columnRow.press()
 
@@ -557,9 +571,9 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         sampleCountField.typeText("3")
         app.buttons["createMetadataTableButton"].press()
 
-        let addMetadataColumnButton = app.buttons["addMetadataColumnButton"]
-        scrollDownUntilVisible(addMetadataColumnButton, in: app)
-        XCTAssertTrue(addMetadataColumnButton.waitForExistence(timeout: 10), "The Metadata Table section should appear once created")
+        let openEditorButton = app.buttons["openMetadataEditorButton"]
+        scrollDownUntilVisible(openEditorButton, in: app)
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10), "The Metadata Table summary card should appear once created")
 
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone {
@@ -680,13 +694,14 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         }
         #endif
         let mainWindow = frontmostWindow(in: app, matching: "main-AppWindow")
-        let addMetadataColumnButtonAgain = mainWindow.buttons["addMetadataColumnButton"]
-        let manageMyColumnTemplatesButton = mainWindow.buttons["manageMyColumnTemplatesButton"]
-        let jobMetadataColumnSearchField = mainWindow.textFields["jobMetadataColumnSearchField"]
-        if jobMetadataColumnSearchField.waitForExistence(timeout: 3) {
-            jobMetadataColumnSearchField.press()
-            jobMetadataColumnSearchField.typeText("zzznomatchingcolumn")
-        }
+        let openEditorButtonAgain = mainWindow.buttons["openMetadataEditorButton"]
+        scrollDownUntilVisible(openEditorButtonAgain, in: app, window: "main-AppWindow")
+        XCTAssertTrue(openEditorButtonAgain.waitForExistence(timeout: 10))
+        openEditorButtonAgain.press()
+
+        let tableWindow = frontmostWindow(in: app, matching: "metadata-table-detail")
+        let addMetadataColumnButtonAgain = tableWindow.buttons["addMetadataColumnButton"]
+        let manageMyColumnTemplatesButton = tableWindow.buttons["manageMyColumnTemplatesButton"]
         XCTAssertTrue(addMetadataColumnButtonAgain.waitForExistence(timeout: 10))
         addMetadataColumnButtonAgain.press()
         XCTAssertTrue(manageMyColumnTemplatesButton.waitForExistence(timeout: 10), "The Add Metadata Field sheet should open")
@@ -773,10 +788,10 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         sampleCountFieldForGrid.typeText("\(seed.sampleCount)")
         app.buttons["createMetadataTableButton"].press()
 
-        let openFullTableViewButton = app.buttons["openFullMetadataTableViewButton"]
-        XCTAssertTrue(openFullTableViewButton.waitForExistence(timeout: 10))
-        scrollDownUntilVisible(openFullTableViewButton, in: app)
-        openFullTableViewButton.press()
+        let openEditorButton = app.buttons["openMetadataEditorButton"]
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10))
+        scrollDownUntilVisible(openEditorButton, in: app)
+        openEditorButton.press()
 
         tapSegment("List", within: "metadataTableViewModePicker", in: app)
         let seededColumnRow = waitForMatchAcrossTypes(
@@ -1613,9 +1628,15 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         app.buttons["createMetadataTableButton"].press()
 
-        let newPoolButton = app.buttons["newSamplePoolButton"]
-        scrollDownUntilVisible(newPoolButton, in: app)
-        XCTAssertTrue(newPoolButton.waitForExistence(timeout: 10), "The Sample Pools section should appear once the metadata table syncs")
+        let openEditorButton = app.buttons["openMetadataEditorButton"]
+        scrollDownUntilVisible(openEditorButton, in: app)
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10))
+        openEditorButton.press()
+
+        let tableWindow = frontmostWindow(in: app, matching: "metadata-table-detail")
+        let newPoolButton = tableWindow.buttons["newSamplePoolButton"]
+        scrollDownUntilVisible(newPoolButton, in: app, window: "metadata-table-detail")
+        XCTAssertTrue(newPoolButton.waitForExistence(timeout: 10), "The Sample Pools section should appear inside the metadata editor")
         newPoolButton.press()
 
         let poolNameField = app.textFields["samplePoolNameField"]
@@ -1819,12 +1840,19 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
 
         app.buttons["createMetadataTableButton"].press()
 
-        let firstColumnRow = app.buttons["metadataColumnRow_\(seed.firstColumnName)"]
-        XCTAssertTrue(firstColumnRow.waitForExistence(timeout: 10), "The metadata table's first column should render")
+        let openEditorButton = app.buttons["openMetadataEditorButton"]
+        scrollDownUntilVisible(openEditorButton, in: app)
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10), "The metadata summary card should render with Open Editor")
+        openEditorButton.press()
 
-        let firstGridCell = app.buttons["metadataCell_\(seed.firstColumnName)_1"]
-        scrollDownUntilVisible(firstGridCell, in: app)
+        let tableWindow = frontmostWindow(in: app, matching: "metadata-table-detail")
+        let firstGridCell = tableWindow.buttons["metadataTableCell_\(seed.firstColumnName)_1"]
+        scrollDownUntilVisible(firstGridCell, in: app, window: "metadata-table-detail")
         XCTAssertTrue(firstGridCell.waitForExistence(timeout: 10), "The per-sample grid should render a cell for sample 1")
+
+        tapSegment("List", within: "metadataTableViewModePicker", in: app)
+        let firstColumnRow = tableWindow.buttons["metadataTableListRow_\(seed.firstColumnName)"]
+        XCTAssertTrue(firstColumnRow.waitForExistence(timeout: 10), "The metadata table's first column should render in list mode")
 
     }
 
@@ -2410,10 +2438,10 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         sampleCountField.typeText("\(seed.sampleCount)")
         app.buttons["createMetadataTableButton"].press()
 
-        let openFullTableViewButton = app.buttons["openFullMetadataTableViewButton"]
-        XCTAssertTrue(openFullTableViewButton.waitForExistence(timeout: 10))
-        scrollDownUntilVisible(openFullTableViewButton, in: app)
-        openFullTableViewButton.press()
+        let openEditorButton = app.buttons["openMetadataEditorButton"]
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10))
+        scrollDownUntilVisible(openEditorButton, in: app)
+        openEditorButton.press()
 
         tapToolbarButton("exportMenu", label: "Export", in: app, window: "metadata-table-detail", timeout: 10)
 
@@ -2489,10 +2517,10 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         sampleCountField.typeText("1")
         app.buttons["createMetadataTableButton"].press()
 
-        let openFullTableViewButton = app.buttons["openFullMetadataTableViewButton"]
-        XCTAssertTrue(openFullTableViewButton.waitForExistence(timeout: 10))
-        scrollDownUntilVisible(openFullTableViewButton, in: app)
-        openFullTableViewButton.press()
+        let openEditorButton = app.buttons["openMetadataEditorButton"]
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10))
+        scrollDownUntilVisible(openEditorButton, in: app)
+        openEditorButton.press()
 
         tapToolbarButton("importMenu", label: "Import", in: app, window: "metadata-table-detail", timeout: 10)
         let importButton = firstExisting(app.buttons["importSDRFButton"], app.menuItems["importSDRFButton"])

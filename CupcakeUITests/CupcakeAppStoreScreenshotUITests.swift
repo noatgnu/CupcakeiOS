@@ -226,8 +226,8 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         jobRow.press()
 
         let createFromTemplateButton = app.buttons["createMetadataFromTemplateButton"]
-        let organismRow = app.buttons["metadataColumnRow_characteristics[organism]"]
-        gentleScrollUntilEitherVisible(createFromTemplateButton, organismRow, in: app)
+        let openEditorButton = app.buttons["openMetadataEditorButton"]
+        gentleScrollUntilEitherVisible(createFromTemplateButton, openEditorButton, in: app)
 
         if createFromTemplateButton.exists, createFromTemplateButton.isHittable {
             createFromTemplateButton.press()
@@ -243,9 +243,17 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
             }
 
             app.buttons["createMetadataTableButton"].press()
-            gentleScrollUntilVisible(organismRow, in: app)
+            gentleScrollUntilVisible(openEditorButton, in: app)
         }
 
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 15), "The Open Editor button should appear")
+        openEditorButton.press()
+
+        let listSegment = app.segmentedControls["metadataTableViewModePicker"].buttons["List"]
+        if listSegment.waitForExistence(timeout: 5) {
+            listSegment.press()
+        }
+        let organismRow = app.buttons["metadataTableListRow_characteristics[organism]"]
         XCTAssertTrue(organismRow.waitForExistence(timeout: 15), "The characteristics[organism] column row should appear")
 
         let valueField = app.textFields["metadataValueField"]
