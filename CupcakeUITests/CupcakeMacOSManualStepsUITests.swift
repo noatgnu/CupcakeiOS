@@ -441,9 +441,9 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
             format: "identifier CONTAINS %@ OR title == %@", "metadata-table-detail", "Metadata Table"
         )).firstMatch
         XCTAssertTrue(tableWindow.waitForExistence(timeout: 10))
-        let listSegment = tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["List"]
-        if listSegment.waitForExistence(timeout: 5) {
-            listSegment.click()
+        let groupedSegment = tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["Grouped"]
+        if groupedSegment.waitForExistence(timeout: 5) {
+            groupedSegment.click()
         }
         let column = tableWindow.buttons["metadataTableListRow_\(fixture.columnName)"]
         XCTAssertTrue(column.waitForExistence(timeout: 10))

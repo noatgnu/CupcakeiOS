@@ -383,6 +383,53 @@ enum CupcakeNotebookFrozenModels {
         }
     }
 
+    enum V8 {
+        @Model
+        final class CachedMetadataTable {
+            @Attribute(.unique) var serverID: Int64 = 0
+            var name: String = ""
+            var tableDescription: String? = nil
+            var sampleCount: Int = 0
+            var version: String = ""
+            var ownerUsername: String? = nil
+            var labGroupName: String? = nil
+            var isPublished: Bool = false
+            var isLocked: Bool = false
+            var canEdit: Bool = false
+            var instrumentJobClientID: UUID? = nil
+
+            init() {}
+        }
+
+        @Model
+        final class CachedMetadataColumn {
+            @Attribute(.unique) var serverID: Int64 = 0
+            var metadataTableServerID: Int64 = 0
+            var name: String = ""
+            var displayName: String? = nil
+            var type: String = ""
+            var columnPosition: Int = 0
+            var value: String? = nil
+            var notApplicable: Bool = false
+            var notAvailable: Bool = false
+            var mandatory: Bool = false
+            var hidden: Bool = false
+            var readonly: Bool = false
+            var ontologyType: String? = nil
+            var ontologyOptions: [String] = []
+            var possibleDefaultValues: [String] = []
+            var validatorsJSON: String? = nil
+            var inputType: String? = nil
+            var units: [String] = []
+            var customValidationRulesJSON: String? = nil
+            var staffOnly: Bool = false
+            var modifiers: [MetadataColumnModifier] = []
+            var updatedAt: String? = nil
+
+            init() {}
+        }
+    }
+
     @Model
     final class CachedMetadataTableTemplate {
         @Attribute(.unique) var serverID: Int64 = 0

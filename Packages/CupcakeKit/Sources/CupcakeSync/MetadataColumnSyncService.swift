@@ -299,6 +299,12 @@ actor MetadataColumnStore {
             existing.hidden = dto.hidden
             existing.readonly = dto.readonly
             existing.ontologyType = dto.ontologyType
+            existing.ontologyOptions = dto.ontologyOptions
+            existing.possibleDefaultValues = dto.possibleDefaultValues
+            existing.validatorsJSON = dto.validatorsJSON
+            existing.inputType = dto.inputType
+            existing.units = dto.units
+            existing.customValidationRulesJSON = dto.customValidationRulesJSON
             existing.staffOnly = dto.staffOnly
             existing.modifiers = dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
             existing.updatedAt = dto.updatedAt
@@ -319,7 +325,13 @@ actor MetadataColumnStore {
                 ontologyType: dto.ontologyType,
                 staffOnly: dto.staffOnly,
                 modifiers: dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) },
-                updatedAt: dto.updatedAt
+                updatedAt: dto.updatedAt,
+                ontologyOptions: dto.ontologyOptions,
+                possibleDefaultValues: dto.possibleDefaultValues,
+                validatorsJSON: dto.validatorsJSON,
+                inputType: dto.inputType,
+                units: dto.units,
+                customValidationRulesJSON: dto.customValidationRulesJSON
             ))
         }
         try modelContext.save()

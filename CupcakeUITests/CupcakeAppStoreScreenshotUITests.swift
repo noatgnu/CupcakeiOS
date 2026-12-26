@@ -249,9 +249,9 @@ final class CupcakeAppStoreScreenshotUITests: XCTestCase {
         XCTAssertTrue(openEditorButton.waitForExistence(timeout: 15), "The Open Editor button should appear")
         openEditorButton.press()
 
-        let listSegment = app.segmentedControls["metadataTableViewModePicker"].buttons["List"]
-        if listSegment.waitForExistence(timeout: 5) {
-            listSegment.press()
+        let groupedSegment = app.segmentedControls["metadataTableViewModePicker"].buttons["Grouped"]
+        if groupedSegment.waitForExistence(timeout: 3) {
+            groupedSegment.press()
         }
         let organismRow = app.buttons["metadataTableListRow_characteristics[organism]"]
         XCTAssertTrue(organismRow.waitForExistence(timeout: 15), "The characteristics[organism] column row should appear")

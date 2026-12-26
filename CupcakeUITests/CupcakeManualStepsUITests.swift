@@ -161,9 +161,9 @@ final class CupcakeManualStepsUITests: XCTestCase {
         scrollDownUntilVisible(openEditor, in: app)
         XCTAssertTrue(openEditor.waitForExistence(timeout: 10))
         waitUntilHittableAndTap(openEditor)
-        let listSegment = app.segmentedControls["metadataTableViewModePicker"].buttons["List"]
-        if listSegment.waitForExistence(timeout: 5) {
-            waitUntilHittableAndTap(listSegment)
+        let groupedSegment = app.segmentedControls["metadataTableViewModePicker"].buttons["Grouped"]
+        if groupedSegment.waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(groupedSegment)
         }
         let column = app.buttons["metadataTableListRow_\(fixture.columnName)"]
         scrollDownUntilVisible(column, in: app)

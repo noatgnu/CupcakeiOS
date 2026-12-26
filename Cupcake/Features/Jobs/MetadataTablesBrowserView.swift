@@ -60,6 +60,7 @@ struct MetadataTablesBrowserView: View {
                     metadataTableServerID: selected.id,
                     sampleCount: selected.sampleCount,
                     canEdit: selected.canEdit,
+                    isTableLocked: selected.isLocked,
                     jobServerID: nil,
                     ontologyStore: ontologyStore
                 )

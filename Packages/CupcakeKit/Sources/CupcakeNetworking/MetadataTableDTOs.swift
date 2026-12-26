@@ -1,3 +1,50 @@
+import Foundation
+
+public enum AnyJSONValue: Codable, Sendable, Equatable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case array([AnyJSONValue])
+    case object([String: AnyJSONValue])
+    case null
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let boolValue = try? container.decode(Bool.self) {
+            self = .bool(boolValue)
+        } else if let doubleValue = try? container.decode(Double.self) {
+            self = .number(doubleValue)
+        } else if let stringValue = try? container.decode(String.self) {
+            self = .string(stringValue)
+        } else if let arrayValue = try? container.decode([AnyJSONValue].self) {
+            self = .array(arrayValue)
+        } else if let objectValue = try? container.decode([String: AnyJSONValue].self) {
+            self = .object(objectValue)
+        } else {
+            self = .null
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let v): try container.encode(v)
+        case .number(let v): try container.encode(v)
+        case .bool(let v): try container.encode(v)
+        case .array(let v): try container.encode(v)
+        case .object(let v): try container.encode(v)
+        case .null: try container.encodeNil()
+        }
+    }
+
+    public var stringValue: String? {
+        if case .string(let s) = self { return s }
+        return nil
+    }
+}
+
 public struct MetadataColumnModifierDTO: Codable, Sendable {
     public let samples: String
     public let value: String
@@ -21,6 +68,12 @@ public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
     public let hidden: Bool
     public let readonly: Bool
     public let ontologyType: String?
+    public let ontologyOptions: [String]
+    public let possibleDefaultValues: [String]
+    public let validatorsJSON: String?
+    public let inputType: String?
+    public let units: [String]
+    public let customValidationRulesJSON: String?
     public let staffOnly: Bool
     public let modifiers: [MetadataColumnModifierDTO]
     public let updatedAt: String?
@@ -40,7 +93,13 @@ public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
         ontologyType: String?,
         staffOnly: Bool,
         modifiers: [MetadataColumnModifierDTO],
-        updatedAt: String? = nil
+        updatedAt: String? = nil,
+        ontologyOptions: [String] = [],
+        possibleDefaultValues: [String] = [],
+        validatorsJSON: String? = nil,
+        inputType: String? = nil,
+        units: [String] = [],
+        customValidationRulesJSON: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -54,6 +113,12 @@ public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
         self.hidden = hidden
         self.readonly = readonly
         self.ontologyType = ontologyType
+        self.ontologyOptions = ontologyOptions
+        self.possibleDefaultValues = possibleDefaultValues
+        self.validatorsJSON = validatorsJSON
+        self.inputType = inputType
+        self.units = units
+        self.customValidationRulesJSON = customValidationRulesJSON
         self.staffOnly = staffOnly
         self.modifiers = modifiers
         self.updatedAt = updatedAt
@@ -73,6 +138,30 @@ public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
         hidden = try container.decode(Bool.self, forKey: .hidden)
         readonly = try container.decode(Bool.self, forKey: .readonly)
         ontologyType = try container.decodeIfPresent(String.self, forKey: .ontologyType)
+        ontologyOptions = (try? container.decodeIfPresent([String].self, forKey: .ontologyOptions)) ?? []
+        if let strings = try? container.decodeIfPresent([String].self, forKey: .possibleDefaultValues) {
+            possibleDefaultValues = strings
+        } else if let rawValues = try? container.decodeIfPresent([AnyJSONValue].self, forKey: .possibleDefaultValues) {
+            possibleDefaultValues = rawValues.compactMap(\.stringValue)
+        } else {
+            possibleDefaultValues = []
+        }
+        if let rawValidators = try? container.decodeIfPresent([AnyJSONValue].self, forKey: .validators),
+           !rawValidators.isEmpty,
+           let encoded = try? JSONEncoder().encode(rawValidators) {
+            validatorsJSON = String(data: encoded, encoding: .utf8)
+        } else {
+            validatorsJSON = nil
+        }
+        inputType = try container.decodeIfPresent(String.self, forKey: .inputType)
+        units = (try? container.decodeIfPresent([String].self, forKey: .units)) ?? []
+        if let rawRules = try? container.decodeIfPresent([String: AnyJSONValue].self, forKey: .customValidationRules),
+           !rawRules.isEmpty,
+           let encoded = try? JSONEncoder().encode(rawRules) {
+            customValidationRulesJSON = String(data: encoded, encoding: .utf8)
+        } else {
+            customValidationRulesJSON = nil
+        }
         staffOnly = try container.decode(Bool.self, forKey: .staffOnly)
         modifiers = try container.decodeIfPresent([MetadataColumnModifierDTO].self, forKey: .modifiers) ?? []
         updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
@@ -80,7 +169,8 @@ public struct MetadataColumnDTO: Decodable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, displayName, type, columnPosition, value, notApplicable, notAvailable
-        case mandatory, hidden, readonly, ontologyType, staffOnly, modifiers, updatedAt
+        case mandatory, hidden, readonly, ontologyType, ontologyOptions, possibleDefaultValues
+        case validators, inputType, units, customValidationRules, staffOnly, modifiers, updatedAt
     }
 }
 

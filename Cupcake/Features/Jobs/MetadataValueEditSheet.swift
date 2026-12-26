@@ -28,14 +28,42 @@ enum UnimodMapping {
 struct MetadataCellEditTarget: Identifiable {
     let column: CachedMetadataColumn
     let sampleIndex: Int?
-    var id: String { "\(column.serverID)_\(sampleIndex.map(String.init) ?? "default")" }
+    let sampleIndices: [Int]?
+
+    init(column: CachedMetadataColumn, sampleIndex: Int? = nil, sampleIndices: [Int]? = nil) {
+        self.column = column
+        self.sampleIndex = sampleIndex
+        self.sampleIndices = sampleIndices
+    }
+
+    var id: String {
+        if let sampleIndices, !sampleIndices.isEmpty {
+            return "\(column.serverID)_group_\(sampleIndices.map(String.init).joined(separator: ","))"
+        }
+        return "\(column.serverID)_\(sampleIndex.map(String.init) ?? "default")"
+    }
 }
 
 struct MetadataValueEditWindowID: Codable, Hashable {
     let namespaceID: UUID
     let columnServerID: Int64
     let sampleIndex: Int?
+    let sampleIndices: [Int]?
     let jobServerID: Int64?
+
+    init(
+        namespaceID: UUID,
+        columnServerID: Int64,
+        sampleIndex: Int? = nil,
+        sampleIndices: [Int]? = nil,
+        jobServerID: Int64? = nil
+    ) {
+        self.namespaceID = namespaceID
+        self.columnServerID = columnServerID
+        self.sampleIndex = sampleIndex
+        self.sampleIndices = sampleIndices
+        self.jobServerID = jobServerID
+    }
 }
 
 struct MetadataValueEditWindowContent: View {
@@ -51,7 +79,13 @@ struct MetadataValueEditWindowContent: View {
 
     var body: some View {
         if let windowID, let column {
-            MetadataValueEditSheet(column: column, sampleIndex: windowID.sampleIndex, jobServerID: windowID.jobServerID, ontologyStore: ontologyStore)
+            MetadataValueEditSheet(
+                column: column,
+                sampleIndex: windowID.sampleIndex,
+                sampleIndices: windowID.sampleIndices,
+                jobServerID: windowID.jobServerID,
+                ontologyStore: ontologyStore
+            )
         } else {
             ContentUnavailableView("Column Not Found", systemImage: "questionmark.square.dashed")
         }
@@ -69,6 +103,7 @@ struct MetadataValueEditSheet: View {
 
     let column: CachedMetadataColumn
     let sampleIndex: Int?
+    let sampleIndices: [Int]?
     let jobServerID: Int64?
     let ontologyStore: ModelContainer
 
@@ -99,14 +134,22 @@ struct MetadataValueEditSheet: View {
 
     private let specialSyntaxType: SDRFSpecialSyntaxType?
 
-    init(column: CachedMetadataColumn, sampleIndex: Int? = nil, jobServerID: Int64?, ontologyStore: ModelContainer) {
+    init(
+        column: CachedMetadataColumn,
+        sampleIndex: Int? = nil,
+        sampleIndices: [Int]? = nil,
+        jobServerID: Int64?,
+        ontologyStore: ModelContainer
+    ) {
         self.column = column
         self.sampleIndex = sampleIndex
+        self.sampleIndices = sampleIndices
         self.jobServerID = jobServerID
         self.ontologyStore = ontologyStore
+        let seedSample = sampleIndex ?? sampleIndices?.first
         let initialValue: String
-        if let sampleIndex {
-            let modifierValue = column.modifiers.first { SampleIndexTextParser.parse($0.samples).contains(sampleIndex) }?.value
+        if let seedSample {
+            let modifierValue = column.modifiers.first { SampleIndexTextParser.parse($0.samples).contains(seedSample) }?.value
             initialValue = modifierValue ?? column.value ?? ""
         } else {
             initialValue = column.value ?? ""
@@ -144,10 +187,30 @@ struct MetadataValueEditSheet: View {
         selectedLabGroupID ?? labGroups.first?.serverID
     }
 
+    private var effectiveSampleIndices: [Int]? {
+        if let sampleIndices, !sampleIndices.isEmpty {
+            return Array(Set(sampleIndices)).sorted()
+        }
+        return sampleIndex.map { [$0] }
+    }
+
+    private var columnRules: MetadataEditorColumnRules {
+        MetadataEditorColumnRules.from(column: column)
+    }
+
+    private var currentValidationWarning: String? {
+        MetadataEditorEngine.validateValue(valueToSave, rules: columnRules)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section(column.displayName ?? column.name) {
+                    if let targetIndices = effectiveSampleIndices {
+                        Text("Editing \(MetadataEditorEngine.formatSampleRanges(targetIndices))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     switch specialSyntaxType {
                     case .modification:
                         SDRFKeyValueInputView(fieldSpecs: SDRFModificationFieldSpecs.all, fields: $keyValueFields) { key, newValue in
@@ -188,6 +251,24 @@ struct MetadataValueEditSheet: View {
                         }
                         .buttonStyle(.borderless)
                         .font(.caption)
+                    }
+                    if let warning = currentValidationWarning {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .accessibilityIdentifier("metadataValueValidationWarning")
+                    }
+                    let allowedValues = columnRules.effectiveAllowedValues
+                    if !allowedValues.isEmpty, !column.readonly {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(allowedValues, id: \.self) { option in
+                                    Button(option) { value = option }
+                                        .buttonStyle(.bordered)
+                                        .font(.caption)
+                                }
+                            }
+                        }
                     }
                 }
                 if hasOntologyType, !suggestions.isEmpty {
@@ -702,11 +783,11 @@ struct MetadataValueEditSheet: View {
     }
 
     private func closeEditor() {
-        if PlatformWindowPreference.prefersSeparateWindow {
-            dismissWindow()
-        } else {
-            dismiss()
-        }
+        #if os(macOS)
+        dismissWindow()
+        #else
+        dismiss()
+        #endif
     }
 
     private func save() async {
@@ -714,22 +795,106 @@ struct MetadataValueEditSheet: View {
         defer { isSaving = false }
         let services = appSession.makeSyncServices()
         let newValue = valueToSave
-        let sampleIndices = sampleIndex.map { [$0] }
-        let valueType: ColumnValueUpdateType = sampleIndex != nil ? .sampleSpecific : .default
+        let targetIndices = effectiveSampleIndices
+
+        if let targetIndices, targetIndices.count > 1 {
+            let bulkUpdates = targetIndices.map { BulkSampleValueUpdate(sampleIndex: $0, value: newValue) }
+            let bulkRequestEntries = targetIndices.map { BulkUpdateSampleValueEntry(sampleIndex: $0, value: newValue) }
+            if column.serverID < 0 || appSession.isForceOffline {
+                applyLocalColumnBulkEdit(newValue: newValue, sampleIndices: targetIndices)
+                try? await services.metadataColumnSync.applyLocalBulkSampleValueUpdates(
+                    columnServerID: column.serverID,
+                    updates: bulkUpdates
+                )
+                try? await services.outboxSync.enqueueBulkUpdateMetadataColumnValues(
+                    columnServerID: column.serverID,
+                    tableServerID: column.metadataTableServerID,
+                    updates: bulkUpdates,
+                    expectedUpdatedAt: column.updatedAt
+                )
+                closeEditor()
+                return
+            }
+            do {
+                let response = try await services.metadataColumnSync.bulkUpdateSampleValues(
+                    columnServerID: column.serverID,
+                    updates: bulkRequestEntries,
+                    expectedUpdatedAt: column.updatedAt
+                )
+                let dto = response.column
+                column.value = dto.value
+                column.notApplicable = dto.notApplicable
+                column.notAvailable = dto.notAvailable
+                column.modifiers = dto.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+                column.updatedAt = dto.updatedAt
+                try? modelContext.save()
+                closeEditor()
+            } catch let error as APIError {
+                if case .transport = error {
+                    applyLocalColumnBulkEdit(newValue: newValue, sampleIndices: targetIndices)
+                    try? await services.metadataColumnSync.applyLocalBulkSampleValueUpdates(
+                        columnServerID: column.serverID,
+                        updates: bulkUpdates
+                    )
+                    try? await services.outboxSync.enqueueBulkUpdateMetadataColumnValues(
+                        columnServerID: column.serverID,
+                        tableServerID: column.metadataTableServerID,
+                        updates: bulkUpdates,
+                        expectedUpdatedAt: column.updatedAt
+                    )
+                    closeEditor()
+                } else if case let .http(status, _) = error, status == 409 {
+                    if let latest = try? await services.metadataColumnSync.refreshColumnFromServer(columnServerID: column.serverID) {
+                        column.value = latest.value
+                        column.notApplicable = latest.notApplicable
+                        column.notAvailable = latest.notAvailable
+                        column.modifiers = latest.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+                        column.updatedAt = latest.updatedAt
+                        try? modelContext.save()
+                    }
+                    errorMessage = "This column was changed on the server since it was loaded. The latest values are now shown. Check them, then save your change again."
+                    isShowingError = true
+                } else {
+                    errorMessage = error.userFacingMessage
+                    isShowingError = true
+                }
+            } catch MetadataColumnSyncError.noDeviceToken {
+                applyLocalColumnBulkEdit(newValue: newValue, sampleIndices: targetIndices)
+                try? await services.metadataColumnSync.applyLocalBulkSampleValueUpdates(
+                    columnServerID: column.serverID,
+                    updates: bulkUpdates
+                )
+                try? await services.outboxSync.enqueueBulkUpdateMetadataColumnValues(
+                    columnServerID: column.serverID,
+                    tableServerID: column.metadataTableServerID,
+                    updates: bulkUpdates,
+                    expectedUpdatedAt: column.updatedAt
+                )
+                closeEditor()
+            } catch {
+                errorMessage = error.userFacingMessage
+                isShowingError = true
+            }
+            return
+        }
+
+        let singleSample = targetIndices?.first
+        let sampleIndicesArg = singleSample.map { [$0] }
+        let valueType: ColumnValueUpdateType = singleSample != nil ? .sampleSpecific : .default
 
         if column.serverID < 0 || appSession.isForceOffline {
-            applyLocalColumnEdit(newValue: newValue, sampleIndex: sampleIndex)
+            applyLocalColumnEdit(newValue: newValue, sampleIndex: singleSample)
             try? await services.metadataColumnSync.applyLocalValueUpdate(
                 columnServerID: column.serverID,
                 value: newValue,
-                sampleIndices: sampleIndices,
+                sampleIndices: sampleIndicesArg,
                 valueType: valueType
             )
             try? await services.outboxSync.enqueueUpdateMetadataColumnValue(
                 columnServerID: column.serverID,
                 tableServerID: column.metadataTableServerID,
                 value: newValue,
-                sampleIndices: sampleIndices,
+                sampleIndices: sampleIndicesArg,
                 valueType: valueType,
                 expectedUpdatedAt: column.updatedAt
             )
@@ -739,11 +904,11 @@ struct MetadataValueEditSheet: View {
 
         do {
             let dto: MetadataColumnDTO
-            if let sampleIndex {
+            if let singleSample {
                 dto = try await services.metadataColumnSync.updateColumnValue(
                     columnServerID: column.serverID,
                     value: newValue,
-                    sampleIndices: [sampleIndex],
+                    sampleIndices: [singleSample],
                     valueType: .sampleSpecific,
                     expectedUpdatedAt: column.updatedAt
                 )
@@ -763,18 +928,18 @@ struct MetadataValueEditSheet: View {
             closeEditor()
         } catch let error as APIError {
             if case .transport = error {
-                applyLocalColumnEdit(newValue: newValue, sampleIndex: sampleIndex)
+                applyLocalColumnEdit(newValue: newValue, sampleIndex: singleSample)
                 try? await services.metadataColumnSync.applyLocalValueUpdate(
                     columnServerID: column.serverID,
                     value: newValue,
-                    sampleIndices: sampleIndices,
+                    sampleIndices: sampleIndicesArg,
                     valueType: valueType
                 )
                 try? await services.outboxSync.enqueueUpdateMetadataColumnValue(
                     columnServerID: column.serverID,
                     tableServerID: column.metadataTableServerID,
                     value: newValue,
-                    sampleIndices: sampleIndices,
+                    sampleIndices: sampleIndicesArg,
                     valueType: valueType,
                     expectedUpdatedAt: column.updatedAt
                 )
@@ -795,18 +960,18 @@ struct MetadataValueEditSheet: View {
                 isShowingError = true
             }
         } catch MetadataColumnSyncError.noDeviceToken {
-            applyLocalColumnEdit(newValue: newValue, sampleIndex: sampleIndex)
+            applyLocalColumnEdit(newValue: newValue, sampleIndex: singleSample)
             try? await services.metadataColumnSync.applyLocalValueUpdate(
                 columnServerID: column.serverID,
                 value: newValue,
-                sampleIndices: sampleIndices,
+                sampleIndices: sampleIndicesArg,
                 valueType: valueType
             )
             try? await services.outboxSync.enqueueUpdateMetadataColumnValue(
                 columnServerID: column.serverID,
                 tableServerID: column.metadataTableServerID,
                 value: newValue,
-                sampleIndices: sampleIndices,
+                sampleIndices: sampleIndicesArg,
                 valueType: valueType,
                 expectedUpdatedAt: column.updatedAt
             )
@@ -815,6 +980,52 @@ struct MetadataValueEditSheet: View {
             errorMessage = error.userFacingMessage
             isShowingError = true
         }
+    }
+
+    private func applyLocalColumnBulkEdit(newValue: String, sampleIndices: [Int]) {
+        let targetSet = Set(sampleIndices)
+        var byValue: [String: [Int]] = [:]
+        var orderedValues: [String] = []
+        for modifier in column.modifiers {
+            let remaining = SampleIndexTextParser.parse(modifier.samples).filter { !targetSet.contains($0) }
+            if !remaining.isEmpty {
+                if byValue[modifier.value] == nil {
+                    orderedValues.append(modifier.value)
+                    byValue[modifier.value] = []
+                }
+                byValue[modifier.value]?.append(contentsOf: remaining)
+            }
+        }
+        if byValue[newValue] == nil {
+            orderedValues.append(newValue)
+            byValue[newValue] = []
+        }
+        byValue[newValue]?.append(contentsOf: sampleIndices)
+        column.modifiers = orderedValues.compactMap { val in
+            guard let indices = byValue[val], !indices.isEmpty else { return nil }
+            let compact = compactSampleRanges(indices)
+            return MetadataColumnModifier(samples: compact, value: val)
+        }
+        try? modelContext.save()
+    }
+
+    private func compactSampleRanges(_ indices: [Int]) -> String {
+        let sorted = Array(Set(indices)).sorted()
+        guard !sorted.isEmpty else { return "" }
+        var segments: [String] = []
+        var start = sorted[0]
+        var prev = sorted[0]
+        for current in sorted.dropFirst() {
+            if current == prev + 1 {
+                prev = current
+            } else {
+                segments.append(start == prev ? "\(start)" : "\(start)-\(prev)")
+                start = current
+                prev = current
+            }
+        }
+        segments.append(start == prev ? "\(start)" : "\(start)-\(prev)")
+        return segments.joined(separator: ",")
     }
 
     private func applyLocalColumnEdit(newValue: String, sampleIndex: Int?) {

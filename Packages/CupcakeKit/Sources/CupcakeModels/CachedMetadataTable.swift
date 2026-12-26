@@ -11,6 +11,7 @@ public final class CachedMetadataTable {
     public var ownerUsername: String?
     public var labGroupName: String?
     public var isPublished: Bool
+    public var isLocked: Bool = false
     public var canEdit: Bool
     public var instrumentJobClientID: UUID?
 
@@ -23,6 +24,7 @@ public final class CachedMetadataTable {
         ownerUsername: String? = nil,
         labGroupName: String? = nil,
         isPublished: Bool = false,
+        isLocked: Bool = false,
         canEdit: Bool = false,
         instrumentJobClientID: UUID? = nil
     ) {
@@ -34,6 +36,7 @@ public final class CachedMetadataTable {
         self.ownerUsername = ownerUsername
         self.labGroupName = labGroupName
         self.isPublished = isPublished
+        self.isLocked = isLocked
         self.canEdit = canEdit
         self.instrumentJobClientID = instrumentJobClientID
     }

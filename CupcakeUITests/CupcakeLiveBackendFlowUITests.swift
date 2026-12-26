@@ -230,7 +230,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10), "The Open Editor button should appear once the metadata table is created")
         openEditorButton.press()
 
-        tapSegment("List", within: "metadataTableViewModePicker", in: app)
+        tapSegment("Grouped", within: "metadataTableViewModePicker", in: app)
         let tableWindow = frontmostWindow(in: app, matching: "metadata-table-detail")
         let columnRow = tableWindow.buttons["metadataTableListRow_\(seed.columnName)"]
         scrollDownUntilVisible(columnRow, in: app, window: "metadata-table-detail")
@@ -300,7 +300,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10))
         openEditorButton.press()
 
-        tapSegment("List", within: "metadataTableViewModePicker", in: app)
+        tapSegment("Grouped", within: "metadataTableViewModePicker", in: app)
         let tableWindow = frontmostWindow(in: app, matching: "metadata-table-detail")
         let columnRow = tableWindow.buttons["metadataTableListRow_\(seed.columnName)"]
         scrollDownUntilVisible(columnRow, in: app, window: "metadata-table-detail")
@@ -793,14 +793,14 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         scrollDownUntilVisible(openEditorButton, in: app)
         openEditorButton.press()
 
-        tapSegment("List", within: "metadataTableViewModePicker", in: app)
+        tapSegment("Grouped", within: "metadataTableViewModePicker", in: app)
         let seededColumnRow = waitForMatchAcrossTypes(
             NSPredicate(format: "label CONTAINS %@", seed.column1Name),
             in: app, timeout: 10
         )
         XCTAssertTrue(seededColumnRow.exists, "List mode should show the seeded columns")
 
-        tapSegment("Table", within: "metadataTableViewModePicker", in: app)
+        tapSegment("Grid", within: "metadataTableViewModePicker", in: app)
         let firstCell = app.buttons["metadataTableCell_\(seed.column1Name)_1"]
         XCTAssertTrue(firstCell.waitForExistence(timeout: 10), "Table mode should show a grid cell for sample 1")
         firstCell.press()
@@ -824,7 +824,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         }
         XCTAssertTrue(sawUpdatedCell, "The edited cell value should appear once synced")
 
-        tapSegment("List", within: "metadataTableViewModePicker", in: app)
+        tapSegment("Grouped", within: "metadataTableViewModePicker", in: app)
         let columnFilterField = app.textFields["metadataTableColumnFilterField"]
         XCTAssertTrue(columnFilterField.waitForExistence(timeout: 10))
         columnFilterField.press()
@@ -1160,7 +1160,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         XCTAssertTrue(tableRow.waitForExistence(timeout: 10), "The freshly seeded table should appear in the browser")
         tableRow.press()
 
-        tapSegment("List", within: "metadataTableViewModePicker", in: app)
+        tapSegment("Grouped", within: "metadataTableViewModePicker", in: app)
 
         tapMenuItem("metadataTableColumnMenu_organism", item: "metadataTableColumnFindReplaceMenuItem_organism", in: app)
 
@@ -1634,6 +1634,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         openEditorButton.press()
 
         let tableWindow = frontmostWindow(in: app, matching: "metadata-table-detail")
+        tapSegment("Grouped", within: "metadataTableViewModePicker", in: app)
         let newPoolButton = tableWindow.buttons["newSamplePoolButton"]
         scrollDownUntilVisible(newPoolButton, in: app, window: "metadata-table-detail")
         XCTAssertTrue(newPoolButton.waitForExistence(timeout: 10), "The Sample Pools section should appear inside the metadata editor")
@@ -1850,7 +1851,7 @@ final class CupcakeLiveBackendFlowUITests: XCTestCase {
         scrollDownUntilVisible(firstGridCell, in: app, window: "metadata-table-detail")
         XCTAssertTrue(firstGridCell.waitForExistence(timeout: 10), "The per-sample grid should render a cell for sample 1")
 
-        tapSegment("List", within: "metadataTableViewModePicker", in: app)
+        tapSegment("Grouped", within: "metadataTableViewModePicker", in: app)
         let firstColumnRow = tableWindow.buttons["metadataTableListRow_\(seed.firstColumnName)"]
         XCTAssertTrue(firstColumnRow.waitForExistence(timeout: 10), "The metadata table's first column should render in list mode")
 

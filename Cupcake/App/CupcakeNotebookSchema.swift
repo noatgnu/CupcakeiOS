@@ -86,6 +86,18 @@ enum CupcakeNotebookSchemaV7: VersionedSchema {
     static let versionIdentifier = Schema.Version(7, 0, 0)
 
     static var models: [any PersistentModel.Type] {
+        CupcakeNotebookSchemaV6.models.map { model in
+            model == CupcakeNotebookFrozenModels.CachedMetadataColumn.self
+                ? CupcakeNotebookFrozenModels.V7.CachedMetadataColumn.self
+                : model
+        }
+    }
+}
+
+enum CupcakeNotebookSchemaV8: VersionedSchema {
+    static let versionIdentifier = Schema.Version(8, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
         [
             CachedProtocol.self,
             CachedProtocolSection.self,
@@ -129,15 +141,19 @@ enum CupcakeNotebookSchemaV7: VersionedSchema {
     }
 
     static var frozenModels: [any PersistentModel.Type] {
-        CupcakeNotebookSchemaV6.models.map { model in
-            model == CupcakeNotebookFrozenModels.CachedMetadataColumn.self
-                ? CupcakeNotebookFrozenModels.V7.CachedMetadataColumn.self
-                : model
+        CupcakeNotebookSchemaV7.models.map { model in
+            if model == CupcakeNotebookFrozenModels.CachedMetadataTable.self {
+                return CupcakeNotebookFrozenModels.V8.CachedMetadataTable.self
+            }
+            if model == CupcakeNotebookFrozenModels.V7.CachedMetadataColumn.self {
+                return CupcakeNotebookFrozenModels.V8.CachedMetadataColumn.self
+            }
+            return model
         }
     }
 }
 
-typealias CupcakeNotebookCurrentSchema = CupcakeNotebookSchemaV7
+typealias CupcakeNotebookCurrentSchema = CupcakeNotebookSchemaV8
 
 enum CupcakeNotebookMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
@@ -149,6 +165,7 @@ enum CupcakeNotebookMigrationPlan: SchemaMigrationPlan {
             CupcakeNotebookSchemaV5.self,
             CupcakeNotebookSchemaV6.self,
             CupcakeNotebookSchemaV7.self,
+            CupcakeNotebookSchemaV8.self,
         ]
     }
     static var stages: [MigrationStage] {
@@ -159,6 +176,7 @@ enum CupcakeNotebookMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: CupcakeNotebookSchemaV4.self, toVersion: CupcakeNotebookSchemaV5.self),
             .lightweight(fromVersion: CupcakeNotebookSchemaV5.self, toVersion: CupcakeNotebookSchemaV6.self),
             .lightweight(fromVersion: CupcakeNotebookSchemaV6.self, toVersion: CupcakeNotebookSchemaV7.self),
+            .lightweight(fromVersion: CupcakeNotebookSchemaV7.self, toVersion: CupcakeNotebookSchemaV8.self),
         ]
     }
 }

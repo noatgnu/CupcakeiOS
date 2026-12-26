@@ -7,21 +7,21 @@ import Testing
 
 @MainActor
 struct NotebookSchemaVersionTests {
-    @Test("The live notebook models still match the frozen 7.0.0 schema")
+    @Test("The live notebook models still match the frozen 8.0.0 schema")
     func liveModelsMatchFrozenCurrentVersion() throws {
         try withDirectory { directory in
-            let live = try storeHashes(for: Schema(CupcakeNotebookSchemaV7.models), in: directory, named: "Live")
-            let frozen = try storeHashes(for: Schema(CupcakeNotebookSchemaV7.frozenModels), in: directory, named: "Frozen")
+            let live = try storeHashes(for: Schema(CupcakeNotebookSchemaV8.models), in: directory, named: "Live")
+            let frozen = try storeHashes(for: Schema(CupcakeNotebookSchemaV8.frozenModels), in: directory, named: "Frozen")
             #expect(Set(live.keys) == Set(frozen.keys))
             let changed = live.keys.filter { live[$0] != frozen[$0] }.sorted()
             #expect(
                 changed.isEmpty,
-                "These models changed shape without a new schema version: \(changed.joined(separator: ", ")). Add CupcakeNotebookSchemaV8 with the live models, give V7 the frozen copies, and add a migration stage."
+                "These models changed shape without a new schema version: \(changed.joined(separator: ", ")). Add CupcakeNotebookSchemaV9 with the live models, give V8 the frozen copies, and add a migration stage."
             )
         }
     }
 
-    @Test("Each frozen schema version is distinct", arguments: [1, 2, 3, 4, 5, 6])
+    @Test("Each frozen schema version is distinct", arguments: [1, 2, 3, 4, 5, 6, 7])
     func frozenVersionsDiffer(version: Int) throws {
         try withDirectory { directory in
             let schemas: [any VersionedSchema.Type] = CupcakeNotebookMigrationPlan.schemas
@@ -31,7 +31,7 @@ struct NotebookSchemaVersionTests {
         }
     }
 
-    @Test("A notebook saved by an older schema version upgrades with its data", arguments: [1, 2, 3, 4, 5, 6])
+    @Test("A notebook saved by an older schema version upgrades with its data", arguments: [1, 2, 3, 4, 5, 6, 7])
     func olderVersionUpgrades(version: Int) throws {
         try withDirectory { directory in
             let url = directory.appendingPathComponent("Notebook.store")

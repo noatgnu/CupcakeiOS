@@ -26,6 +26,12 @@ public final class CachedMetadataColumn {
     public var hidden: Bool
     public var readonly: Bool
     public var ontologyType: String?
+    public var ontologyOptions: [String] = []
+    public var possibleDefaultValues: [String] = []
+    public var validatorsJSON: String? = nil
+    public var inputType: String? = nil
+    public var units: [String] = []
+    public var customValidationRulesJSON: String? = nil
     public var staffOnly: Bool
     public var modifiers: [MetadataColumnModifier]
     public var updatedAt: String?
@@ -46,7 +52,13 @@ public final class CachedMetadataColumn {
         ontologyType: String? = nil,
         staffOnly: Bool = false,
         modifiers: [MetadataColumnModifier] = [],
-        updatedAt: String? = nil
+        updatedAt: String? = nil,
+        ontologyOptions: [String] = [],
+        possibleDefaultValues: [String] = [],
+        validatorsJSON: String? = nil,
+        inputType: String? = nil,
+        units: [String] = [],
+        customValidationRulesJSON: String? = nil
     ) {
         self.serverID = serverID
         self.metadataTableServerID = metadataTableServerID
@@ -61,6 +73,12 @@ public final class CachedMetadataColumn {
         self.hidden = hidden
         self.readonly = readonly
         self.ontologyType = ontologyType
+        self.ontologyOptions = ontologyOptions
+        self.possibleDefaultValues = possibleDefaultValues
+        self.validatorsJSON = validatorsJSON
+        self.inputType = inputType
+        self.units = units
+        self.customValidationRulesJSON = customValidationRulesJSON
         self.staffOnly = staffOnly
         self.modifiers = modifiers
         self.updatedAt = updatedAt

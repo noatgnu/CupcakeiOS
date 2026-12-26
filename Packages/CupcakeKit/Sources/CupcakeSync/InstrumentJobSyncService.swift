@@ -312,6 +312,7 @@ actor InstrumentJobStore {
         table.ownerUsername = dto.ownerUsername
         table.labGroupName = dto.labGroupName
         table.isPublished = dto.isPublished
+        table.isLocked = dto.isLocked
         table.canEdit = dto.canEdit
         table.instrumentJobClientID = instrumentJobClientID
 
@@ -338,7 +339,13 @@ actor InstrumentJobStore {
                 ontologyType: columnDTO.ontologyType,
                 staffOnly: columnDTO.staffOnly,
                 modifiers: columnDTO.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) },
-                updatedAt: columnDTO.updatedAt
+                updatedAt: columnDTO.updatedAt,
+                ontologyOptions: columnDTO.ontologyOptions,
+                possibleDefaultValues: columnDTO.possibleDefaultValues,
+                validatorsJSON: columnDTO.validatorsJSON,
+                inputType: columnDTO.inputType,
+                units: columnDTO.units,
+                customValidationRulesJSON: columnDTO.customValidationRulesJSON
             )
             modelContext.insert(column)
         }

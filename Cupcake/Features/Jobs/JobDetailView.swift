@@ -369,6 +369,7 @@ struct JobDetailView: View {
                         metadataTableServerID: metadataTable.serverID,
                         sampleCount: metadataTable.sampleCount,
                         canEdit: metadataTable.canEdit,
+                        isTableLocked: metadataTable.isLocked,
                         jobServerID: job?.serverID,
                         canEditStaffOnlyColumns: canEditStaffOnlyColumns,
                         ontologyStore: ontologyStore
@@ -389,6 +390,7 @@ struct JobDetailView: View {
                     metadataTableServerID: metadataTable.serverID,
                     sampleCount: metadataTable.sampleCount,
                     canEdit: metadataTable.canEdit,
+                    isTableLocked: metadataTable.isLocked,
                     jobServerID: job?.serverID,
                     canEditStaffOnlyColumns: canEditStaffOnlyColumns,
                     ontologyStore: ontologyStore
@@ -541,7 +543,13 @@ extension CachedMetadataColumn {
             ontologyType: ontologyType,
             staffOnly: staffOnly,
             modifiers: modifiers.map { MetadataColumnModifierDTO(samples: $0.samples, value: $0.value) },
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            ontologyOptions: ontologyOptions,
+            possibleDefaultValues: possibleDefaultValues,
+            validatorsJSON: validatorsJSON,
+            inputType: inputType,
+            units: units,
+            customValidationRulesJSON: customValidationRulesJSON
         )
     }
 }

@@ -937,21 +937,23 @@ final class CupcakeTutorialUITests: XCTestCase {
         #if os(macOS)
         let tableWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-table-detail", "Metadata Table")).firstMatch
         XCTAssertTrue(tableWindow.waitForExistence(timeout: 10))
-        let listSegment = firstExisting(
-            tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["List"],
-            tableWindow.buttons["List"]
+        let groupedSegment = firstExisting(
+            tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["Grouped"],
+            tableWindow.buttons["Grouped"]
         )
-        if listSegment.waitForExistence(timeout: 5) {
-            listSegment.press()
+        if groupedSegment.waitForExistence(timeout: 5) {
+            groupedSegment.press()
         }
         let organismRow = tableWindow.buttons["metadataTableListRow_characteristics[organism]"].firstMatch
         #else
-        let listSegment = firstExisting(
-            app.segmentedControls["metadataTableViewModePicker"].buttons["List"],
-            app.buttons["List"]
-        )
-        if listSegment.waitForExistence(timeout: 5) {
-            listSegment.press()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let groupedSegment = firstExisting(
+                app.segmentedControls["metadataTableViewModePicker"].buttons["Grouped"],
+                app.buttons["Grouped"]
+            )
+            if groupedSegment.waitForExistence(timeout: 5) {
+                groupedSegment.press()
+            }
         }
         let organismRow = app.buttons["metadataTableListRow_characteristics[organism]"].firstMatch
         scrollUntilHittable(organismRow, in: app)
