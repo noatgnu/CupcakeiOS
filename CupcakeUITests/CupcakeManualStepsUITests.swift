@@ -966,6 +966,81 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureJobNotesManualSteps() async throws {
+        let jobName = "HEp-3 follow-up run"
+        let fixture = ManualJobNotesFixture(baseURL: baseURL)
+        let jobID = try await fixture.staffedJobID(named: jobName, labGroupFromJobNamed: "HEp-3 dormancy (PXD036453)")
+        try await fixture.removeNotes(jobID: jobID)
+        addTeardownBlock { try? await fixture.deleteJob(jobID: jobID) }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-hold-transcription-queue"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_RECORDING_FIXTURE"] = "/Users/toanphung/iOSProject/Cupcake/Packages/CupcakeKit/Tests/CupcakeTranscriptionTests/Fixtures/dictation_fr_centrifuge.wav"
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_\(jobName)").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(jobRow)
+
+        let addNote = app.buttons["addJobNoteButton"]
+        XCTAssertTrue(waitForTextAppearing("Lab Group", in: app, timeout: 15))
+        scrollDownUntilVisible(addNote, in: app, maxSwipes: 10)
+        XCTAssertTrue(addNote.waitForExistence(timeout: 5))
+        chooseJobNoteRole("Requester", in: app)
+        XCTAssertTrue(app.staticTexts["jobNotesEmpty"].waitForExistence(timeout: 5))
+        scrollDownUntilVisible(addNote, in: app)
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(lineup: "steps-ios", name: "job-notes-01-empty", caption: "Notes at the bottom of a job. Someone who is both the requester and assigned staff chooses which one they post as.", in: app)
+
+        waitUntilHittableAndTap(addNote)
+        let textKind = app.buttons["annotationKind_text"]
+        XCTAssertTrue(textKind.waitForExistence(timeout: 8))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(lineup: "steps-ios", name: "job-notes-02-add", caption: "Add Note offers text, photos, video, sketches and audio recordings.", in: app)
+        waitUntilHittableAndTap(textKind)
+        let noteField = firstExisting(app.textViews["noteTextField"], app.textFields["noteTextField"])
+        XCTAssertTrue(noteField.waitForExistence(timeout: 8))
+        waitUntilHittableAndTap(noteField)
+        noteField.typeText("Samples are in the -80 freezer, rack B. Please run them with the 60 min gradient.")
+        waitUntilHittableAndTap(app.buttons["saveNoteButton"])
+        XCTAssertTrue(waitForTextAppearing("rack B", in: app, timeout: 15))
+
+        scrollDownUntilVisible(addNote, in: app)
+        chooseJobNoteRole("Core Staff", in: app)
+        scrollDownUntilVisible(addNote, in: app)
+        waitUntilHittableAndTap(addNote)
+        recordQueuedDictationNote(translate: false, captureRecordSheet: false, in: app)
+
+        let status = app.staticTexts["deviceTranscriptionStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20))
+        let drained = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [drained], timeout: 300), .completed)
+        let transcribed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", "centrifug", "centrifug"))
+        XCTAssertTrue(transcribed.firstMatch.waitForExistence(timeout: 20))
+        scrollDownUntilVisible(addNote, in: app)
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(lineup: "steps-ios", name: "job-notes-03-notes", caption: "The requester's note and the core staff recording, with its on-device transcript.", in: app)
+
+        let saved = try await fixture.notes(jobID: jobID)
+        XCTAssertEqual(saved.compactMap { $0["role"] as? String }.sorted(), ["staff", "user"])
+    }
+
+    @MainActor
+    private func chooseJobNoteRole(_ option: String, in app: XCUIApplication) {
+        let picker = app.buttons["jobNotePostingRolePicker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+        waitUntilHittableAndTap(picker)
+        let choice = app.buttons[option]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
+        waitUntilHittableAndTap(choice)
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@ OR label CONTAINS %@", option, option), object: picker)
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 5), .completed, app.debugDescription)
+    }
+
+    @MainActor
     private func recordQueuedDictationNote(translate: Bool, captureRecordSheet: Bool, in app: XCUIApplication) {
         let audioKind = app.buttons["annotationKind_audio"]
         XCTAssertTrue(audioKind.waitForExistence(timeout: 8))

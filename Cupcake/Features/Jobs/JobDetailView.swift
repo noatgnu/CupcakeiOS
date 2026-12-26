@@ -105,6 +105,10 @@ struct JobDetailView: View {
         return projects.first(where: { $0.clientID == projectClientID })?.projectName
     }
 
+    private var jobProject: CachedProject? {
+        guard let projectClientID = job?.projectClientID else { return nil }
+        return projects.first(where: { $0.clientID == projectClientID })
+    }
 
 
     private var metadataTable: CachedMetadataTable? {
@@ -474,6 +478,7 @@ struct JobDetailView: View {
                     .disabled(!canBookInstrument)
                     .accessibilityIdentifier("bookInstrumentForJobButton")
                 }
+                JobNotesSection(job: job, project: jobProject, isLocked: isLocked)
             }
         }
         .tutorialScreen("jobDetail:\(jobClientID.uuidString.lowercased())")

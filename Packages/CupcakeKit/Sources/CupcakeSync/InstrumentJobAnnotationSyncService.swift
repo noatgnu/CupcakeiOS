@@ -93,7 +93,14 @@ public enum InstrumentJobAnnotationSyncError: Error {
 @ModelActor
 actor InstrumentJobAnnotationStore {
     func upsert(_ dtos: [InstrumentJobAnnotationDTO], jobClientID: UUID) throws {
-        for dto in dtos {
+        let booking = "booking"
+        let stale = try modelContext.fetch(FetchDescriptor<CachedInstrumentJobAnnotation>(
+            predicate: #Predicate { $0.instrumentJobClientID == jobClientID && $0.annotationType != booking }
+        ))
+        for row in stale {
+            modelContext.delete(row)
+        }
+        for dto in dtos where dto.annotationType == booking {
             upsert(dto, jobClientID: jobClientID, instrumentUsageServerID: nil)
         }
         try modelContext.save()

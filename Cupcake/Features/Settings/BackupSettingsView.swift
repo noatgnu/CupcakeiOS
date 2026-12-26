@@ -532,10 +532,13 @@ private struct ExportBackupSheet: View {
                     serverAttachmentsToDownload: candidates,
                     downloadServerAttachment: services.map { sync in
                         { candidate, destination in
-                            if candidate.isStepAnnotation {
+                            switch candidate.owner {
+                            case .stepAnnotation:
                                 return try await sync.stepAnnotationSync.downloadFile(clientID: candidate.clientID, to: destination)
-                            } else {
+                            case .sessionAnnotation:
                                 return try await sync.sessionAnnotationSync.downloadFile(clientID: candidate.clientID, to: destination)
+                            case .instrumentJobNote:
+                                return try await sync.instrumentJobNoteSync.downloadFile(clientID: candidate.clientID, to: destination)
                             }
                         }
                     },

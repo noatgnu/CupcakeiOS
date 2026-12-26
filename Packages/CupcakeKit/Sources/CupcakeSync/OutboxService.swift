@@ -37,6 +37,7 @@ public actor OutboxService {
     private let favouriteMetadataOptionSync: FavouriteMetadataOptionSyncService?
     private let metadataColumnSync: MetadataColumnSyncService?
     private let transcriptionTermSync: TranscriptionTermSyncService?
+    private let instrumentJobNoteSync: InstrumentJobNoteSyncService?
     private let store: OutboxStore
 
     public init(
@@ -53,7 +54,8 @@ public actor OutboxService {
         timeKeeperSync: TimeKeeperSyncService? = nil,
         favouriteMetadataOptionSync: FavouriteMetadataOptionSyncService? = nil,
         metadataColumnSync: MetadataColumnSyncService? = nil,
-        transcriptionTermSync: TranscriptionTermSyncService? = nil
+        transcriptionTermSync: TranscriptionTermSyncService? = nil,
+        instrumentJobNoteSync: InstrumentJobNoteSyncService? = nil
     ) {
         self.protocolSync = protocolSync
         self.sessionSync = sessionSync
@@ -68,6 +70,7 @@ public actor OutboxService {
         self.favouriteMetadataOptionSync = favouriteMetadataOptionSync
         self.metadataColumnSync = metadataColumnSync
         self.transcriptionTermSync = transcriptionTermSync
+        self.instrumentJobNoteSync = instrumentJobNoteSync
         self.store = OutboxStore(modelContainer: modelContainer)
     }
 
@@ -285,6 +288,27 @@ public actor OutboxService {
         ))
     }
 
+    public func enqueueCreateInstrumentJobTextNote(clientID: UUID) async throws {
+        try await enqueueEmpty(.createInstrumentJobTextNote, clientID: clientID)
+    }
+
+    public func enqueueCreateInstrumentJobFileNote(clientID: UUID) async throws {
+        try await enqueueEmpty(.createInstrumentJobFileNote, clientID: clientID)
+    }
+
+    public func enqueueUpdateInstrumentJobNoteTranscription(clientID: UUID) async throws {
+        try await enqueueEmpty(.updateInstrumentJobNoteTranscription, clientID: clientID)
+    }
+
+    public func enqueueRequestInstrumentJobNoteTranscription(clientID: UUID) async throws {
+        try await enqueueEmpty(.requestInstrumentJobNoteTranscription, clientID: clientID)
+    }
+
+    private func enqueueEmpty(_ type: OutboxOperationType, clientID: UUID) async throws {
+        let data = try JSONEncoder().encode(EmptyOutboxPayload())
+        try await store.enqueue(OutboxEntry(operationType: type.rawValue, payloadJSON: data, relatedClientID: clientID))
+    }
+
     public func hasPendingEntries(relatedClientID: UUID) async throws -> Bool {
         try await store.hasPending(relatedClientID: relatedClientID)
     }
@@ -315,6 +339,10 @@ public actor OutboxService {
 
     public func discard(entryID: UUID) async throws {
         try await store.delete(entryID)
+    }
+
+    public func discardEntries(relatedClientID: UUID) async throws {
+        try await store.deleteEntries(relatedClientID: relatedClientID)
     }
 
     public func replayPending(onProgress: (@MainActor @Sendable (SyncProgress) -> Void)? = nil) async {
@@ -456,6 +484,14 @@ public actor OutboxService {
         case .setSessionAnnotationMetadataValue:
             let payload = try JSONDecoder().decode(SetSessionAnnotationMetadataValuePayload.self, from: entry.payloadJSON)
             try await sessionAnnotationSync.syncQueuedMetadataValue(annotationClientID: entry.relatedClientID, payload: payload)
+        case .createInstrumentJobTextNote:
+            try await instrumentJobNoteSync?.syncLocallyCreatedTextNote(clientID: entry.relatedClientID)
+        case .createInstrumentJobFileNote:
+            try await instrumentJobNoteSync?.syncLocallyCreatedFileNote(clientID: entry.relatedClientID)
+        case .updateInstrumentJobNoteTranscription:
+            try await instrumentJobNoteSync?.syncLocalTranscription(clientID: entry.relatedClientID)
+        case .requestInstrumentJobNoteTranscription:
+            try await instrumentJobNoteSync?.syncServerTranscriptionRequest(clientID: entry.relatedClientID)
         }
     }
 }
@@ -492,6 +528,14 @@ actor OutboxStore {
         return try modelContext.fetchCount(FetchDescriptor<OutboxEntry>(
             predicate: #Predicate { $0.relatedClientID == relatedClientID && $0.status != rejected }
         )) > 0
+    }
+
+    func deleteEntries(relatedClientID: UUID) throws {
+        let entries = try modelContext.fetch(FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.relatedClientID == relatedClientID }))
+        for entry in entries {
+            modelContext.delete(entry)
+        }
+        try modelContext.save()
     }
 
     func delete(_ id: UUID) throws {
@@ -594,8 +638,12 @@ actor OutboxStore {
             guard let row = try modelContext.fetch(FetchDescriptor<CachedTimeKeeper>(predicate: #Predicate { $0.clientID == id })).first else { return [] }
             return Set([row.sessionClientID, row.stepClientID].compactMap { $0 })
         case .setSessionAnnotationMetadataValue, .updateStepAnnotationTranscription, .requestStepAnnotationTranscription,
-             .updateSessionAnnotationTranscription, .requestSessionAnnotationTranscription:
+             .updateSessionAnnotationTranscription, .requestSessionAnnotationTranscription,
+             .updateInstrumentJobNoteTranscription, .requestInstrumentJobNoteTranscription:
             return [id]
+        case .createInstrumentJobTextNote, .createInstrumentJobFileNote:
+            guard let row = try modelContext.fetch(FetchDescriptor<CachedInstrumentJobNote>(predicate: #Predicate { $0.clientID == id })).first else { return [] }
+            return [row.instrumentJobClientID]
         case .createTranscriptionTerm:
             guard let row = try modelContext.fetch(FetchDescriptor<CachedTranscriptionTerm>(predicate: #Predicate { $0.clientID == id })).first else { return [] }
             return Set([row.projectClientID, row.protocolClientID].compactMap { $0 })

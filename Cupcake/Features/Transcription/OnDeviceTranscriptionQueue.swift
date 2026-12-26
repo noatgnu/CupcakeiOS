@@ -281,6 +281,21 @@ final class OnDeviceTranscriptionQueue {
         translation: String?,
         services: SyncServices
     ) async {
+        if await services.instrumentJobNoteSync.contains(clientID: annotationClientID) {
+            do {
+                try await services.instrumentJobNoteSync.applyDeviceTranscription(
+                    clientID: annotationClientID,
+                    transcription: transcript,
+                    language: language,
+                    translation: translation
+                )
+            } catch InstrumentJobNoteSyncError.noteNotCached {
+                return
+            } catch {
+                try? await services.outboxSync.enqueueUpdateInstrumentJobNoteTranscription(clientID: annotationClientID)
+            }
+            return
+        }
         if await services.sessionAnnotationSync.contains(clientID: annotationClientID) {
             do {
                 try await services.sessionAnnotationSync.applyDeviceTranscription(
@@ -311,6 +326,14 @@ final class OnDeviceTranscriptionQueue {
     }
 
     nonisolated private static func requestServerTranscription(_ annotationClientID: UUID, services: SyncServices) async {
+        if await services.instrumentJobNoteSync.contains(clientID: annotationClientID) {
+            do {
+                try await services.instrumentJobNoteSync.requestServerTranscription(clientID: annotationClientID)
+            } catch {
+                try? await services.outboxSync.enqueueRequestInstrumentJobNoteTranscription(clientID: annotationClientID)
+            }
+            return
+        }
         if await services.sessionAnnotationSync.contains(clientID: annotationClientID) {
             do {
                 try await services.sessionAnnotationSync.requestServerTranscription(clientID: annotationClientID)

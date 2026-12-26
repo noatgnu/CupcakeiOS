@@ -31,6 +31,14 @@ struct CupcakeDurationTests {
         #expect(CupcakeDuration.spoken(0) == "0 seconds")
     }
 
+    @Test("Short durations inside spoken text become words")
+    func speakable() {
+        #expect(CupcakeDuration.speakable("Timer started (4h).") == "Timer started (4 hours).")
+        #expect(CupcakeDuration.speakable("Start step timer (1h 30m 1s)") == "Start step timer (1 hour 30 minutes 1 second)")
+        #expect(CupcakeDuration.speakable("You said 1d 4h") == "You said 1 day 4 hours")
+        #expect(CupcakeDuration.speakable("Spin at 5000 rpm in 10 mM Tris, 2.5h, 5ms") == "Spin at 5000 rpm in 10 mM Tris, 2.5h, 5ms")
+    }
+
     @Test("Day, hour, minute and second fields resolve to seconds and back")
     func partsRoundTrip() {
         let parts = CupcakeDurationParts(days: 1, hours: 2, minutes: 3, seconds: 4)

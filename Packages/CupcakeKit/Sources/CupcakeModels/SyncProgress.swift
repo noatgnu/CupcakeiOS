@@ -50,6 +50,10 @@ public extension OutboxOperationType {
         case .requestStepAnnotationTranscription: return "server transcription request"
         case .updateSessionAnnotationTranscription: return "transcript"
         case .requestSessionAnnotationTranscription: return "server transcription request"
+        case .createInstrumentJobTextNote: return "job note"
+        case .createInstrumentJobFileNote: return "job attachment"
+        case .updateInstrumentJobNoteTranscription: return "transcript"
+        case .requestInstrumentJobNoteTranscription: return "server transcription request"
         }
     }
 }

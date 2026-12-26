@@ -70,7 +70,8 @@ enum NotebookBackupSnapshot {
             records("folder_annotations", contents.folderAnnotations, in: directory),
             records("time_keepers", contents.timeKeepers, in: directory),
             records("pending_operations", contents.pendingOperations, in: directory, orderedBy: PortablePendingOperationV1.sequenceOrder),
-            records("transcription_terms", contents.transcriptionTerms, in: directory)
+            records("transcription_terms", contents.transcriptionTerms, in: directory),
+            records("instrument_job_notes", contents.instrumentJobNotes, in: directory)
         ].compactMap { $0 } + contents.attachments
         let metadata = NotebookBackupPayload.Metadata(
             platform: .apple, appVersion: appVersion, schemaVersion: CupcakeNotebookCurrentSchema.versionIdentifier.description,
@@ -317,6 +318,14 @@ enum NotebookBackupSnapshot {
             throw Failure.danglingReference
         }
 
+        let jobNoteModels = try context.fetch(FetchDescriptor<CachedInstrumentJobNote>())
+        let jobNotePairs = try jobNoteModels.compactMap { note -> (PortableInstrumentJobNoteRecordV1, String?)? in
+            guard instrumentJobIDs.contains(note.instrumentJobClientID.uuidString.lowercased()) else { return nil }
+            return (try PortableInstrumentJobNoteRecordV1(exporting: note), note.pendingFileName)
+        }
+        let instrumentJobNotes = jobNotePairs.map(\.0)
+        _ = try uniqueIDs(instrumentJobNotes.map(\.id))
+
         let allColumns = try context.fetch(FetchDescriptor<CachedMetadataColumn>())
         let columnsByTableID = Dictionary(grouping: allColumns, by: \.metadataTableServerID)
         let metadataTableModels = try context.fetch(FetchDescriptor<CachedMetadataTable>())
@@ -444,7 +453,7 @@ enum NotebookBackupSnapshot {
         }
 
         let pendingDirectory = directory.appendingPathComponent("pending", isDirectory: true)
-        let names = annotationPairs.compactMap(\.1)
+        let names = annotationPairs.compactMap(\.1) + jobNotePairs.compactMap(\.1)
         guard Set(names).count == names.count, names.allSatisfy({
             !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("/")
         }) else { throw Failure.invalidPendingFile }
@@ -457,8 +466,9 @@ enum NotebookBackupSnapshot {
 
         var attachments: [NotebookBackupPayload.Source] = []
         var excluded: Set<String> = []
-        for (record, filename) in annotationPairs {
-            guard let attachment = record.attachment else { continue }
+        let attachmentPairs = annotationPairs.map { ($0.0.attachment, $0.1) } + jobNotePairs.map { ($0.0.attachment, $0.1) }
+        for (recordAttachment, filename) in attachmentPairs {
+            guard let attachment = recordAttachment else { continue }
             if let filename {
                 attachments.append(.init(kind: .attachment, identifier: attachment.id, file: pendingDirectory.appendingPathComponent(filename)))
             } else if let downloadedURL = downloadedServerAttachments[attachment.id],
@@ -471,6 +481,12 @@ enum NotebookBackupSnapshot {
         let included = Set(attachments.map(\.identifier))
         for annotation in annotations {
             try annotation.validateAttachmentCoverage(included: included, excluded: excluded)
+        }
+        guard Set(annotations.map(\.id)).isDisjoint(with: instrumentJobNotes.map(\.id)) else {
+            throw Failure.duplicateIdentifier
+        }
+        for note in instrumentJobNotes {
+            try note.validateAttachmentCoverage(included: included, excluded: excluded)
         }
 
         let operations = try context.fetch(FetchDescriptor<OutboxEntry>()).map {
@@ -488,6 +504,7 @@ enum NotebookBackupSnapshot {
             storedReagentAnnotations: storedReagentAnnotations, reagentSubscriptions: reagentSubscriptions,
             instruments: instruments, instrumentUsages: instrumentUsages, maintenanceLogs: maintenanceLogs,
             instrumentJobs: instrumentJobs, instrumentJobAnnotations: instrumentJobAnnotations,
+            instrumentJobNotes: instrumentJobNotes,
             metadataTables: metadataTables, metadataTableTemplates: metadataTableTemplates,
             favouriteMetadataOptions: favouriteMetadataOptions, transcriptionTerms: transcriptionTerms, samplePools: samplePools,
             protocols: protocols, protocolRatings: protocolRatings, stepVariations: stepVariations,
@@ -539,6 +556,7 @@ enum NotebookBackupSnapshot {
         let maintenanceLogs: [PortableMaintenanceLogRecordV1]
         let instrumentJobs: [PortableInstrumentJobRecordV1]
         let instrumentJobAnnotations: [PortableInstrumentJobAnnotationRecordV1]
+        let instrumentJobNotes: [PortableInstrumentJobNoteRecordV1]
         let metadataTables: [PortableMetadataTableRecordV1]
         let metadataTableTemplates: [PortableMetadataTableTemplateRecordV1]
         let favouriteMetadataOptions: [PortableFavouriteMetadataOptionRecordV1]

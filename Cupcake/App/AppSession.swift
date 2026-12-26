@@ -72,6 +72,7 @@ struct SyncServices {
     let protocolsIOExportSync: ProtocolsIOExportSyncService
     let vocabularySync: VocabularySyncService
     let transcriptionTermSync: TranscriptionTermSyncService
+    let instrumentJobNoteSync: InstrumentJobNoteSyncService
 }
 
 @Observable
@@ -1151,6 +1152,12 @@ final class AppSession {
         )
         let timeKeeperSync = TimeKeeperSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let transcriptionTermSync = TranscriptionTermSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
+        let instrumentJobNoteSync = InstrumentJobNoteSyncService(
+            modelContainer: container,
+            apiClient: client,
+            deviceToken: { tokenSnapshot },
+            attachmentContextKey: attachmentContextKey
+        )
         let outboxSync = OutboxService(
             modelContainer: container,
             protocolSync: protocolSync,
@@ -1165,7 +1172,8 @@ final class AppSession {
             timeKeeperSync: timeKeeperSync,
             favouriteMetadataOptionSync: favouriteMetadataOptionSync,
             metadataColumnSync: metadataColumnSync,
-            transcriptionTermSync: transcriptionTermSync
+            transcriptionTermSync: transcriptionTermSync,
+            instrumentJobNoteSync: instrumentJobNoteSync
         )
         let localNotebookImportSync = LocalNotebookImportService(modelContainer: container, outboxSync: outboxSync)
         let maintenanceLogSync = MaintenanceLogSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
@@ -1218,7 +1226,8 @@ final class AppSession {
             protocolsIOBrowseSync: protocolsIOBrowseSync,
             protocolsIOExportSync: protocolsIOExportSync,
             vocabularySync: vocabularySync,
-            transcriptionTermSync: transcriptionTermSync
+            transcriptionTermSync: transcriptionTermSync,
+            instrumentJobNoteSync: instrumentJobNoteSync
         )
     }
 

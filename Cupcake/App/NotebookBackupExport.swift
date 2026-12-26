@@ -14,8 +14,14 @@ extension UTType {
 }
 
 nonisolated struct SyncedServerAttachmentCandidate: Equatable, Sendable {
+    enum Owner: Equatable, Sendable {
+        case stepAnnotation
+        case sessionAnnotation
+        case instrumentJobNote
+    }
+
     let clientID: UUID
-    let isStepAnnotation: Bool
+    let owner: Owner
     let annotationType: String
 
     var attachmentID: String {
@@ -87,7 +93,7 @@ enum NotebookBackupExport {
             for ann in stepAnns where ann.pendingFileName == nil && ann.serverID != nil && mediaTypes.contains(ann.annotationType) {
                 results.append(SyncedServerAttachmentCandidate(
                     clientID: ann.clientID,
-                    isStepAnnotation: true,
+                    owner: .stepAnnotation,
                     annotationType: ann.annotationType
                 ))
             }
@@ -96,8 +102,17 @@ enum NotebookBackupExport {
             for ann in sessionAnns where ann.pendingFileName == nil && ann.serverID != nil && mediaTypes.contains(ann.annotationType) {
                 results.append(SyncedServerAttachmentCandidate(
                     clientID: ann.clientID,
-                    isStepAnnotation: false,
+                    owner: .sessionAnnotation,
                     annotationType: ann.annotationType
+                ))
+            }
+        }
+        if let jobNotes = try? context.fetch(FetchDescriptor<CachedInstrumentJobNote>()) {
+            for note in jobNotes where note.pendingFileName == nil && note.serverID != nil && mediaTypes.contains(note.annotationType) {
+                results.append(SyncedServerAttachmentCandidate(
+                    clientID: note.clientID,
+                    owner: .instrumentJobNote,
+                    annotationType: note.annotationType
                 ))
             }
         }

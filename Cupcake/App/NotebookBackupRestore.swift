@@ -51,6 +51,7 @@ enum NotebookBackupRestore {
         "time_keepers",
         "pending_operations",
         "transcription_terms",
+        "instrument_job_notes",
     ]
 
     static func restore(
@@ -118,6 +119,7 @@ enum NotebookBackupRestore {
         let stagedStoreURL = stagingRoot.appendingPathComponent("Staged.store")
         let pendingFileMap = try stageAttachments(
             annotations: decoded.annotations,
+            jobNotes: decoded.instrumentJobNotes,
             extractedDir: extractedDir,
             includedAttachmentIDs: decoded.includedAttachmentIDs,
             contextKey: contextKey
@@ -209,6 +211,7 @@ enum NotebookBackupRestore {
         let maintenanceLogs: [PortableMaintenanceLogRecordV1]
         let instrumentJobs: [PortableInstrumentJobRecordV1]
         let instrumentJobAnnotations: [PortableInstrumentJobAnnotationRecordV1]
+        let instrumentJobNotes: [PortableInstrumentJobNoteRecordV1]
         let metadataTables: [PortableMetadataTableRecordV1]
         let metadataTableTemplates: [PortableMetadataTableTemplateRecordV1]
         let favouriteMetadataOptions: [PortableFavouriteMetadataOptionRecordV1]
@@ -259,6 +262,7 @@ enum NotebookBackupRestore {
                 ("time_keepers", timeKeepers.count),
                 ("pending_operations", pendingOperations.count),
                 ("transcription_terms", transcriptionTerms.count),
+                ("instrument_job_notes", instrumentJobNotes.count),
             ]
             for (key, value) in pairs where value > 0 {
                 dict[key] = value
@@ -300,6 +304,7 @@ enum NotebookBackupRestore {
         let timeKeepers = try readNDJSON("time_keepers", in: extractedDir, decode: PortableTimeKeeperRecordV1.decode)
         let pendingOperations = try readNDJSON("pending_operations", in: extractedDir, decode: PortablePendingOperationV1.decode)
         let transcriptionTerms = try readNDJSON("transcription_terms", in: extractedDir, decode: PortableTranscriptionTermRecordV1.decode)
+        let instrumentJobNotes = try readNDJSON("instrument_job_notes", in: extractedDir, decode: PortableInstrumentJobNoteRecordV1.decode)
 
         let projectIDs = try uniqueIDs(projects.map(\.id))
         let labGroupIDs = try uniqueIDs(labGroups.map(\.id))
@@ -331,6 +336,8 @@ enum NotebookBackupRestore {
         _ = try uniqueIDs(pendingOperations.map(\.id))
         _ = try uniqueIDs(provenance.map(\.id))
         _ = try uniqueIDs(transcriptionTerms.map(\.id))
+        let jobNoteIDs = try uniqueIDs(instrumentJobNotes.map(\.id))
+        guard jobNoteIDs.isDisjoint(with: annotations.map(\.id)) else { throw Failure.malformedBackup }
 
         guard labGroups.allSatisfy({ $0.parentGroupId.map(labGroupIDs.contains) != false }),
               storageObjects.allSatisfy({ $0.parentStorageObjectId.map(storageObjectIDs.contains) != false }),
@@ -342,6 +349,7 @@ enum NotebookBackupRestore {
               reagentActions.allSatisfy({ storedReagentIDs.contains($0.storedReagentId) }),
               instrumentJobs.allSatisfy({ $0.projectId.map(projectIDs.contains) != false }),
               instrumentJobAnnotations.allSatisfy({ instrumentJobIDs.contains($0.instrumentJobId) }),
+              instrumentJobNotes.allSatisfy({ instrumentJobIDs.contains($0.instrumentJobId) }),
               metadataTables.allSatisfy({ $0.instrumentJobId.map(instrumentJobIDs.contains) != false }),
               metadataTables.allSatisfy({ table in
                   table.sessionAnnotationId.map { id in annotations.contains { $0.id == id && $0.stepId == nil } } != false
@@ -355,6 +363,13 @@ enum NotebookBackupRestore {
         for annotation in annotations {
             do {
                 try annotation.validateAttachmentCoverage(included: includedAttachmentIDs, excluded: excludedAttachmentIDs)
+            } catch {
+                throw Failure.missingAttachment
+            }
+        }
+        for note in instrumentJobNotes {
+            do {
+                try note.validateAttachmentCoverage(included: includedAttachmentIDs, excluded: excludedAttachmentIDs)
             } catch {
                 throw Failure.missingAttachment
             }
@@ -381,6 +396,7 @@ enum NotebookBackupRestore {
             maintenanceLogs: maintenanceLogs,
             instrumentJobs: instrumentJobs,
             instrumentJobAnnotations: instrumentJobAnnotations,
+            instrumentJobNotes: instrumentJobNotes,
             metadataTables: metadataTables,
             metadataTableTemplates: metadataTableTemplates,
             favouriteMetadataOptions: favouriteMetadataOptions,
@@ -403,17 +419,21 @@ enum NotebookBackupRestore {
 
     private static func stageAttachments(
         annotations: [PortableAnnotationRecordV1],
+        jobNotes: [PortableInstrumentJobNoteRecordV1] = [],
         extractedDir: URL,
         includedAttachmentIDs: Set<String>,
         contextKey: String
     ) throws -> [String: String] {
         var pendingFileMap: [String: String] = [:]
-        let extensionsByID = Dictionary(
-            uniqueKeysWithValues: annotations.compactMap { ann -> (String, String)? in
-                guard let attachment = ann.attachment else { return nil }
-                return (attachment.id, attachment.fileExtension ?? defaultExtension(for: ann.annotationType))
-            }
-        )
+        let annotationExtensions = annotations.compactMap { ann -> (String, String)? in
+            guard let attachment = ann.attachment else { return nil }
+            return (attachment.id, attachment.fileExtension ?? defaultExtension(for: ann.annotationType))
+        }
+        let jobNoteExtensions = jobNotes.compactMap { note -> (String, String)? in
+            guard let attachment = note.attachment else { return nil }
+            return (attachment.id, attachment.fileExtension ?? defaultExtension(for: note.annotationType))
+        }
+        let extensionsByID = Dictionary(annotationExtensions + jobNoteExtensions, uniquingKeysWith: { first, _ in first })
         for attachmentID in includedAttachmentIDs.sorted() {
             guard let uuid = UUID(uuidString: attachmentID) else { throw Failure.malformedBackup }
             let sourceFile = extractedDir.appendingPathComponent("attachments/\(attachmentID).bin")
@@ -684,6 +704,33 @@ enum NotebookBackupRestore {
                 role: record.role,
                 order: Int(record.order),
                 instrumentUsageServerID: record.instrumentUsageServerId.flatMap(Int64.init)
+            ))
+        }
+
+        for record in decoded.instrumentJobNotes {
+            guard let noteID = UUID(uuidString: record.id),
+                  let jobClientID = UUID(uuidString: record.instrumentJobId) else { throw Failure.malformedBackup }
+            let pendingFileName = record.attachment.flatMap { pendingFileMap[$0.id] }
+            context.insert(CachedInstrumentJobNote(
+                clientID: noteID,
+                serverID: record.sourceServerId.flatMap(Int64.init),
+                annotationServerID: record.sourceAnnotationServerId.flatMap(Int64.init),
+                instrumentJobClientID: jobClientID,
+                annotationText: record.text,
+                annotationType: record.annotationType,
+                role: record.role,
+                order: Int(record.order),
+                authorUsername: record.createdByUsername,
+                transcription: record.transcription,
+                language: record.language,
+                translation: record.translation,
+                transcribed: record.transcribed ?? (record.transcription != nil),
+                pendingFileName: pendingFileName,
+                hasFile: record.attachment != nil,
+                scratched: record.scratched,
+                canEdit: record.canEdit ?? (record.sourceServerId == nil),
+                canDelete: record.canDelete ?? (record.sourceServerId == nil),
+                createdAt: record.createdAtISO
             ))
         }
 

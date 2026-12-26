@@ -82,6 +82,7 @@ enum NotebookReconciliation {
         .createSessionVideoAnnotation,
         .createStepSketchAnnotation,
         .createSessionSketchAnnotation,
+        .createInstrumentJobFileNote,
     ]
 
     static func classifyServerMatch(
@@ -415,7 +416,9 @@ enum NotebookReconciliation {
             let sessionAnnotations = try ctx.fetch(FetchDescriptor<CachedSessionAnnotation>())
             let reagentActions = try ctx.fetch(FetchDescriptor<CachedReagentAction>())
             let usages = try ctx.fetch(FetchDescriptor<CachedInstrumentUsage>())
+            let jobNotes = try ctx.fetch(FetchDescriptor<CachedInstrumentJobNote>())
             index(try ctx.fetch(FetchDescriptor<CachedProject>()), "project") { ($0.clientID, $0.serverID) }
+            index(jobs, "instrument_job") { ($0.clientID, $0.serverID) }
             index(try ctx.fetch(FetchDescriptor<CachedProtocol>()), "protocol") { ($0.clientID, $0.serverID) }
             index(try ctx.fetch(FetchDescriptor<CachedReagent>()), "reagent") { ($0.clientID, $0.serverID) }
             index(sections, "section") { ($0.clientID, $0.serverID) }
@@ -437,6 +440,7 @@ enum NotebookReconciliation {
             let jobByID = byID(jobs) { $0.clientID }
             let stepAnnotationByID = byID(stepAnnotations) { $0.clientID }
             let sessionAnnotationByID = byID(sessionAnnotations) { $0.clientID }
+            let jobNoteByID = byID(jobNotes) { $0.clientID }
             let reagentActionByID = byID(reagentActions) { $0.clientID }
             let usageByID = byID(usages) { $0.clientID }
 
@@ -483,6 +487,8 @@ enum NotebookReconciliation {
                     server("instrument", jobByID[id]?.instrumentServerID, change: false)
                 case .createInstrumentUsage:
                     server("instrument", usageByID[id]?.instrumentServerID, change: true)
+                case .createInstrumentJobTextNote, .createInstrumentJobFileNote:
+                    link(jobNoteByID[id]?.instrumentJobClientID, change: false)
                 case .syncTimeKeeperAction:
                     link(id, change: true)
                     link(timeKeeperByID[id]?.sessionClientID, change: true)
@@ -609,6 +615,11 @@ enum NotebookReconciliation {
             for ann in try ctx.fetch(FetchDescriptor<CachedSessionAnnotation>()) {
                 if let file = ann.pendingFileName {
                     restoredAnnotationFiles[ann.clientID.uuidString.lowercased()] = file
+                }
+            }
+            for note in try ctx.fetch(FetchDescriptor<CachedInstrumentJobNote>()) {
+                if let file = note.pendingFileName {
+                    restoredAnnotationFiles[note.clientID.uuidString.lowercased()] = file
                 }
             }
             let targetURL = NotebookStoreUpdates.liveStoreURL(for: targetStoreURL)
@@ -1154,6 +1165,7 @@ enum NotebookReconciliation {
             present.formUnion(try target.fetch(FetchDescriptor<CachedInstrumentUsage>()).map(\.clientID))
             present.formUnion(try target.fetch(FetchDescriptor<CachedFavouriteMetadataOption>()).map(\.clientID))
             present.formUnion(try target.fetch(FetchDescriptor<CachedTranscriptionTerm>()).map(\.clientID))
+            present.formUnion(try target.fetch(FetchDescriptor<CachedInstrumentJobNote>()).map(\.clientID))
         }
         var selection = CopySelection()
 
@@ -1204,6 +1216,9 @@ enum NotebookReconciliation {
         }
         for item in try source.fetch(FetchDescriptor<CachedInstrumentJob>()) {
             consider(item.clientID, serverID: item.serverID, parents: [overrides[item.clientID] ?? item.projectClientID])
+        }
+        for item in try source.fetch(FetchDescriptor<CachedInstrumentJobNote>()) {
+            consider(item.clientID, serverID: item.serverID, parents: [item.instrumentJobClientID])
         }
         let otherServer = UUID()
         for item in try source.fetch(FetchDescriptor<CachedInstrumentUsage>()) {
@@ -1468,6 +1483,34 @@ enum NotebookReconciliation {
                 updatedAt: item.updatedAt,
                 ownerServerID: refs ? item.ownerServerID : nil,
                 ownerUsername: refs ? item.ownerUsername : nil
+            ))
+            records += 1
+        }
+
+        for item in try source.fetch(FetchDescriptor<CachedInstrumentJobNote>()) where selection.toCopy.contains(item.clientID) {
+            let copiedFile = try copyAttachmentIfPresent(
+                fileName: item.pendingFileName,
+                clientID: item.clientID,
+                sourceContextKey: sourceContextKey,
+                targetContextKey: targetContextKey
+            )
+            if copiedFile != nil { attachments += 1 }
+            target.insert(CachedInstrumentJobNote(
+                clientID: item.clientID,
+                instrumentJobClientID: item.instrumentJobClientID,
+                annotationText: item.annotationText,
+                annotationType: item.annotationType,
+                role: item.role,
+                order: item.order,
+                authorUsername: item.authorUsername,
+                transcription: item.transcription,
+                language: item.language,
+                translation: item.translation,
+                transcribed: item.transcribed,
+                pendingFileName: copiedFile,
+                hasFile: copiedFile != nil,
+                scratched: item.scratched,
+                createdAt: item.createdAt
             ))
             records += 1
         }

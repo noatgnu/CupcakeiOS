@@ -2731,7 +2731,7 @@ struct BenchModeView: View {
         let spokenItems = items.prefix(4).map(\.title).joined(separator: "; ")
         let spoken = "Proposed \(items.count) action\(items.count == 1 ? "" : "s"): \(spokenItems). Confirm or cancel?"
         feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
-        feedback.speak(spoken, verbosity: verbosity)
+        feedback.speak(CupcakeDuration.speakable(spoken), verbosity: verbosity)
         let fallbackNote = result.fallbackReason.map { " (Fallback: \($0))" } ?? ""
         recordAudit(
             transcript: transcript,
@@ -3230,7 +3230,7 @@ struct BenchModeView: View {
         if announce {
             statusBanner = summary
             feedback.playEarcon(.captured, verbosity: verbosity)
-            feedback.speak(summary, verbosity: verbosity)
+            feedback.speak(CupcakeDuration.speakable(summary), verbosity: verbosity)
             recordAudit(transcript: transcript, summary: summary)
         }
     }

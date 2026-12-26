@@ -18,6 +18,7 @@ struct SyncIssuesView: View {
     @Query private var instrumentUsages: [CachedInstrumentUsage]
     @Query private var jobs: [CachedInstrumentJob]
     @Query private var jobProjects: [CachedProject]
+    @Query private var jobNotes: [CachedInstrumentJobNote]
 
     @State private var isRetrying = false
 
@@ -117,10 +118,16 @@ struct SyncIssuesView: View {
             return "Update dictation term"
         case .deleteTranscriptionTerm:
             return "Remove dictation term"
-        case .updateStepAnnotationTranscription, .updateSessionAnnotationTranscription:
+        case .updateStepAnnotationTranscription, .updateSessionAnnotationTranscription, .updateInstrumentJobNoteTranscription:
             return "Save transcript"
-        case .requestStepAnnotationTranscription, .requestSessionAnnotationTranscription:
+        case .requestStepAnnotationTranscription, .requestSessionAnnotationTranscription, .requestInstrumentJobNoteTranscription:
             return "Request server transcription"
+        case .createInstrumentJobTextNote:
+            let text = jobNotes.first(where: { $0.clientID == entry.relatedClientID })?.annotationText
+            return "Add job note: \(text ?? "…")"
+        case .createInstrumentJobFileNote:
+            let type = jobNotes.first(where: { $0.clientID == entry.relatedClientID })?.annotationType ?? "file"
+            return "Add job \(InstrumentJobNoteKind.label(for: type).lowercased())"
         }
     }
 

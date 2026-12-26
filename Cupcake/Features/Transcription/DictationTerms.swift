@@ -80,6 +80,13 @@ enum DictationTerms {
         return TranscriptionHints.deduplicated((protocolTerms + projectTerms + globalTerms).map(\.text) + automatic)
     }
 
+    static func vocabulary(in context: ModelContext, project: CachedProject?) -> [String] {
+        let all = activeTerms(in: context)
+        let projectTerms = project.map { project in all.filter(DictationTermParent.project(project).contains) } ?? []
+        let globalTerms = all.filter { $0.scope == .global }
+        return TranscriptionHints.deduplicated((projectTerms + globalTerms).map(\.text))
+    }
+
     static func spokenForms(in context: ModelContext) -> [String: String] {
         var forms: [String: String] = [:]
         for term in activeTerms(in: context) where !term.spokenForm.isEmpty {

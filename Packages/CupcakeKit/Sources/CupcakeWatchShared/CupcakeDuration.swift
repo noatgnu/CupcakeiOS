@@ -62,4 +62,18 @@ public enum CupcakeDuration {
         }
         return String(format: "%02d:%02d", minutes, seconds)
     }
+
+    public static func speakable(_ text: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"(?<![\w.])(\d+)([dhms])(?!\w)"#) else { return text }
+        let units = ["d": "day", "h": "hour", "m": "minute", "s": "second"]
+        var result = text
+        let source = text as NSString
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)).reversed() {
+            guard let value = Int(source.substring(with: match.range(at: 1))),
+                  let unit = units[source.substring(with: match.range(at: 2))],
+                  let range = Range(match.range, in: result) else { continue }
+            result.replaceSubrange(range, with: "\(value) \(unit)\(value == 1 ? "" : "s")")
+        }
+        return result
+    }
 }

@@ -55,6 +55,58 @@ struct PortableInstrumentJobRecordsV1Tests {
         #expect(decodedLog.instrumentId == instRecord.id)
     }
 
+    @Test func instrumentJobNoteRoundTrip() throws {
+        let jobID = UUID()
+        let pending = CachedInstrumentJobNote(
+            instrumentJobClientID: jobID,
+            annotationText: "",
+            annotationType: "audio",
+            role: "staff",
+            order: 2,
+            authorUsername: "testuser",
+            transcription: "WEBVTT",
+            language: "fr",
+            transcribed: true,
+            pendingFileName: "note.M4A",
+            hasFile: true,
+            createdAt: "2026-12-25T10:00:00Z"
+        )
+        let pendingRecord = try PortableInstrumentJobNoteRecordV1(exporting: pending)
+        let decodedPending = try PortableInstrumentJobNoteRecordV1.decode(line: JSONEncoder().encode(pendingRecord))
+        #expect(decodedPending == pendingRecord)
+        #expect(decodedPending.instrumentJobId == jobID.uuidString.lowercased())
+        #expect(decodedPending.attachment == .init(id: pendingRecord.id, origin: .pendingLocal, fileExtension: "m4a"))
+        #expect(decodedPending.role == "staff")
+        #expect(decodedPending.createdByUsername == "testuser")
+        #expect(decodedPending.createdAtUnixMs == 1_798_192_800_000)
+
+        let synced = CachedInstrumentJobNote(
+            serverID: 9,
+            annotationServerID: 41,
+            instrumentJobClientID: jobID,
+            annotationText: "",
+            annotationType: "image",
+            role: "user",
+            createdAt: "2026-12-25T10:00:00Z"
+        )
+        let syncedRecord = try PortableInstrumentJobNoteRecordV1(exporting: synced)
+        #expect(syncedRecord.attachment?.origin == .server)
+        #expect(syncedRecord.sourceAnnotationServerId == "41")
+        #expect(throws: PortableInstrumentJobNoteRecordV1.ValidationError.missingAttachment) {
+            try syncedRecord.validateAttachmentCoverage(included: [], excluded: [])
+        }
+        try syncedRecord.validateAttachmentCoverage(included: [], excluded: [syncedRecord.id])
+
+        let text = CachedInstrumentJobNote(instrumentJobClientID: jobID, annotationText: "Rack B", role: "", createdAt: "2026-12-25T10:00:00Z")
+        #expect(try PortableInstrumentJobNoteRecordV1(exporting: text).attachment == nil)
+
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(pendingRecord)) as! [String: Any]
+        json["role"] = "admin"
+        #expect(throws: PortableInstrumentJobNoteRecordV1.ValidationError.invalidRole) {
+            try PortableInstrumentJobNoteRecordV1.decode(line: JSONSerialization.data(withJSONObject: json))
+        }
+    }
+
     @Test func instrumentJobAndAnnotationRoundTrip() throws {
         let projectID = UUID()
         let instID = try PortableInstrumentRecordV1.localID(forServerID: 50)

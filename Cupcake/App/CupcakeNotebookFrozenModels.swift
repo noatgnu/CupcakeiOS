@@ -585,4 +585,29 @@ enum CupcakeNotebookFrozenModels {
 
         init() {}
     }
+
+    @Model
+    final class CachedInstrumentJobNote {
+        @Attribute(.unique) var clientID: UUID = UUID()
+        var serverID: Int64? = nil
+        var annotationServerID: Int64? = nil
+        var instrumentJobClientID: UUID = UUID()
+        var annotationText: String = ""
+        var annotationType: String = ""
+        var role: String = ""
+        var order: Int = 0
+        var authorUsername: String? = nil
+        var transcription: String? = nil
+        var language: String? = nil
+        var translation: String? = nil
+        var transcribed: Bool = false
+        var pendingFileName: String? = nil
+        var hasFile: Bool = false
+        var scratched: Bool = false
+        var canEdit: Bool = false
+        var canDelete: Bool = false
+        var createdAt: String = ""
+
+        init() {}
+    }
 }

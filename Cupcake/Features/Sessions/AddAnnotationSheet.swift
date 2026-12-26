@@ -37,6 +37,7 @@ enum AnnotationKind: String, CaseIterable, Identifiable {
 enum AnnotationScope {
     case step(CachedProtocolStep)
     case session
+    case job
 }
 
 struct AddAnnotationSheet: View {
@@ -67,6 +68,8 @@ struct AddAnnotationSheet: View {
         switch scope {
         case .session:
             return [.photo, .video, .sketch, .audio]
+        case .job:
+            return [.text, .photo, .video, .sketch, .audio]
         case .step(let step):
             var kinds: [AnnotationKind] = [.text, .photo, .video, .sketch, .calculator, .molarityCalculator, .audio]
             if sessionServerID != nil, step.serverID != nil {
@@ -80,6 +83,8 @@ struct AddAnnotationSheet: View {
         switch scope {
         case .session:
             return "Session Notes · \(sessionName)"
+        case .job:
+            return "Job Notes · \(sessionName)"
         case .step(let step):
             if let section = step.section?.sectionDescription, !section.isEmpty {
                 return "Step in \(section) · \(sessionName)"

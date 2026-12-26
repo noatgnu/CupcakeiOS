@@ -79,6 +79,10 @@ public enum OutboxOperationType: String, Sendable {
     case requestStepAnnotationTranscription
     case updateSessionAnnotationTranscription
     case requestSessionAnnotationTranscription
+    case createInstrumentJobTextNote
+    case createInstrumentJobFileNote
+    case updateInstrumentJobNoteTranscription
+    case requestInstrumentJobNoteTranscription
 }
 
 public struct CreateProtocolPayload: Codable, Sendable {

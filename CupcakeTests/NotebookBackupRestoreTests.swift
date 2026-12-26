@@ -607,6 +607,10 @@ struct NotebookBackupRestoreTests {
         let colID = PortableRecordValuesV1.version3UUID(for: "cupcake:portable:v1:metadata-column-local:table:400:-1")
         let provID = PortableNotebookProvenanceRecordV1.canonicalID
         let photoBytes = Data([0xff, 0xd8, 0x11, 0x22, 0xff, 0xd9])
+        let jobID = UUID().uuidString.lowercased()
+        let textNoteID = UUID().uuidString.lowercased()
+        let audioNoteID = UUID().uuidString.lowercased()
+        let audioBytes = Data([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 9, 8])
 
         let provFile = root.appendingPathComponent("prov.ndjson")
         try Data((#"{"id":"\#(provID)","baseUrl":"https://android-lab.example.org","username":"androiduser","isStaff":true}"# + "\n").utf8).write(to: provFile)
@@ -622,8 +626,19 @@ struct NotebookBackupRestoreTests {
         try Data((#"{"id":"\#(usageID)","instrumentId":"\#(instID)","instrumentServerId":"300","timeStartedUnixMs":1700000000000,"timeEndedUnixMs":1700003600000,"description":"Spin down","approved":true,"maintenance":false,"createdAtUnixMs":1700000000000}"# + "\n").utf8).write(to: usageFile)
         let metaFile = root.appendingPathComponent("meta.ndjson")
         try Data((#"{"id":"\#(tableID)","sourceServerId":"400","cacheKey":"table:400","name":"Run Metadata","sampleCount":2,"canEdit":true,"columns":[{"id":"\#(colID)","localTempColumnId":"-1","name":"comment[note]","type":"comment","columnPosition":0,"value":"Android offline col","notApplicable":false,"notAvailable":false,"mandatory":false,"hidden":false,"readonly":false,"staffOnly":false,"modifiers":[]}]}"# + "\n").utf8).write(to: metaFile)
+        let jobFile = root.appendingPathComponent("job.ndjson")
+        try Data((#"{"id":"\#(jobID)","sourceServerId":"406","jobName":"Android run","jobType":"analysis","status":"draft","staffServerIds":[],"staffUsernames":["androiduser"],"canEditStaffOnlyColumns":false,"isLocallyAuthored":false,"ownerUsername":"androiduser","createdAtUnixMs":1700000000000,"updatedAtUnixMs":1700000000000}"# + "\n").utf8).write(to: jobFile)
+        let jobNoteFile = root.appendingPathComponent("job-notes.ndjson")
+        try Data((#"{"id":"\#(textNoteID)","sourceServerId":"81","sourceAnnotationServerId":"901","instrumentJobId":"\#(jobID)","annotationType":"text","text":"Rack B","role":"user","order":0,"scratched":false,"transcribed":false,"canEdit":true,"canDelete":true,"createdAtUnixMs":1700000003000,"createdByUsername":"androiduser"}"# + "\n" + #"{"id":"\#(audioNoteID)","instrumentJobId":"\#(jobID)","annotationType":"audio","text":"","role":"staff","order":1,"scratched":false,"transcribed":true,"transcription":"WEBVTT","language":"fr-FR","canEdit":true,"canDelete":true,"attachment":{"id":"\#(audioNoteID)","origin":"pendingLocal","fileExtension":"m4a"},"createdAtUnixMs":1700000004000,"createdByUsername":"androiduser"}"# + "\n").utf8).write(to: jobNoteFile)
+        let audioFile = root.appendingPathComponent("\(audioNoteID).bin")
+        try audioBytes.write(to: audioFile)
         let pendingFile = root.appendingPathComponent("pending.ndjson")
-        try Data((#"{"id":"\#(UUID().uuidString.lowercased())","sourcePlatform":"android","operation":"createFileAnnotation","targetKind":"local","relatedId":"\#(photoID)","sourceState":"pending","dispatch":"paused","retryCount":0,"createdAtUnixMs":1700000001000,"sequence":"1"}"# + "\n" + #"{"id":"\#(UUID().uuidString.lowercased())","sourcePlatform":"android","operation":"deleteStoredReagent","targetKind":"server","relatedId":"200","sourceState":"failed","dispatch":"paused","retryCount":1,"createdAtUnixMs":1700000002000,"sequence":"2"}"# + "\n").utf8).write(to: pendingFile)
+        let pendingLines: [String] = [
+            #"{"id":"\#(UUID().uuidString.lowercased())","sourcePlatform":"android","operation":"createFileAnnotation","targetKind":"local","relatedId":"\#(photoID)","sourceState":"pending","dispatch":"paused","retryCount":0,"createdAtUnixMs":1700000001000,"sequence":"1"}"#,
+            #"{"id":"\#(UUID().uuidString.lowercased())","sourcePlatform":"android","operation":"deleteStoredReagent","targetKind":"server","relatedId":"200","sourceState":"failed","dispatch":"paused","retryCount":1,"createdAtUnixMs":1700000002000,"sequence":"2"}"#,
+            #"{"id":"\#(UUID().uuidString.lowercased())","sourcePlatform":"android","operation":"createInstrumentJobFileNote","targetKind":"local","relatedId":"\#(audioNoteID)","sourceState":"pending","dispatch":"paused","retryCount":0,"createdAtUnixMs":1700000004000,"sequence":"3"}"#,
+        ]
+        try Data(pendingLines.map { $0 + "\n" }.joined().utf8).write(to: pendingFile)
         let photoFile = root.appendingPathComponent("\(photoID).bin")
         try photoBytes.write(to: photoFile)
 
@@ -639,8 +654,11 @@ struct NotebookBackupRestoreTests {
                 .init(kind: .records, identifier: "instruments", file: instFile),
                 .init(kind: .records, identifier: "instrument_usages", file: usageFile),
                 .init(kind: .records, identifier: "metadata_tables", file: metaFile),
+                .init(kind: .records, identifier: "instrument_jobs", file: jobFile),
+                .init(kind: .records, identifier: "instrument_job_notes", file: jobNoteFile),
                 .init(kind: .records, identifier: "pending_operations", file: pendingFile),
                 .init(kind: .attachment, identifier: photoID, file: photoFile),
+                .init(kind: .attachment, identifier: audioNoteID, file: audioFile),
             ],
             to: payloadURL
         )
@@ -653,7 +671,8 @@ struct NotebookBackupRestoreTests {
         #expect(restored.metadata.sourcePlatform == .android)
         #expect(restored.metadata.sourceSchemaVersion == "25")
         #expect(restored.metadata.label == "Restored android-lab.example.org")
-        #expect(restored.metadata.pausedPendingOperations.count == 2)
+        #expect(restored.metadata.pausedPendingOperations.count == 3)
+        #expect(restored.metadata.recordCounts["instrument_job_notes"] == 2)
 
         try autoreleasepool {
             let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
@@ -674,6 +693,24 @@ struct NotebookBackupRestoreTests {
                 allowLegacyFallback: false
             )
             #expect(try Data(contentsOf: fileURL) == photoBytes)
+            let job = try #require(try context.fetch(FetchDescriptor<CachedInstrumentJob>()).first)
+            let notes = try context.fetch(FetchDescriptor<CachedInstrumentJobNote>(sortBy: [SortDescriptor(\.order)]))
+            #expect(notes.count == 2)
+            #expect(notes.allSatisfy { $0.instrumentJobClientID == job.clientID })
+            #expect(notes[0].role == "user")
+            #expect(notes[0].serverID == 81)
+            #expect(notes[0].annotationServerID == 901)
+            #expect(notes[0].authorUsername == "androiduser")
+            #expect(notes[1].role == "staff")
+            #expect(notes[1].serverID == nil)
+            #expect(notes[1].transcription == "WEBVTT")
+            #expect(notes[1].language == "fr-FR")
+            let audioURL = PendingAnnotationFileStorage.url(
+                forFileName: try #require(notes[1].pendingFileName),
+                contextKey: restored.metadata.summary.attachmentContextKey,
+                allowLegacyFallback: false
+            )
+            #expect(try Data(contentsOf: audioURL) == audioBytes)
         }
     }
 
@@ -889,6 +926,119 @@ struct NotebookBackupRestoreTests {
             #expect(terms["Superdex 75"]?.clientID == localTermID)
             #expect(terms["Superdex 75"]?.protocolClientID == protocolID)
             #expect(terms["Superdex 75"]?.serverID == nil)
+        }
+    }
+
+    @Test func jobNotesSurviveBackupAndRestoreWithTheirFilesRolesAndQueuedUploads() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cupcake-job-notes-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceStoreURL = root.appendingPathComponent("JobNotesSource.store")
+        let sourceContextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: sourceStoreURL.lastPathComponent)
+        defer { PendingAnnotationFileStorage.removeContext(sourceContextKey) }
+        let audioBytes = Data([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 1, 2, 3])
+        let audioID = UUID()
+        let audioFileName = try PendingAnnotationFileStorage.persist(audioBytes, clientID: audioID, fileExtension: "m4a", contextKey: sourceContextKey)
+        var jobID = UUID()
+        var syncedImageID = UUID()
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: sourceStoreURL)])
+            let context = ModelContext(container)
+            let job = CachedInstrumentJob(serverID: 404, jobName: "HEp-3 follow-up run")
+            jobID = job.clientID
+            context.insert(job)
+            context.insert(CachedInstrumentJobNote(
+                serverID: 81,
+                annotationServerID: 901,
+                instrumentJobClientID: job.clientID,
+                annotationText: "Samples are in rack B.",
+                role: "user",
+                authorUsername: "requester",
+                canEdit: false,
+                canDelete: false,
+                createdAt: "2026-12-25T09:00:00Z"
+            ))
+            let image = CachedInstrumentJobNote(
+                serverID: 82,
+                annotationServerID: 902,
+                instrumentJobClientID: job.clientID,
+                annotationText: "",
+                annotationType: "image",
+                role: "staff",
+                order: 1,
+                createdAt: "2026-12-25T09:30:00Z"
+            )
+            syncedImageID = image.clientID
+            context.insert(image)
+            context.insert(CachedInstrumentJobNote(
+                clientID: audioID,
+                instrumentJobClientID: job.clientID,
+                annotationText: "",
+                annotationType: "audio",
+                role: "staff",
+                order: 2,
+                authorUsername: "testuser",
+                transcription: "WEBVTT",
+                language: "fr",
+                transcribed: true,
+                pendingFileName: audioFileName,
+                hasFile: true,
+                createdAt: "2026-12-25T10:00:00Z"
+            ))
+            context.insert(CachedInstrumentJobNote(instrumentJobClientID: UUID(), annotationText: "Orphan", createdAt: "2026-12-25T10:00:00Z"))
+            context.insert(OutboxEntry(
+                operationType: OutboxOperationType.createInstrumentJobFileNote.rawValue,
+                payloadJSON: Data(),
+                relatedClientID: audioID,
+                sequence: 1
+            ))
+            try context.save()
+        }
+        let payloadURL = root.appendingPathComponent("job-notes.payload")
+        let backupURL = root.appendingPathComponent("job-notes.cupcakebackup")
+        try NotebookBackupSnapshot.writeSupportedPayload(from: sourceStoreURL, to: payloadURL, appVersion: "1.0", attachmentContextKey: sourceContextKey)
+        try NotebookBackupEnvelope.encrypt(from: payloadURL, to: backupURL, passphrase: "job notes passphrase")
+        let restored = try NotebookBackupRestore.restore(
+            from: backupURL,
+            passphrase: "job notes passphrase",
+            into: root.appendingPathComponent("Restored", isDirectory: true)
+        )
+        defer { PendingAnnotationFileStorage.removeContext(restored.metadata.summary.attachmentContextKey) }
+
+        #expect(restored.metadata.excludedAttachmentIDs == [syncedImageID.uuidString.lowercased()])
+        #expect(restored.metadata.recordCounts["instrument_job_notes"] == 3)
+        let paused = try #require(restored.metadata.pausedPendingOperations.first)
+        #expect(paused.operation == OutboxOperationType.createInstrumentJobFileNote.rawValue)
+        #expect(paused.relatedId == audioID.uuidString.lowercased())
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: CupcakeNotebookCurrentSchema.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: restored.storeURL)])
+            let context = ModelContext(container)
+            let notes = try context.fetch(FetchDescriptor<CachedInstrumentJobNote>(sortBy: [SortDescriptor(\.order)]))
+            #expect(notes.count == 3)
+            #expect(notes.allSatisfy { $0.instrumentJobClientID == jobID })
+            #expect(notes[0].annotationText == "Samples are in rack B.")
+            #expect(notes[0].role == "user")
+            #expect(notes[0].serverID == 81)
+            #expect(notes[0].annotationServerID == 901)
+            #expect(notes[0].authorUsername == "requester")
+            #expect(notes[0].canEdit == false)
+            #expect(notes[1].clientID == syncedImageID)
+            #expect(notes[1].pendingFileName == nil)
+            #expect(notes[2].clientID == audioID)
+            #expect(notes[2].role == "staff")
+            #expect(notes[2].serverID == nil)
+            #expect(notes[2].transcription == "WEBVTT")
+            #expect(notes[2].language == "fr")
+            #expect(notes[2].canEdit)
+            let restoredFileName = try #require(notes[2].pendingFileName)
+            let restoredURL = PendingAnnotationFileStorage.url(
+                forFileName: restoredFileName,
+                contextKey: restored.metadata.summary.attachmentContextKey,
+                allowLegacyFallback: false
+            )
+            #expect(try Data(contentsOf: restoredURL) == audioBytes)
         }
     }
 

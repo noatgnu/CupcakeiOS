@@ -325,3 +325,122 @@ nonisolated struct PortableInstrumentJobAnnotationRecordV1: Codable, Equatable, 
         }
     }
 }
+
+nonisolated struct PortableInstrumentJobNoteRecordV1: Codable, Equatable, Identifiable, PortableAuthoredRecordV1 {
+    var createdByServerId: String?
+    var createdByUsername: String?
+
+    let id: String
+    let sourceServerId: String?
+    let sourceAnnotationServerId: String?
+    let instrumentJobId: String
+    let annotationType: String
+    let text: String
+    let role: String
+    let order: Int32
+    let scratched: Bool
+    let transcribed: Bool?
+    let transcription: String?
+    let language: String?
+    let translation: String?
+    let canEdit: Bool?
+    let canDelete: Bool?
+    let attachment: PortableAnnotationRecordV1.Attachment?
+    let createdAtUnixMs: Int64
+
+    enum ValidationError: Error {
+        case invalidIdentifier
+        case invalidTimestamp
+        case invalidOrder
+        case invalidRole
+        case missingAttachment
+        case invalidAttachment
+    }
+
+    static let roles: Set<String> = ["user", "staff", ""]
+    private static let mediaTypes: Set<String> = ["audio", "video", "image", "sketch", "file"]
+
+    init(exporting note: CachedInstrumentJobNote) throws {
+        guard let portableOrder = Int32(exactly: note.order) else { throw ValidationError.invalidOrder }
+        id = note.clientID.uuidString.lowercased()
+        sourceServerId = note.serverID.map(String.init)
+        sourceAnnotationServerId = note.annotationServerID.map(String.init)
+        instrumentJobId = note.instrumentJobClientID.uuidString.lowercased()
+        annotationType = note.annotationType
+        text = note.annotationText
+        role = note.role
+        order = portableOrder
+        scratched = note.scratched
+        transcribed = note.transcribed
+        transcription = note.transcription
+        language = note.language
+        translation = note.translation
+        canEdit = note.canEdit
+        canDelete = note.canDelete
+        createdByServerId = nil
+        createdByUsername = note.authorUsername
+        guard let milliseconds = Self.milliseconds(from: note.createdAt) else { throw ValidationError.invalidTimestamp }
+        createdAtUnixMs = milliseconds
+        if let pendingFileName = note.pendingFileName {
+            let fileExtension = (pendingFileName as NSString).pathExtension.lowercased()
+            attachment = .init(id: id, origin: .pendingLocal, fileExtension: Self.isFileExtension(fileExtension) ? fileExtension : nil)
+        } else if Self.mediaTypes.contains(note.annotationType), note.serverID != nil {
+            attachment = .init(id: id, origin: .server, fileExtension: nil)
+        } else {
+            attachment = nil
+        }
+        try validate()
+    }
+
+    static func decode(line: Data) throws -> Self {
+        let record = try JSONDecoder().decode(Self.self, from: line)
+        try record.validate()
+        guard record.hasValidAuthor else { throw ValidationError.invalidIdentifier }
+        return record
+    }
+
+    func validateAttachmentCoverage(included: Set<String>, excluded: Set<String>) throws {
+        guard let attachment else { return }
+        let hasBytes = included.contains(attachment.id)
+        let reportedMissing = excluded.contains(attachment.id)
+        guard !hasBytes || !reportedMissing else { throw ValidationError.invalidAttachment }
+        guard hasBytes || (attachment.origin == .server && reportedMissing) else {
+            throw ValidationError.missingAttachment
+        }
+    }
+
+    var createdAtISO: String {
+        let date = Date(timeIntervalSince1970: TimeInterval(createdAtUnixMs) / 1000)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+
+    private func validate() throws {
+        guard [id, instrumentJobId].allSatisfy(PortableRecordValuesV1.isLocalID),
+              [sourceServerId, sourceAnnotationServerId].compactMap({ $0 }).allSatisfy(PortableRecordValuesV1.isServerID) else {
+            throw ValidationError.invalidIdentifier
+        }
+        guard Self.roles.contains(role) else { throw ValidationError.invalidRole }
+        guard PortableRecordValuesV1.timestampRange.contains(createdAtUnixMs) else { throw ValidationError.invalidTimestamp }
+        if let attachment {
+            guard attachment.id == id, attachment.fileExtension.map(Self.isFileExtension) != false,
+                  attachment.origin != .server || sourceServerId != nil else { throw ValidationError.invalidAttachment }
+        }
+    }
+
+    private static func milliseconds(from text: String) -> Int64? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fractional = formatter.date(from: text)
+        formatter.formatOptions = [.withInternetDateTime]
+        guard let date = fractional ?? formatter.date(from: text) else { return nil }
+        return PortableRecordValuesV1.milliseconds(date)
+    }
+
+    private static func isFileExtension(_ value: String) -> Bool {
+        (1...12).contains(value.utf8.count) && value.utf8.allSatisfy {
+            (97...122).contains($0) || (48...57).contains($0)
+        }
+    }
+}

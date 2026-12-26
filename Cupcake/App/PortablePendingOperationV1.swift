@@ -85,7 +85,7 @@ nonisolated struct PortablePendingOperationV1: Codable, Equatable, Identifiable 
     func requireAttachments(included: Set<String>) throws {
         let requiresBytes = switch sourcePlatform {
         case .apple: Self.appleUploadOperations.contains(operation)
-        case .android: operation == "createFileAnnotation"
+        case .android: operation == "createFileAnnotation" || operation == "createInstrumentJobFileNote"
         }
         if requiresBytes, targetKind != .local || !included.contains(relatedId) {
             throw ValidationError.missingAttachment
@@ -98,7 +98,8 @@ nonisolated struct PortablePendingOperationV1: Codable, Equatable, Identifiable 
         "createStepAudioAnnotation", "createSessionAudioAnnotation",
         "createStepImageAnnotation", "createSessionImageAnnotation",
         "createStepVideoAnnotation", "createSessionVideoAnnotation",
-        "createStepSketchAnnotation", "createSessionSketchAnnotation"
+        "createStepSketchAnnotation", "createSessionSketchAnnotation",
+        "createInstrumentJobFileNote"
     ]
 
     private func validate() throws {
