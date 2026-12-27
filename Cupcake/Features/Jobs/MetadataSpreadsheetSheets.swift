@@ -58,6 +58,7 @@ struct MetadataTSVPastePreviewSheet: View {
     var onRefreshOntologyCache: ((String) async -> Void)? = nil
     let onApply: ([MetadataColumnPatch]) -> Void
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var isEditingTSV: Bool
 
     private var preview: TSVPastePreview {
         MetadataSpreadsheetEngine.previewTSVPaste(
@@ -77,6 +78,7 @@ struct MetadataTSVPastePreviewSheet: View {
                         .font(.system(.caption, design: .monospaced))
                         .frame(minHeight: 80, maxHeight: 140)
                         .accessibilityIdentifier("tsvPasteInputField")
+                        .focused($isEditingTSV)
                 }
                 Section("Summary") {
                     LabeledContent("Editable cells", value: "\(preview.editableCellCount)")
@@ -143,6 +145,13 @@ struct MetadataTSVPastePreviewSheet: View {
             .formStyle(.grouped)
             .navigationTitle("Paste Preview")
             .toolbar {
+                #if os(iOS)
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { isEditingTSV = false }
+                        .accessibilityIdentifier("tsvPasteKeyboardDoneButton")
+                }
+                #endif
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }

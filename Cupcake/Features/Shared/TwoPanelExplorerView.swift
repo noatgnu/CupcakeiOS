@@ -5,6 +5,7 @@ import UIKit
 
 extension EnvironmentValues {
     @Entry var explorerTopBanner: AnyView? = nil
+    @Entry var explorerBottomInset: CGFloat = 0
 }
 
 struct TwoPanelExplorerView<SidebarHeader: View, Sidebar: View, Detail: View>: View {
@@ -16,6 +17,7 @@ struct TwoPanelExplorerView<SidebarHeader: View, Sidebar: View, Detail: View>: V
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.explorerTopBanner) private var topBanner
+    @Environment(\.explorerBottomInset) private var bottomInset
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     init(
@@ -73,9 +75,15 @@ struct TwoPanelExplorerView<SidebarHeader: View, Sidebar: View, Detail: View>: V
                     }
             }
             .environment(\.explorerTopBanner, nil)
+            .environment(\.explorerBottomInset, 0)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let topBanner {
                     topBanner
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if bottomInset > 0 {
+                    Color.clear.frame(height: bottomInset)
                 }
             }
         }

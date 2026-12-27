@@ -206,4 +206,49 @@ struct MetadataEditorEngineTests {
         #expect(MetadataEditorEngine.validateValue("reference", rules: cellIdentifier) == nil)
         #expect(MetadataEditorEngine.validateValue("abc", rules: cellIdentifier) != nil)
     }
+
+    @Test func perCellPendingScopeMarksOnlyEditedSamplesAndOntologyLookupFlagsInvalidCells() {
+        let col = CachedMetadataColumn(
+            serverID: 99,
+            metadataTableServerID: 1,
+            name: "characteristics[organism]",
+            type: "characteristics",
+            columnPosition: 0,
+            value: "Homo sapiens",
+            ontologyType: "species",
+            modifiers: [MetadataColumnModifier(samples: "3", value: "UnknownCreature")]
+        )
+        let rules = MetadataEditorColumnRules(ontologyType: "species")
+        let scope = MetadataPendingColumnScope.samples([2])
+        let lookup: (String, [String]) -> Bool = { val, _ in val == "Homo sapiens" }
+
+        let evals = MetadataEditorEngine.evaluateColumn(
+            column: col,
+            sampleCount: 4,
+            canEdit: true,
+            pendingScope: scope,
+            hasSyncConflict: false,
+            rules: rules,
+            ontologyLookup: lookup
+        )
+        #expect(evals[1]?.state == .filled)
+        #expect(evals[2]?.state == .waitingToSync)
+        #expect(evals[3]?.state == .invalid)
+        #expect(evals[4]?.state == .filled)
+
+        let summary = MetadataEditorEngine.buildGroups(
+            column: col,
+            sampleCount: 4,
+            canEdit: true,
+            pendingScope: scope,
+            hasSyncConflict: false,
+            rules: rules,
+            ontologyLookup: lookup
+        )
+        #expect(summary.waitingToSyncCount == 1)
+        #expect(summary.filledCount == 2)
+        #expect(summary.invalidCount == 1)
+        #expect(summary.needsAttention == true)
+        #expect(summary.groups.count == 3)
+    }
 }

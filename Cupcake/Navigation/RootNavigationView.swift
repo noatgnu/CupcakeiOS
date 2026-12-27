@@ -51,6 +51,7 @@ struct RootNavigationView: View {
     @State private var isShowingTutorialExitConfirm = false
     @State private var isShowingTutorialResetConfirm = false
     @State private var tutorialErrorMessage: String?
+    @State private var bottomInsetHeight: CGFloat = 0
 
     var body: some View {
         Group {
@@ -82,8 +83,10 @@ struct RootNavigationView: View {
                 }
                 #else
                 tabContent
+                    .environment(\.explorerBottomInset, bottomInsetHeight)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         bottomInsetContent
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomInsetHeight = $0 }
                     }
                     .environment(
                         \.explorerTopBanner,

@@ -183,6 +183,29 @@ struct MetadataEditorColumnRules: Equatable, Sendable {
     }
 }
 
+enum MetadataPendingColumnScope: Equatable, Sendable {
+    case allSamples
+    case samples(Set<Int>)
+
+    func isPending(sampleIndex: Int) -> Bool {
+        switch self {
+        case .allSamples:
+            return true
+        case .samples(let indices):
+            return indices.contains(sampleIndex)
+        }
+    }
+
+    func merged(with other: MetadataPendingColumnScope) -> MetadataPendingColumnScope {
+        switch (self, other) {
+        case (.allSamples, _), (_, .allSamples):
+            return .allSamples
+        case (.samples(let a), .samples(let b)):
+            return .samples(a.union(b))
+        }
+    }
+}
+
 enum MetadataCellVisualState: String, Equatable, Sendable {
     case filled
     case emptyOptional
@@ -490,11 +513,17 @@ enum MetadataEditorEngine {
         return "samples \(segments.joined(separator: ", "))"
     }
 
+    private struct CellEvalCacheKey: Hashable {
+        let value: String
+        let isPending: Bool
+    }
+
     static func buildGroups(
         column: CachedMetadataColumn,
         sampleCount: Int,
         canEdit: Bool,
-        isPendingSync: Bool,
+        isPendingSync: Bool = false,
+        pendingScope: MetadataPendingColumnScope? = nil,
         hasSyncConflict: Bool,
         rules: MetadataEditorColumnRules,
         ontologyLookup: ((String, [String]) -> Bool)? = nil
@@ -504,8 +533,8 @@ enum MetadataEditorEngine {
             ? resolvedValues(for: column, sampleCount: sampleCount)
             : [1: column.value ?? ""]
 
-        var orderedKeys: [String] = []
-        var indicesByValue: [String: [Int]] = [:]
+        var orderedKeys: [CellEvalCacheKey] = []
+        var indicesByKey: [CellEvalCacheKey: [Int]] = [:]
         var filledCount = 0
         var emptyRequiredCount = 0
         var invalidCount = 0
@@ -517,27 +546,29 @@ enum MetadataEditorEngine {
 
         for sampleIndex in 1...effectiveCount {
             let value = valuesBySample[sampleIndex] ?? ""
-            if indicesByValue[value] == nil {
-                orderedKeys.append(value)
-                indicesByValue[value] = []
+            let cellPending = pendingScope?.isPending(sampleIndex: sampleIndex) ?? isPendingSync
+            let key = CellEvalCacheKey(value: value, isPending: cellPending)
+            if indicesByKey[key] == nil {
+                orderedKeys.append(key)
+                indicesByKey[key] = []
             }
-            indicesByValue[value]?.append(sampleIndex)
+            indicesByKey[key]?.append(sampleIndex)
         }
 
-        var evaluationByValue: [String: MetadataCellEvaluation] = [:]
-        for value in orderedKeys {
+        var evaluationByKey: [CellEvalCacheKey: MetadataCellEvaluation] = [:]
+        for key in orderedKeys {
             let eval = evaluateCell(
-                value: value,
+                value: key.value,
                 mandatory: column.mandatory,
                 hidden: column.hidden,
                 canEdit: canEdit,
-                isPendingSync: isPendingSync,
+                isPendingSync: key.isPending,
                 hasSyncConflict: hasSyncConflict,
                 rules: rules,
                 ontologyLookup: ontologyLookup
             )
-            evaluationByValue[value] = eval
-            let count = indicesByValue[value]?.count ?? 0
+            evaluationByKey[key] = eval
+            let count = indicesByKey[key]?.count ?? 0
             if eval.needsAttention { columnNeedsAttention = true }
             switch eval.state {
             case .filled: filledCount += count
@@ -551,21 +582,21 @@ enum MetadataEditorEngine {
             }
         }
 
-        let groups: [MetadataValueGroup] = orderedKeys.enumerated().map { offset, value in
-            let indices = indicesByValue[value] ?? []
-            let eval = evaluationByValue[value] ?? evaluateCell(
-                value: value,
+        let groups: [MetadataValueGroup] = orderedKeys.enumerated().map { offset, key in
+            let indices = indicesByKey[key] ?? []
+            let eval = evaluationByKey[key] ?? evaluateCell(
+                value: key.value,
                 mandatory: column.mandatory,
                 hidden: column.hidden,
                 canEdit: canEdit,
-                isPendingSync: isPendingSync,
+                isPendingSync: key.isPending,
                 hasSyncConflict: hasSyncConflict,
                 rules: rules,
                 ontologyLookup: ontologyLookup
             )
             return MetadataValueGroup(
                 id: "\(column.serverID)_\(offset)_\(indices.first ?? 0)",
-                value: value,
+                value: key.value,
                 sampleIndices: indices,
                 rangeLabel: formatSampleRanges(indices),
                 state: eval.state,
@@ -589,6 +620,45 @@ enum MetadataEditorEngine {
             syncConflictCount: syncConflictCount,
             needsAttention: columnNeedsAttention
         )
+    }
+
+    static func evaluateColumn(
+        column: CachedMetadataColumn,
+        sampleCount: Int,
+        canEdit: Bool,
+        isPendingSync: Bool = false,
+        pendingScope: MetadataPendingColumnScope? = nil,
+        hasSyncConflict: Bool,
+        rules: MetadataEditorColumnRules,
+        ontologyLookup: ((String, [String]) -> Bool)? = nil
+    ) -> [Int: MetadataCellEvaluation] {
+        guard sampleCount > 0 else { return [:] }
+        let valuesBySample = resolvedValues(for: column, sampleCount: sampleCount)
+        var evaluationByKey: [CellEvalCacheKey: MetadataCellEvaluation] = [:]
+        var result: [Int: MetadataCellEvaluation] = [:]
+        result.reserveCapacity(sampleCount)
+        for sampleIndex in 1...sampleCount {
+            let value = valuesBySample[sampleIndex] ?? ""
+            let cellPending = pendingScope?.isPending(sampleIndex: sampleIndex) ?? isPendingSync
+            let key = CellEvalCacheKey(value: value, isPending: cellPending)
+            if let cached = evaluationByKey[key] {
+                result[sampleIndex] = cached
+            } else {
+                let eval = evaluateCell(
+                    value: value,
+                    mandatory: column.mandatory,
+                    hidden: column.hidden,
+                    canEdit: canEdit,
+                    isPendingSync: cellPending,
+                    hasSyncConflict: hasSyncConflict,
+                    rules: rules,
+                    ontologyLookup: ontologyLookup
+                )
+                evaluationByKey[key] = eval
+                result[sampleIndex] = eval
+            }
+        }
+        return result
     }
 
     static func sampleLabels(

@@ -111,7 +111,23 @@ struct JobNotesSection: View {
         } header: {
             Text("Notes")
         } footer: {
-            Text("Requesters and the core staff working on this job can both see these notes.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Requesters and the core staff working on this job can both see these notes.")
+                HStack(spacing: 12) {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 8, height: 8)
+                        Text("Requester")
+                    }
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 8, height: 8)
+                        Text("Core Staff")
+                    }
+                }
+            }
         }
     }
 
@@ -180,18 +196,22 @@ struct JobNotesSection: View {
     }
 
     private func metaLine(for note: CachedInstrumentJobNote) -> some View {
-        HStack(spacing: 6) {
-            Text(note.role == InstrumentJobNoteRole.staff.rawValue ? "Core Staff" : "Requester")
-                .font(.caption2.weight(.semibold))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(note.role == InstrumentJobNoteRole.staff.rawValue ? Color.orange.opacity(0.2) : Color.accentColor.opacity(0.15)))
+        let isStaff = note.role == InstrumentJobNoteRole.staff.rawValue
+        let roleName = isStaff ? "Core Staff" : "Requester"
+        let metaParts = [
+            note.authorUsername ?? (note.serverID == nil ? appSession.currentUsername : nil),
+            HumanReadableTime.format(note.createdAt)
+        ].compactMap { $0 }
+        return HStack(spacing: 6) {
+            Circle()
+                .fill(isStaff ? Color.orange : Color.accentColor)
+                .frame(width: 8, height: 8)
+                .help(roleName)
+                .accessibilityElement()
+                .accessibilityLabel(roleName)
                 .accessibilityIdentifier("jobNoteRoleBadge")
-            if let author = note.authorUsername ?? (note.serverID == nil ? appSession.currentUsername : nil) {
-                Text(author)
-            }
-            if let time = HumanReadableTime.format(note.createdAt) {
-                Text(time)
+            if !metaParts.isEmpty {
+                Text(metaParts.joined(separator: " · "))
             }
             if note.serverID == nil {
                 Label("Not synced yet", systemImage: "icloud.slash")

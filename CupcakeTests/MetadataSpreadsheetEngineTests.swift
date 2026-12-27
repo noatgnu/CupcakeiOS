@@ -97,6 +97,27 @@ struct MetadataSpreadsheetEngineTests {
             MetadataSampleCellChange(sampleIndex: 4, value: "Homo sapiens")
         ])
 
+        let singleRowOne = MetadataSpreadsheetEngine.computeFillDown(
+            columns: columns,
+            sampleCount: 4,
+            range: MetadataCellRange(
+                anchor: MetadataCellCoord(columnIndex: 0, sampleIndex: 1),
+                focus: MetadataCellCoord(columnIndex: 0, sampleIndex: 1)
+            )
+        )
+        #expect(singleRowOne.isEmpty)
+
+        let singleRowTwo = MetadataSpreadsheetEngine.computeFillDown(
+            columns: columns,
+            sampleCount: 4,
+            range: MetadataCellRange(
+                anchor: MetadataCellCoord(columnIndex: 0, sampleIndex: 2),
+                focus: MetadataCellCoord(columnIndex: 0, sampleIndex: 2)
+            )
+        )
+        #expect(singleRowTwo.count == 1)
+        #expect(singleRowTwo[0].after == [MetadataSampleCellChange(sampleIndex: 2, value: "Homo sapiens")])
+
         let inferred = MetadataFillSeriesConfig.inferred(from: "sample 01")
         #expect(inferred.template == "sample {n}")
         #expect(inferred.startNumber == 1)
@@ -386,5 +407,58 @@ struct MetadataSpreadsheetEngineTests {
         #expect(MetadataSpreadsheetEngine.remapRange(range, from: ["a", "b", "c", "d"], to: ["a", "c", "d"]) == nil)
         #expect(MetadataSpreadsheetEngine.remapRange(range, from: ["a", "b", "c", "d"], to: ["a", "b", "x", "c", "d"]) == nil)
         #expect(MetadataSpreadsheetEngine.remapRange(range, from: ["a", "b", "c"], to: ["a", "b", "c"]) == range)
+    }
+
+    @Test
+    @MainActor
+    func largeTableHEp3ScaleHandles48SamplesBy40ColumnsQuickly() async {
+        let sampleCount = 48
+        let columnCount = 40
+        let columns: [MetadataEditableColumn] = (0..<columnCount).map { colIdx in
+            MetadataEditableColumn(
+                id: "hep3-col-\(colIdx)",
+                name: colIdx == 0 ? "source name" : "characteristics[field_\(colIdx)]",
+                value: colIdx % 3 == 0 ? "" : "baseline_\(colIdx)",
+                modifiers: colIdx == 0 ? [MetadataEditableModifier(samples: "1", value: "HEp3_01")] : [],
+                mandatory: colIdx < 5,
+                canEdit: colIdx < 35
+            )
+        }
+        let backend = InMemorySDRFSpreadsheetBackend(columns: columns, sampleCount: sampleCount)
+        let session = MetadataSpreadsheetSession()
+
+        let start = Date()
+        let seriesOk = await session.fillSeries(
+            range: MetadataCellRange(
+                anchor: MetadataCellCoord(columnIndex: 0, sampleIndex: 1),
+                focus: MetadataCellCoord(columnIndex: 0, sampleIndex: sampleCount)
+            ),
+            config: MetadataFillSeriesConfig(template: "HEp3_{n}", startNumber: 1, step: 1, zeroPadWidth: 2),
+            backend: backend
+        )
+        #expect(seriesOk)
+        #expect(backend.loadColumns()[0].resolvedValues(sampleCount: sampleCount)[48] == "HEp3_48")
+
+        let exported = session.exportTSV(range: nil, backend: backend)
+        #expect(exported?.cellCount == sampleCount * columnCount)
+        #expect(exported?.tsv.split(separator: "\n").count == sampleCount)
+
+        let findPreview = MetadataSpreadsheetEngine.previewFindReplace(
+            columns: backend.loadColumns(),
+            sampleCount: sampleCount,
+            scope: .wholeTable,
+            currentColumnKey: nil,
+            findText: "baseline_",
+            replaceText: "updated_",
+            caseSensitive: false,
+            wholeCell: false
+        )
+        #expect(findPreview.matches.count > 0)
+        #expect(findPreview.skippedLockedCount > 0)
+
+        let replaceOk = await session.applyPatches(findPreview.patches(), label: "Replace All", recordUndo: true, backend: backend)
+        #expect(replaceOk)
+        #expect(await session.undo(backend: backend))
+        #expect(Date().timeIntervalSince(start) < 2.0)
     }
 }

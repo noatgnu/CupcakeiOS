@@ -14,8 +14,9 @@ struct MetadataEditorGridView: View {
     let sampleCount: Int
     let sampleLabels: [Int: String]
     let rulesByColumnID: [Int64: MetadataEditorColumnRules]
-    let pendingColumnIDs: Set<Int64>
+    let pendingSamplesByColumnID: [Int64: MetadataPendingColumnScope]
     let conflictColumnIDs: Set<Int64>
+    var ontologyLookup: ((String, [String]) -> Bool)? = nil
     let canEditColumn: (CachedMetadataColumn) -> Bool
     @Binding var selectedRange: MetadataCellRange?
     @Binding var isRangeSelectionMode: Bool
@@ -32,6 +33,9 @@ struct MetadataEditorGridView: View {
     let onOpenColumnAutofill: (CachedMetadataColumn) -> Void
     let onOpenColumnFindReplace: (CachedMetadataColumn) -> Void
     let onDeleteColumn: ((CachedMetadataColumn) -> Void)?
+
+    @State private var headerScrollPosition = ScrollPosition(edge: .leading)
+    @FocusState private var isGridFocused: Bool
 
     private let sampleColumnWidth: CGFloat = 152
     private let dataColumnWidth: CGFloat = 156
@@ -54,13 +58,53 @@ struct MetadataEditorGridView: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            let resolvedByColumn: [Int64: [Int: String]] = Dictionary(
-                uniqueKeysWithValues: columns.map { ($0.serverID, MetadataEditorEngine.resolvedValues(for: $0, sampleCount: sampleCount)) }
+            let evaluationsByColumn: [Int64: [Int: MetadataCellEvaluation]] = Dictionary(
+                uniqueKeysWithValues: columns.map { column in
+                    let editable = canEditColumn(column)
+                    let rules = rulesByColumnID[column.serverID] ?? MetadataEditorColumnRules.from(column: column)
+                    return (
+                        column.serverID,
+                        MetadataEditorEngine.evaluateColumn(
+                            column: column,
+                            sampleCount: sampleCount,
+                            canEdit: editable,
+                            pendingScope: pendingSamplesByColumnID[column.serverID],
+                            hasSyncConflict: conflictColumnIDs.contains(column.serverID),
+                            rules: rules,
+                            ontologyLookup: ontologyLookup
+                        )
+                    )
+                }
             )
-            ScrollView(.vertical) {
-                HStack(alignment: .top, spacing: 0) {
-                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                        Section {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Text("Sample")
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .frame(width: sampleColumnWidth, height: headerHeight, alignment: .leading)
+                        .background(.bar)
+                        .metadataGridCellBorders()
+                        .accessibilityIdentifier("metadataGridSampleColumnHeader")
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(columns) { column in
+                                columnHeaderCell(column)
+                            }
+                        }
+                        .frame(height: headerHeight)
+                    }
+                    .scrollPosition($headerScrollPosition)
+                    .scrollDisabled(true)
+                    .frame(height: headerHeight)
+                }
+                .frame(height: headerHeight)
+                .accessibilityElement(children: .contain)
+
+                ScrollView(.vertical) {
+                    HStack(alignment: .top, spacing: 0) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(1...sampleCount, id: \.self) { sampleIndex in
                                 Text(sampleLabels[sampleIndex] ?? "Sample \(sampleIndex)")
                                     .font(.caption.weight(.medium))
@@ -69,40 +113,25 @@ struct MetadataEditorGridView: View {
                                     .padding(.horizontal, 10)
                                     .frame(width: sampleColumnWidth, height: rowHeight, alignment: .leading)
                                     .background(sampleIndex.isMultiple(of: 2) ? Color.secondary.opacity(0.04) : Color.clear)
-                                    .overlay(alignment: .bottom) { Divider() }
-                                    .overlay(alignment: .trailing) { Divider() }
+                                    .metadataGridCellBorders()
                                     .accessibilityIdentifier("metadataGridSampleHeader_\(sampleIndex)")
                             }
-                        } header: {
-                            Text("Sample")
-                                .font(.caption.bold())
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 10)
-                                .frame(width: sampleColumnWidth, height: headerHeight, alignment: .leading)
-                                .background(.bar)
-                                .overlay(alignment: .bottom) { Divider() }
-                                .overlay(alignment: .trailing) { Divider() }
                         }
-                    }
-                    .frame(width: sampleColumnWidth)
+                        .frame(width: sampleColumnWidth)
 
-                    ScrollView(.horizontal) {
-                        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                            Section {
+                        ScrollView(.horizontal) {
+                            LazyVStack(alignment: .leading, spacing: 0) {
                                 ForEach(1...sampleCount, id: \.self) { sampleIndex in
-                                    HStack(spacing: 0) {
+                                    LazyHStack(spacing: 0) {
                                         ForEach(Array(columns.enumerated()), id: \.element.id) { colIndex, column in
-                                            let value = resolvedByColumn[column.serverID]?[sampleIndex] ?? ""
                                             let editable = canEditColumn(column)
-                                            let rules = rulesByColumnID[column.serverID] ?? MetadataEditorColumnRules.from(column: column)
-                                            let eval = MetadataEditorEngine.evaluateCell(
-                                                value: value,
-                                                mandatory: column.mandatory,
-                                                hidden: column.hidden,
-                                                canEdit: editable,
-                                                isPendingSync: pendingColumnIDs.contains(column.serverID),
-                                                hasSyncConflict: conflictColumnIDs.contains(column.serverID),
-                                                rules: rules
+                                            let eval = evaluationsByColumn[column.serverID]?[sampleIndex] ?? MetadataCellEvaluation(
+                                                value: "",
+                                                state: .emptyOptional,
+                                                validationError: nil,
+                                                isLocked: !editable,
+                                                isPendingSync: false,
+                                                hasSyncConflict: false
                                             )
                                             let coord = MetadataCellCoord(columnIndex: colIndex, sampleIndex: sampleIndex)
                                             let isFocus = selectedRange?.focus == coord
@@ -118,19 +147,26 @@ struct MetadataEditorGridView: View {
                                             )
                                         }
                                     }
-                                }
-                            } header: {
-                                HStack(spacing: 0) {
-                                    ForEach(columns) { column in
-                                        columnHeaderCell(column)
-                                    }
+                                    .frame(height: rowHeight)
                                 }
                             }
+                        }
+                        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.contentOffset.x
+                        } action: { _, newOffsetX in
+                            headerScrollPosition.scrollTo(x: max(0, newOffsetX))
                         }
                     }
                 }
             }
             .focusable(true)
+            .focused($isGridFocused)
+            .focusEffectDisabled()
+            .onAppear {
+                DispatchQueue.main.async {
+                    isGridFocused = true
+                }
+            }
             .onKeyPress(phases: .down) { press in
                 let extend = press.modifiers.contains(.shift)
                 if press.modifiers.contains(.command) {
@@ -279,8 +315,7 @@ struct MetadataEditorGridView: View {
         .padding(.horizontal, 8)
         .frame(width: dataColumnWidth, height: headerHeight, alignment: .leading)
         .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
-        .overlay(alignment: .trailing) { Divider() }
+        .metadataGridCellBorders()
     }
 
     @ViewBuilder
@@ -295,6 +330,7 @@ struct MetadataEditorGridView: View {
     ) -> some View {
         let coord = MetadataCellCoord(columnIndex: columnIndex, sampleIndex: sampleIndex)
         Button {
+            isGridFocused = true
             #if os(macOS)
             let isShiftHeld = NSEvent.modifierFlags.contains(.shift)
             #else
@@ -342,8 +378,7 @@ struct MetadataEditorGridView: View {
                     Rectangle().stroke(evaluation.state.displayColor.opacity(0.8), lineWidth: 1)
                 }
             }
-            .overlay(alignment: .bottom) { Divider() }
-            .overlay(alignment: .trailing) { Divider() }
+            .metadataGridCellBorders()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -430,8 +465,9 @@ struct MetadataEditorGroupedView: View {
     let sampleCount: Int
     let sampleLabels: [Int: String]
     let rulesByColumnID: [Int64: MetadataEditorColumnRules]
-    let pendingColumnIDs: Set<Int64>
+    let pendingSamplesByColumnID: [Int64: MetadataPendingColumnScope]
     let conflictColumnIDs: Set<Int64>
+    var ontologyLookup: ((String, [String]) -> Bool)? = nil
     let needsAttentionOnly: Bool
     let canEditColumn: (CachedMetadataColumn) -> Bool
     @Binding var selectedCell: MetadataGridCellSelection?
@@ -456,9 +492,10 @@ struct MetadataEditorGroupedView: View {
                     column: column,
                     sampleCount: sampleCount,
                     canEdit: editable,
-                    isPendingSync: pendingColumnIDs.contains(column.serverID),
+                    pendingScope: pendingSamplesByColumnID[column.serverID],
                     hasSyncConflict: conflictColumnIDs.contains(column.serverID),
-                    rules: rules
+                    rules: rules,
+                    ontologyLookup: ontologyLookup
                 )
                 let displayedGroups = needsAttentionOnly
                     ? summary.groups.filter(\.needsAttention)
@@ -486,6 +523,8 @@ struct MetadataEditorGroupedView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(summary.accessibilitySummary(columnTitle: column.displayName ?? column.name, sampleCount: sampleCount))
+                        .accessibilityHint("Expands individual sample values")
                         .accessibilityIdentifier("metadataTableListRow_\(column.name)")
                     } else {
                         if summary.isCollapsedUniquePerSample {
@@ -535,6 +574,8 @@ struct MetadataEditorGroupedView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!editable)
+                            .accessibilityLabel("\(column.displayName ?? column.name), \(group.displayValue), \(group.rangeLabel), \(group.state.label)")
+                            .accessibilityHint(group.validationError ?? (editable ? "Edits samples in this group" : "Locked"))
                             .accessibilityIdentifier(index == 0 ? "metadataTableListRow_\(column.name)" : "metadataGroupRow_\(column.name)_\(index)")
                         }
                     }
@@ -548,27 +589,32 @@ struct MetadataEditorGroupedView: View {
                                     Image(systemName: "asterisk")
                                         .font(.caption2)
                                         .foregroundStyle(.red)
+                                        .accessibilityLabel("Required")
                                 }
                                 if column.staffOnly {
                                     Image(systemName: "lock.shield")
                                         .font(.caption2)
                                         .foregroundStyle(.orange)
+                                        .accessibilityLabel("Staff only")
                                         .accessibilityIdentifier("staffOnlyBadge_\(column.name)")
                                 }
                                 if column.readonly {
                                     Image(systemName: "lock")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
+                                        .accessibilityLabel("Read only")
                                 }
                                 if column.hidden {
                                     Image(systemName: "eye.slash")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
+                                        .accessibilityLabel("Hidden")
                                 }
                                 if rules.isOntologyColumn {
                                     Image(systemName: "list.bullet.rectangle")
                                         .font(.caption2)
                                         .foregroundStyle(.blue)
+                                        .accessibilityLabel("Ontology column")
                                 }
                             }
                             Text(column.type)
@@ -599,7 +645,7 @@ struct MetadataEditorGroupedView: View {
                             Image(systemName: "ellipsis.circle")
                                 .accessibleTapTarget()
                         }
-                        .accessibilityLabel("Column Actions")
+                        .accessibilityLabel("Column Actions for \(column.displayName ?? column.name)")
                         .accessibilityIdentifier("metadataTableColumnMenu_\(column.name)")
                     }
                     .textCase(nil)
@@ -614,8 +660,9 @@ struct MetadataEditorSampleCardView: View {
     let sampleCount: Int
     let sampleLabels: [Int: String]
     let rulesByColumnID: [Int64: MetadataEditorColumnRules]
-    let pendingColumnIDs: Set<Int64>
+    let pendingSamplesByColumnID: [Int64: MetadataPendingColumnScope]
     let conflictColumnIDs: Set<Int64>
+    var ontologyLookup: ((String, [String]) -> Bool)? = nil
     let needsAttentionOnly: Bool
     let canEditColumn: (CachedMetadataColumn) -> Bool
     @Binding var currentSampleIndex: Int
@@ -697,9 +744,10 @@ struct MetadataEditorSampleCardView: View {
                     mandatory: column.mandatory,
                     hidden: column.hidden,
                     canEdit: editable,
-                    isPendingSync: pendingColumnIDs.contains(column.serverID),
+                    isPendingSync: pendingSamplesByColumnID[column.serverID]?.isPending(sampleIndex: sampleIndex) ?? false,
                     hasSyncConflict: conflictColumnIDs.contains(column.serverID),
-                    rules: rules
+                    rules: rules,
+                    ontologyLookup: ontologyLookup
                 )
                 if needsAttentionOnly && !eval.needsAttention {
                     return nil
@@ -743,6 +791,8 @@ struct MetadataEditorSampleCardView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!editable)
+                    .accessibilityLabel("\(column.displayName ?? column.name), \(eval.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "empty" : eval.value), \(eval.state.label)")
+                    .accessibilityHint(eval.validationError ?? (editable ? "Opens value editor" : "Locked"))
                     .accessibilityIdentifier("sampleCardRow_\(column.name)_\(sampleIndex)")
                 }
             }
@@ -754,8 +804,9 @@ struct MetadataEditorOverviewMapView: View {
     let columns: [CachedMetadataColumn]
     let sampleCount: Int
     let rulesByColumnID: [Int64: MetadataEditorColumnRules]
-    let pendingColumnIDs: Set<Int64>
+    let pendingSamplesByColumnID: [Int64: MetadataPendingColumnScope]
     let conflictColumnIDs: Set<Int64>
+    var ontologyLookup: ((String, [String]) -> Bool)? = nil
     let canEditColumn: (CachedMetadataColumn) -> Bool
     @Binding var zoomStep: Int
     let onSelectColumn: (CachedMetadataColumn) -> Void
@@ -885,15 +936,25 @@ struct MetadataEditorOverviewMapView: View {
     private func overviewColumnBlock(_ column: CachedMetadataColumn) -> some View {
         let editable = canEditColumn(column)
         let rules = rulesByColumnID[column.serverID] ?? MetadataEditorColumnRules.from(column: column)
+        let pendingScope = pendingSamplesByColumnID[column.serverID]
         let summary = MetadataEditorEngine.buildGroups(
             column: column,
             sampleCount: sampleCount,
             canEdit: editable,
-            isPendingSync: pendingColumnIDs.contains(column.serverID),
+            pendingScope: pendingScope,
             hasSyncConflict: conflictColumnIDs.contains(column.serverID),
-            rules: rules
+            rules: rules,
+            ontologyLookup: ontologyLookup
         )
-        let valuesBySample = MetadataEditorEngine.resolvedValues(for: column, sampleCount: sampleCount)
+        let evaluationsBySample = MetadataEditorEngine.evaluateColumn(
+            column: column,
+            sampleCount: sampleCount,
+            canEdit: editable,
+            pendingScope: pendingScope,
+            hasSyncConflict: conflictColumnIDs.contains(column.serverID),
+            rules: rules,
+            ontologyLookup: ontologyLookup
+        )
         let title = column.displayName ?? column.name
 
         Button {
@@ -910,21 +971,20 @@ struct MetadataEditorOverviewMapView: View {
                             .foregroundStyle(.orange)
                     }
                 }
-                HStack(spacing: 3) {
+                LazyHStack(spacing: 3) {
                     ForEach(1...sampleCount, id: \.self) { sampleIndex in
-                        let value = valuesBySample[sampleIndex] ?? ""
-                        let eval = MetadataEditorEngine.evaluateCell(
-                            value: value,
-                            mandatory: column.mandatory,
-                            hidden: column.hidden,
-                            canEdit: editable,
-                            isPendingSync: pendingColumnIDs.contains(column.serverID),
-                            hasSyncConflict: conflictColumnIDs.contains(column.serverID),
-                            rules: rules
+                        let eval = evaluationsBySample[sampleIndex] ?? MetadataCellEvaluation(
+                            value: "",
+                            state: .emptyOptional,
+                            validationError: nil,
+                            isLocked: !editable,
+                            isPendingSync: false,
+                            hasSyncConflict: false
                         )
                         overviewTile(sampleIndex: sampleIndex, evaluation: eval)
                     }
                 }
+                .frame(height: cellHeight)
             }
             .padding(8)
             .background(Color.secondary.opacity(0.06))
@@ -963,5 +1023,16 @@ struct MetadataEditorOverviewMapView: View {
                 .stroke(evaluation.state.displayColor.opacity(0.75), lineWidth: 1)
         }
         .clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+}
+
+private extension View {
+    func metadataGridCellBorders() -> some View {
+        overlay(alignment: .bottom) {
+            Rectangle().fill(.separator).frame(height: 0.5)
+        }
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(.separator).frame(width: 0.5)
+        }
     }
 }

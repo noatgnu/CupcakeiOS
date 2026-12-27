@@ -186,6 +186,9 @@ extension SyncServiceTests {
         let requests = RecordedRequests()
         StubURLProtocol.handler = { request in
             requests.append(request)
+            if request.httpMethod == "GET" {
+                return self.respond(request, #"{"id": 31, "instrument_job": 42, "annotation": 301, "annotation_type": "audio", "role": "staff", "order": 0, "annotation_user": "testuser", "file_url": "https://example.org/a.m4a"}"#)
+            }
             return self.respond(request, #"{"annotation_id": 301, "instrument_job_annotation_id": 31, "message": "ok"}"#)
         }
         let container = try jobNoteContainer()
@@ -200,7 +203,12 @@ extension SyncServiceTests {
         )
         try await service.syncLocallyCreatedFileNote(clientID: clientID)
 
-        #expect(requests.all.count == 1)
+        #expect(requests.all.count == 2)
+        #expect(requests.all.last?.method == "GET")
+        #expect(requests.all.last?.path.hasSuffix("instrument-job-annotations/31") == true)
+        let note = try #require(try notes(container).first)
+        #expect(note.serverID == 31)
+        #expect(note.authorUsername == "testuser")
         #expect(requests.all.first?.body.contains("name=\"auto_transcribe\"\r\n\r\ntrue") == true)
         #expect(requests.all.first?.body.contains("name=\"role\"\r\n\r\nstaff") == true)
     }

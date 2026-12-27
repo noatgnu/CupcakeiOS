@@ -372,7 +372,19 @@ struct JobDetailView: View {
                         isTableLocked: metadataTable.isLocked,
                         jobServerID: job?.serverID,
                         canEditStaffOnlyColumns: canEditStaffOnlyColumns,
-                        ontologyStore: ontologyStore
+                        ontologyStore: ontologyStore,
+                        onOpenInNewWindow: UIDevice.current.userInterfaceIdiom == .pad && UIApplication.shared.supportsMultipleScenes ? {
+                            isShowingFullScreenMetadataEditor = false
+                            openWindow(
+                                id: "metadata-table-detail",
+                                value: MetadataTableDetailWindowID(
+                                    namespaceID: namespaceID,
+                                    metadataTableServerID: metadataTable.serverID,
+                                    jobClientID: jobClientID,
+                                    jobServerID: job?.serverID
+                                )
+                            )
+                        } : nil
                     )
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {

@@ -1104,6 +1104,188 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureMetadataEditorIOSManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_HEp-3 dormancy (PXD036453)").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(jobRow)
+
+        let openEditorButton = app.buttons["openMetadataEditorButton"].firstMatch
+        XCTAssertTrue(waitForTextAppearing("Lab Group", in: app, timeout: 15))
+        scrollDownUntilVisible(openEditorButton, in: app, maxSwipes: 8)
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 8))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "metadata-editor-01-summary",
+            caption: "The job screen shows a metadata summary card with table name, sample count, column count, required empty cells, staff-only columns, and Open Editor.",
+            in: app
+        )
+
+        waitUntilHittableAndTap(openEditorButton)
+        let phoneModePicker = app.segmentedControls["metadataPhoneViewModePicker"].firstMatch
+        XCTAssertTrue(phoneModePicker.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "metadataTableListRow_source name").firstMatch.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "metadata-editor-02-groups",
+            caption: "On iPhone, Groups lists each column by its shared values and collapses unique-per-sample columns into a single expandable row.",
+            in: app
+        )
+
+        let sampleButton = phoneModePicker.buttons["Sample"]
+        XCTAssertTrue(sampleButton.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(sampleButton)
+        XCTAssertTrue(app.buttons["sampleCardRow_source name_1"].firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "metadata-editor-03-sample-card",
+            caption: "Sample view shows every column for one sample at a time, with previous and next controls for checking samples at the instrument.",
+            in: app
+        )
+
+        let mapButton = phoneModePicker.buttons["Map"]
+        XCTAssertTrue(mapButton.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(mapButton)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "overviewMapColumn_source name").firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "metadata-editor-04-overview-map",
+            caption: "Map view shows one square per cell coloured and marked by state, with zoom steps and tap-to-jump into any column.",
+            in: app
+        )
+
+        let groupsButton = phoneModePicker.buttons["Groups"]
+        waitUntilHittableAndTap(groupsButton)
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let columnFilter = app.textFields["metadataTableColumnFilterField"].firstMatch
+        XCTAssertTrue(columnFilter.waitForExistence(timeout: 8))
+        replaceText(in: columnFilter, with: "replicate", in: app)
+        dismissKeyboardIfPresent(in: app)
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let pasteButton = app.buttons["pasteTSVButton"].firstMatch
+        XCTAssertTrue(pasteButton.waitForExistence(timeout: 8))
+        let findButton = app.buttons["tableFindReplaceButton"].firstMatch
+        if findButton.exists {
+            findButton.swipeLeft()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        pasteButton.tap()
+        let pasteField = firstExisting(app.textViews["tsvPasteInputField"], app.textFields["tsvPasteInputField"])
+        XCTAssertTrue(pasteField.waitForExistence(timeout: 8))
+        replaceText(in: pasteField, with: "1\n2\nthree", in: app)
+        let keyboardDone = app.buttons["tsvPasteKeyboardDoneButton"].firstMatch
+        if keyboardDone.waitForExistence(timeout: 3) {
+            keyboardDone.tap()
+        }
+        let keyboardGone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.element)
+        wait(for: [keyboardGone], timeout: 5)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "metadata-editor-05-paste-preview",
+            caption: "Paste TSV previews every parsed cell change and flags invalid or locked cells before applying.",
+            in: app
+        )
+        waitUntilHittableAndTap(app.navigationBars.buttons["Cancel"].firstMatch)
+        Thread.sleep(forTimeInterval: 0.4)
+        replaceText(in: columnFilter, with: "", in: app)
+        dismissKeyboardIfPresent(in: app)
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let findReplaceButton = app.buttons["tableFindReplaceButton"].firstMatch
+        XCTAssertTrue(findReplaceButton.waitForExistence(timeout: 8))
+        if !findReplaceButton.isHittable {
+            pasteButton.swipeRight()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        findReplaceButton.tap()
+        let findField = app.textFields["tableFindTextField"].firstMatch
+        XCTAssertTrue(findField.waitForExistence(timeout: 8))
+        findField.tap()
+        findField.typeText("homo sapiens")
+        let replaceField = app.textFields["tableReplaceTextField"].firstMatch
+        replaceField.tap()
+        replaceField.typeText("Homo sapiens")
+        dismissKeyboardIfPresent(in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "metadata-editor-06-find-replace",
+            caption: "Find & Replace previews every matching cell across the current column or whole table before replacing.",
+            in: app
+        )
+        waitUntilHittableAndTap(app.navigationBars.buttons["Cancel"].firstMatch)
+    }
+
+    @MainActor
+    func testCaptureMetadataEditorIPadManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_HEp-3 dormancy (PXD036453)").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(jobRow)
+
+        let openEditorButton = app.buttons["openMetadataEditorButton"].firstMatch
+        scrollDownUntilVisible(openEditorButton, in: app, maxSwipes: 8)
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10))
+        if openEditorButton.frame.maxY > app.windows.firstMatch.frame.maxY - 160 {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4)))
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        waitUntilHittableAndTap(openEditorButton)
+
+        let sampleHeader = app.staticTexts["metadataGridSampleColumnHeader"].firstMatch
+        let layoutPicker = app.segmentedControls["metadataTableViewModePicker"].firstMatch
+        XCTAssertTrue(layoutPicker.waitForExistence(timeout: 15))
+        if !sampleHeader.exists {
+            let gridBtn = layoutPicker.buttons["Grid"]
+            if gridBtn.waitForExistence(timeout: 5) {
+                waitUntilHittableAndTap(gridBtn)
+            }
+        }
+        XCTAssertTrue(sampleHeader.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "gui-ipados",
+            name: "metadata-editor-grid",
+            caption: "On iPad, the full-screen metadata editor opens in Grid layout with a frozen sample column, pinned column headers, spreadsheet tools, and an Open in New Window option.",
+            in: app
+        )
+
+        let groupedBtn = layoutPicker.buttons["Grouped"]
+        XCTAssertTrue(groupedBtn.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(groupedBtn)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "metadataTableListRow_source name").firstMatch.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "gui-ipados",
+            name: "metadata-editor-grouped",
+            caption: "Switch the toolbar picker to Grouped to review and edit shared values per column.",
+            in: app
+        )
+    }
+
+    @MainActor
     func testCaptureIPadBenchModeManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]

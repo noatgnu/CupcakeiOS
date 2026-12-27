@@ -294,6 +294,141 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureMetadataEditorMacOSManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_HEp-3 dormancy (PXD036453)").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(jobRow)
+
+        let openEditorButton = app.buttons["openMetadataEditorButton"].firstMatch
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 15))
+        scrollDetailDown(clearOfBottomBar: openEditorButton, in: app)
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "metadata-editor-01-summary",
+            caption: "The job detail shows a metadata summary card with table name, sample count, column count, required empty cells, staff-only columns, and Open Editor.",
+            in: app
+        )
+
+        waitUntilHittableAndTap(openEditorButton)
+        let tableWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-table-detail", "Metadata Table")).firstMatch
+        XCTAssertTrue(tableWindow.waitForExistence(timeout: 15))
+
+        let gridSegment = firstExisting(
+            tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["Grid"],
+            tableWindow.buttons["Grid"]
+        )
+        if gridSegment.waitForExistence(timeout: 5) {
+            gridSegment.click()
+        }
+        let sampleHeader = tableWindow.staticTexts["metadataGridSampleColumnHeader"].firstMatch
+        XCTAssertTrue(sampleHeader.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "metadata-editor-02-grid",
+            caption: "The Metadata Table window in Grid layout with a frozen sample column, pinned headers, spreadsheet tools, and Edit menu shortcuts.",
+            window: tableWindow,
+            in: app
+        )
+
+        let groupedSegment = firstExisting(
+            tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["Grouped"],
+            tableWindow.buttons["Grouped"]
+        )
+        XCTAssertTrue(groupedSegment.waitForExistence(timeout: 5))
+        groupedSegment.click()
+        XCTAssertTrue(tableWindow.descendants(matching: .any).matching(identifier: "metadataTableListRow_source name").firstMatch.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "metadata-editor-03-grouped",
+            caption: "Grouped layout organizes each column by its distinct values while keeping the same filters, tools, and value editor.",
+            window: tableWindow,
+            in: app
+        )
+
+        gridSegment.click()
+        XCTAssertTrue(sampleHeader.waitForExistence(timeout: 10))
+
+        let columnFilter = tableWindow.textFields["metadataTableColumnFilterField"].firstMatch
+        XCTAssertTrue(columnFilter.waitForExistence(timeout: 8))
+        columnFilter.click()
+        columnFilter.typeKey("a", modifierFlags: .command)
+        columnFilter.typeText("replicate")
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let pasteButton = tableWindow.buttons["pasteTSVButton"].firstMatch
+        XCTAssertTrue(pasteButton.waitForExistence(timeout: 8))
+        pasteButton.click()
+        let pasteField = firstExisting(tableWindow.textViews["tsvPasteInputField"], tableWindow.textFields["tsvPasteInputField"])
+        XCTAssertTrue(pasteField.waitForExistence(timeout: 8))
+        pasteField.click()
+        pasteField.typeKey("a", modifierFlags: .command)
+        pasteField.typeKey(.delete, modifierFlags: [])
+        pasteField.typeText("1\n2\nthree")
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "metadata-editor-04-paste-preview",
+            caption: "Paste TSV previews parsed cells from Excel or another spreadsheet and flags ontology or validator errors before applying.",
+            window: tableWindow,
+            in: app
+        )
+        let cancelPaste = tableWindow.sheets.buttons["Cancel"].firstMatch
+        if cancelPaste.waitForExistence(timeout: 3) {
+            cancelPaste.click()
+        } else {
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        Thread.sleep(forTimeInterval: 0.4)
+        columnFilter.click()
+        columnFilter.typeKey("a", modifierFlags: .command)
+        columnFilter.typeKey(.delete, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let findReplaceButton = tableWindow.buttons["tableFindReplaceButton"].firstMatch
+        XCTAssertTrue(findReplaceButton.waitForExistence(timeout: 8))
+        findReplaceButton.click()
+        let wholeTableSegment = firstExisting(
+            tableWindow.radioGroups["findReplaceScopePicker"].radioButtons["Whole Table"],
+            tableWindow.buttons["Whole Table"]
+        )
+        if wholeTableSegment.waitForExistence(timeout: 3) {
+            wholeTableSegment.click()
+        }
+        let findField = tableWindow.textFields["tableFindTextField"].firstMatch
+        XCTAssertTrue(findField.waitForExistence(timeout: 8))
+        findField.click()
+        findField.typeText("homo sapiens")
+        let replaceField = tableWindow.textFields["tableReplaceTextField"].firstMatch
+        replaceField.click()
+        replaceField.typeText("Homo sapiens")
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "metadata-editor-05-find-replace",
+            caption: "Find & Replace previews every matching cell across the current column or whole table before applying changes.",
+            window: tableWindow,
+            in: app
+        )
+        let cancelFind = tableWindow.sheets.buttons["Cancel"].firstMatch
+        if cancelFind.waitForExistence(timeout: 3) {
+            cancelFind.click()
+        } else {
+            app.typeKey(.escape, modifierFlags: [])
+        }
+    }
+
+    @MainActor
     func testCaptureJobNotesManualSteps() async throws {
         let jobName = "HEp-3 follow-up run"
         let fixture = ManualJobNotesFixture(baseURL: baseURL)

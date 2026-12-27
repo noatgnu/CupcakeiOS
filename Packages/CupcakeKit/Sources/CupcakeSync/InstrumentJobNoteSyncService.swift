@@ -154,8 +154,9 @@ public actor InstrumentJobNoteSyncService {
         guard let noteServerID = response.instrumentJobAnnotationId else {
             throw InstrumentJobNoteSyncError.uploadFailed(response.message ?? "Upload did not return a job note id")
         }
+        var serverNote: InstrumentJobAnnotationDTO?
         if fields.transcription != nil || fields.translation != nil {
-            let _: InstrumentJobAnnotationDTO = try await apiClient.send(
+            serverNote = try await apiClient.send(
                 "instrument-job-annotations/\(noteServerID)/",
                 method: .patch,
                 body: UpdateInstrumentJobNoteTranscriptionRequest(
@@ -168,6 +169,15 @@ public actor InstrumentJobNoteSyncService {
         }
         PendingAnnotationFileStorage.remove(fileName: pendingFileName, contextKey: attachmentContextKey)
         try await store.attachServerID(clientID: clientID, serverID: noteServerID)
+        if serverNote == nil {
+            serverNote = try? await apiClient.get(
+                "instrument-job-annotations/\(noteServerID)/",
+                authorizationHeader: authorization
+            )
+        }
+        if let serverNote {
+            try await store.adoptServerNote(clientID: clientID, dto: serverNote)
+        }
         return noteServerID
     }
 

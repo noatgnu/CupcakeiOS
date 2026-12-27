@@ -64,6 +64,7 @@ struct MetadataTableDetailView: View {
     let jobServerID: Int64?
     var canEditStaffOnlyColumns: Bool = true
     let ontologyStore: ModelContainer
+    var onOpenInNewWindow: (() -> Void)? = nil
 
     @Environment(AppSession.self) private var appSession
     @Environment(\.modelContext) private var modelContext
@@ -108,6 +109,7 @@ struct MetadataTableDetailView: View {
     @State private var isShowingPastePreviewSheet = false
     @State private var pasteRawTSV = ""
     @State private var pasteOntologyLookupCache: [String: Bool] = [:]
+    @State private var tableOntologyLookupCache: [String: Bool] = [:]
     @State private var isShowingTableFindReplaceSheet = false
     @State private var tableFindReplaceScope: MetadataFindReplaceScope = .currentColumn
     @State private var expandedUniqueColumnIDs: Set<Int64> = []
@@ -251,8 +253,8 @@ struct MetadataTableDetailView: View {
             .sorted { $0.columnPosition < $1.columnPosition }
     }
 
-    private var outboxColumnStatus: (pending: Set<Int64>, conflict: Set<Int64>) {
-        var pending = Set<Int64>()
+    private var outboxColumnStatus: (pending: [Int64: MetadataPendingColumnScope], conflict: Set<Int64>) {
+        var pending: [Int64: MetadataPendingColumnScope] = [:]
         var conflict = Set<Int64>()
         let decoder = JSONDecoder()
         for entry in outboxEntries {
@@ -260,20 +262,56 @@ struct MetadataTableDetailView: View {
                     || entry.operationType == OutboxOperationType.bulkUpdateMetadataColumnValues.rawValue else {
                 continue
             }
-            let columnID: Int64?
             if entry.operationType == OutboxOperationType.updateMetadataColumnValue.rawValue {
-                columnID = (try? decoder.decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON))?.columnServerID
+                guard let payload = try? decoder.decode(UpdateMetadataColumnValuePayload.self, from: entry.payloadJSON) else {
+                    continue
+                }
+                if entry.status == OutboxEntryStatus.conflict.rawValue {
+                    conflict.insert(payload.columnServerID)
+                } else if entry.status != OutboxEntryStatus.rejected.rawValue {
+                    let scope: MetadataPendingColumnScope
+                    if payload.valueType == ColumnValueUpdateType.sampleSpecific.rawValue,
+                       let indices = payload.sampleIndices, !indices.isEmpty {
+                        scope = .samples(Set(indices))
+                    } else {
+                        scope = .allSamples
+                    }
+                    pending[payload.columnServerID] = pending[payload.columnServerID]?.merged(with: scope) ?? scope
+                }
             } else {
-                columnID = (try? decoder.decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON))?.columnServerID
-            }
-            guard let columnID else { continue }
-            if entry.status == OutboxEntryStatus.conflict.rawValue {
-                conflict.insert(columnID)
-            } else if entry.status != OutboxEntryStatus.rejected.rawValue {
-                pending.insert(columnID)
+                guard let payload = try? decoder.decode(BulkUpdateMetadataColumnValuesPayload.self, from: entry.payloadJSON) else {
+                    continue
+                }
+                if entry.status == OutboxEntryStatus.conflict.rawValue {
+                    conflict.insert(payload.columnServerID)
+                } else if entry.status != OutboxEntryStatus.rejected.rawValue {
+                    let scope = MetadataPendingColumnScope.samples(Set(payload.updates.map(\.sampleIndex)))
+                    pending[payload.columnServerID] = pending[payload.columnServerID]?.merged(with: scope) ?? scope
+                }
             }
         }
         return (pending, conflict)
+    }
+
+    private var tableOntologyLookup: ((String, [String]) -> Bool)? {
+        guard !tableOntologyLookupCache.isEmpty else { return nil }
+        let cache = tableOntologyLookupCache
+        return { value, keys in
+            let cacheKey = Self.pasteOntologyCacheKey(value: value, keys: keys)
+            return cache[cacheKey] ?? true
+        }
+    }
+
+    private var tableOntologyFingerprint: String {
+        allTableColumns.map { col in
+            let rules = rulesByColumnID[col.serverID] ?? MetadataEditorColumnRules.from(column: col)
+            let keys = rules.effectiveOntologyKeys.joined(separator: ",")
+            guard !keys.isEmpty else { return "" }
+            let mods = col.modifiers.map { "\($0.samples)=\($0.value)" }.joined(separator: ";")
+            return "\(col.serverID):\(keys):\(col.value ?? ""):\(mods)"
+        }
+        .filter { !$0.isEmpty }
+        .joined(separator: "|")
     }
 
     private func canEditCell(_ column: CachedMetadataColumn) -> Bool {
@@ -288,23 +326,27 @@ struct MetadataTableDetailView: View {
         )
     }
 
-    private var attentionColumnCount: Int {
-        let status = outboxColumnStatus
-        return allTableColumns.filter { column in
+    private func attentionColumnIDs(status: (pending: [Int64: MetadataPendingColumnScope], conflict: Set<Int64>)) -> Set<Int64> {
+        var ids = Set<Int64>()
+        let lookup = tableOntologyLookup
+        for column in allTableColumns {
             let rules = rulesByColumnID[column.serverID] ?? MetadataEditorColumnRules.from(column: column)
-            return MetadataEditorEngine.buildGroups(
+            if MetadataEditorEngine.buildGroups(
                 column: column,
                 sampleCount: sampleCount,
                 canEdit: canEditCell(column),
-                isPendingSync: status.pending.contains(column.serverID),
+                pendingScope: status.pending[column.serverID],
                 hasSyncConflict: status.conflict.contains(column.serverID),
-                rules: rules
-            ).needsAttention
-        }.count
+                rules: rules,
+                ontologyLookup: lookup
+            ).needsAttention {
+                ids.insert(column.serverID)
+            }
+        }
+        return ids
     }
 
-    private var columns: [CachedMetadataColumn] {
-        let status = outboxColumnStatus
+    private func filteredColumns(attentionIDs: Set<Int64>) -> [CachedMetadataColumn] {
         let staffFiltered: [CachedMetadataColumn]
         switch staffOnlyFilter {
         case .all: staffFiltered = allTableColumns
@@ -315,17 +357,16 @@ struct MetadataTableDetailView: View {
             columnFilter.isEmpty || ($0.displayName ?? $0.name).localizedCaseInsensitiveContains(columnFilter)
         }
         guard needsAttentionOnly else { return searchFiltered }
-        return searchFiltered.filter { column in
-            let rules = rulesByColumnID[column.serverID] ?? MetadataEditorColumnRules.from(column: column)
-            return MetadataEditorEngine.buildGroups(
-                column: column,
-                sampleCount: sampleCount,
-                canEdit: canEditCell(column),
-                isPendingSync: status.pending.contains(column.serverID),
-                hasSyncConflict: status.conflict.contains(column.serverID),
-                rules: rules
-            ).needsAttention
-        }
+        return searchFiltered.filter { attentionIDs.contains($0.serverID) }
+    }
+
+    private var columns: [CachedMetadataColumn] {
+        let status = outboxColumnStatus
+        return filteredColumns(attentionIDs: needsAttentionOnly ? attentionColumnIDs(status: status) : [])
+    }
+
+    private var attentionColumnCount: Int {
+        attentionColumnIDs(status: outboxColumnStatus).count
     }
 
     private var sampleLabels: [Int: String] {
@@ -375,8 +416,9 @@ struct MetadataTableDetailView: View {
                             sampleCount: sampleCount,
                             sampleLabels: sampleLabels,
                             rulesByColumnID: rulesByColumnID,
-                            pendingColumnIDs: status.pending,
+                            pendingSamplesByColumnID: status.pending,
                             conflictColumnIDs: status.conflict,
+                            ontologyLookup: tableOntologyLookup,
                             needsAttentionOnly: needsAttentionOnly,
                             canEditColumn: canEditCell,
                             selectedCell: selectedCellBinding,
@@ -398,8 +440,9 @@ struct MetadataTableDetailView: View {
                         sampleCount: sampleCount,
                         sampleLabels: sampleLabels,
                         rulesByColumnID: rulesByColumnID,
-                        pendingColumnIDs: status.pending,
+                        pendingSamplesByColumnID: status.pending,
                         conflictColumnIDs: status.conflict,
+                        ontologyLookup: tableOntologyLookup,
                         needsAttentionOnly: needsAttentionOnly,
                         canEditColumn: canEditCell,
                         currentSampleIndex: $currentSampleIndex,
@@ -412,8 +455,9 @@ struct MetadataTableDetailView: View {
                         columns: columns,
                         sampleCount: sampleCount,
                         rulesByColumnID: rulesByColumnID,
-                        pendingColumnIDs: status.pending,
+                        pendingSamplesByColumnID: status.pending,
                         conflictColumnIDs: status.conflict,
+                        ontologyLookup: tableOntologyLookup,
                         canEditColumn: canEditCell,
                         zoomStep: $overviewZoomStep,
                         onSelectColumn: { column in
@@ -432,8 +476,9 @@ struct MetadataTableDetailView: View {
                         sampleCount: sampleCount,
                         sampleLabels: sampleLabels,
                         rulesByColumnID: rulesByColumnID,
-                        pendingColumnIDs: status.pending,
+                        pendingSamplesByColumnID: status.pending,
                         conflictColumnIDs: status.conflict,
+                        ontologyLookup: tableOntologyLookup,
                         canEditColumn: canEditCell,
                         selectedRange: $selectedRange,
                         isRangeSelectionMode: $isRangeSelectionMode,
@@ -460,8 +505,9 @@ struct MetadataTableDetailView: View {
                             sampleCount: sampleCount,
                             sampleLabels: sampleLabels,
                             rulesByColumnID: rulesByColumnID,
-                            pendingColumnIDs: status.pending,
+                            pendingSamplesByColumnID: status.pending,
                             conflictColumnIDs: status.conflict,
+                            ontologyLookup: tableOntologyLookup,
                             needsAttentionOnly: needsAttentionOnly,
                             canEditColumn: canEditCell,
                             selectedCell: selectedCellBinding,
@@ -481,6 +527,25 @@ struct MetadataTableDetailView: View {
             }
         }
         .navigationTitle("Metadata Table")
+        .focusedSceneValue(
+            \.metadataSpreadsheetActions,
+            MetadataSpreadsheetCommandActions(
+                canEdit: isEditable,
+                canUndo: spreadsheetSession.canUndo && !spreadsheetSession.isApplying,
+                canRedo: spreadsheetSession.canRedo && !spreadsheetSession.isApplying,
+                undoLabel: spreadsheetSession.undoLabel,
+                redoLabel: spreadsheetSession.redoLabel,
+                hasSelection: selectedRange != nil,
+                undo: { Task { await performUndo() } },
+                redo: { Task { await performRedo() } },
+                copyTSV: { copySelectionAsTSV() },
+                pasteTSV: { openPastePreviewSheet() },
+                fillDown: { Task { await performFillDown() } },
+                clearRange: { Task { await performClearRange() } },
+                selectAll: { selectAllCells() },
+                openFindReplace: { openTableFindReplace(scope: wideLayout == .grid ? .currentColumn : .wholeTable) }
+            )
+        )
         .overlay(alignment: .topLeading) {
             Text("\(pendingAsyncTaskCount)")
                 .accessibilityIdentifier("pendingAsyncTaskCount")
@@ -498,6 +563,17 @@ struct MetadataTableDetailView: View {
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("metadataTableViewModePicker")
+                }
+            }
+            if let onOpenInNewWindow {
+                ToolbarItem {
+                    Button {
+                        onOpenInNewWindow()
+                    } label: {
+                        Label("Open in New Window", systemImage: "macwindow.badge.plus")
+                    }
+                    .accessibilityIdentifier("openMetadataTableInWindowButton")
+                    .help("Open in New Window")
                 }
             }
             ToolbarItem {
@@ -730,6 +806,9 @@ struct MetadataTableDetailView: View {
         .task(id: allTableColumns.count) {
             loadColumnTemplateRules()
         }
+        .task(id: tableOntologyFingerprint) {
+            await refreshTableOntologyCache()
+        }
         .task {
             await refreshAsyncTaskAttentionCount()
             for await _ in await appSession.asyncTaskEvents() {
@@ -954,6 +1033,7 @@ struct MetadataTableDetailView: View {
                     .controlSize(.small)
                     .disabled(!spreadsheetSession.canUndo || spreadsheetSession.isApplying)
                     .help(spreadsheetSession.undoLabel.map { "Undo \($0)" } ?? "Undo")
+                    .accessibilityLabel(spreadsheetSession.undoLabel.map { "Undo \($0)" } ?? "Undo")
                     .accessibilityIdentifier("metadataUndoButton")
 
                     Button {
@@ -965,6 +1045,7 @@ struct MetadataTableDetailView: View {
                     .controlSize(.small)
                     .disabled(!spreadsheetSession.canRedo || spreadsheetSession.isApplying)
                     .help(spreadsheetSession.redoLabel.map { "Redo \($0)" } ?? "Redo")
+                    .accessibilityLabel(spreadsheetSession.redoLabel.map { "Redo \($0)" } ?? "Redo")
                     .accessibilityIdentifier("metadataRedoButton")
                 }
 
@@ -1172,6 +1253,48 @@ struct MetadataTableDetailView: View {
         "\(keys.joined(separator: "|"))::\(value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
     }
 
+    private func refreshTableOntologyCache() async {
+        guard sampleCount > 0 else {
+            tableOntologyLookupCache = [:]
+            return
+        }
+        var candidates: [(value: String, keys: [String])] = []
+        var seen = Set<String>()
+        var allKeys = Set<String>()
+        let sentinels: Set<String> = ["not applicable", "not available", "anonymized", "pooled"]
+        for column in allTableColumns {
+            let rules = rulesByColumnID[column.serverID] ?? MetadataEditorColumnRules.from(column: column)
+            let keys = rules.effectiveOntologyKeys
+            guard rules.isOntologyColumn, !keys.isEmpty else { continue }
+            var uniqueValues = Set<String>()
+            if let defaultVal = column.value {
+                uniqueValues.insert(defaultVal)
+            }
+            for modifier in column.modifiers {
+                uniqueValues.insert(modifier.value)
+            }
+            for rawVal in uniqueValues {
+                let trimmed = rawVal.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.count >= 2,
+                      !sentinels.contains(trimmed.lowercased()),
+                      !trimmed.contains("NT="),
+                      !trimmed.contains("AC=") else { continue }
+                let cacheKey = Self.pasteOntologyCacheKey(value: trimmed, keys: keys)
+                if seen.insert(cacheKey).inserted {
+                    candidates.append((trimmed, keys))
+                    allKeys.formUnion(keys)
+                }
+                if candidates.count >= 200 { break }
+            }
+            if candidates.count >= 200 { break }
+        }
+        guard !candidates.isEmpty else {
+            tableOntologyLookupCache = [:]
+            return
+        }
+        tableOntologyLookupCache = await lookupOfflineOntologyCandidates(candidates, allKeys: allKeys)
+    }
+
     private func refreshPasteOntologyCache(
         rawTSV: String,
         columns: [MetadataEditableColumn],
@@ -1210,6 +1333,13 @@ struct MetadataTableDetailView: View {
             pasteOntologyLookupCache = [:]
             return
         }
+        pasteOntologyLookupCache = await lookupOfflineOntologyCandidates(candidates, allKeys: allKeys)
+    }
+
+    private func lookupOfflineOntologyCandidates(
+        _ candidates: [(value: String, keys: [String])],
+        allKeys: Set<String>
+    ) async -> [String: Bool] {
         let service = OfflineOntologySearchService(modelContainer: ontologyStore)
         var importedKeys = Set<String>()
         for key in allKeys {
@@ -1224,15 +1354,16 @@ struct MetadataTableDetailView: View {
             }
         }
         guard !importedKeys.isEmpty else {
-            pasteOntologyLookupCache = [:]
-            return
+            return [:]
         }
         var updated: [String: Bool] = [:]
         for candidate in candidates {
             let activeKeys = candidate.keys.filter { importedKeys.contains($0) }
             guard !activeKeys.isEmpty else { continue }
             let cacheKey = Self.pasteOntologyCacheKey(value: candidate.value, keys: candidate.keys)
-            let buckets = (try? await service.search(text: candidate.value, enabledTypeKeys: Set(activeKeys), matchType: .contains, limitPerType: 20)) ?? [:]
+            let searchLimit = 50
+            let buckets = (try? await service.search(text: candidate.value, enabledTypeKeys: Set(activeKeys), matchType: .startsWith, limitPerType: searchLimit)) ?? [:]
+            let searchedEverything = activeKeys.allSatisfy { (buckets[$0]?.count ?? 0) < searchLimit }
             let matched = buckets.values.joined().contains { item in
                 switch item {
                 case .simpleTerm(let term):
@@ -1252,9 +1383,11 @@ struct MetadataTableDetailView: View {
                         || term.accession?.caseInsensitiveCompare(candidate.value) == .orderedSame
                 }
             }
-            updated[cacheKey] = matched
+            if matched || searchedEverything {
+                updated[cacheKey] = matched
+            }
         }
-        pasteOntologyLookupCache = updated
+        return updated
     }
 
     private func openTableFindReplace(scope: MetadataFindReplaceScope) {
@@ -1267,6 +1400,14 @@ struct MetadataTableDetailView: View {
         if let exported = spreadsheetSession.exportTSV(range: selectedRange, backend: backend) {
             writeClipboardString(exported.tsv)
         }
+    }
+
+    private func selectAllCells() {
+        guard !columns.isEmpty, sampleCount > 0 else { return }
+        selectedRange = MetadataCellRange(
+            anchor: MetadataCellCoord(columnIndex: 0, sampleIndex: 1),
+            focus: MetadataCellCoord(columnIndex: columns.count - 1, sampleIndex: sampleCount)
+        )
     }
 
     private func surfaceSessionErrorIfNeeded() {
@@ -1383,37 +1524,69 @@ struct MetadataTableDetailView: View {
             let services = appSession.makeSyncServices()
             let detail = try await services.metadataTableSync.fetchDetail(tableServerID: metadataTableServerID)
             let tableServerID = metadataTableServerID
+            let status = outboxColumnStatus
+            let protectedIDs = Set(status.pending.keys).union(status.conflict)
             let existing = try modelContext.fetch(
                 FetchDescriptor<CachedMetadataColumn>(predicate: #Predicate { $0.metadataTableServerID == tableServerID })
             )
+            var existingByID: [Int64: CachedMetadataColumn] = [:]
             for column in existing {
-                modelContext.delete(column)
+                existingByID[column.serverID] = column
+                if column.serverID > 0 && !detail.columns.contains(where: { $0.id == column.serverID }) {
+                    modelContext.delete(column)
+                }
             }
             for columnDTO in detail.columns {
-                modelContext.insert(CachedMetadataColumn(
-                    serverID: columnDTO.id,
-                    metadataTableServerID: tableServerID,
-                    name: columnDTO.name,
-                    displayName: columnDTO.displayName,
-                    type: columnDTO.type,
-                    columnPosition: columnDTO.columnPosition ?? 0,
-                    value: columnDTO.value,
-                    notApplicable: columnDTO.notApplicable,
-                    notAvailable: columnDTO.notAvailable,
-                    mandatory: columnDTO.mandatory,
-                    hidden: columnDTO.hidden,
-                    readonly: columnDTO.readonly,
-                    ontologyType: columnDTO.ontologyType,
-                    staffOnly: columnDTO.staffOnly,
-                    modifiers: columnDTO.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) },
-                    updatedAt: columnDTO.updatedAt,
-                    ontologyOptions: columnDTO.ontologyOptions,
-                    possibleDefaultValues: columnDTO.possibleDefaultValues,
-                    validatorsJSON: columnDTO.validatorsJSON,
-                    inputType: columnDTO.inputType,
-                    units: columnDTO.units,
-                    customValidationRulesJSON: columnDTO.customValidationRulesJSON
-                ))
+                let keepLocalValues = protectedIDs.contains(columnDTO.id)
+                if let current = existingByID[columnDTO.id] {
+                    current.name = columnDTO.name
+                    current.displayName = columnDTO.displayName
+                    current.type = columnDTO.type
+                    current.columnPosition = columnDTO.columnPosition ?? current.columnPosition
+                    current.mandatory = columnDTO.mandatory
+                    current.hidden = columnDTO.hidden
+                    current.readonly = columnDTO.readonly
+                    current.ontologyType = columnDTO.ontologyType
+                    current.staffOnly = columnDTO.staffOnly
+                    current.ontologyOptions = columnDTO.ontologyOptions
+                    current.possibleDefaultValues = columnDTO.possibleDefaultValues
+                    current.validatorsJSON = columnDTO.validatorsJSON
+                    current.inputType = columnDTO.inputType
+                    current.units = columnDTO.units
+                    current.customValidationRulesJSON = columnDTO.customValidationRulesJSON
+                    if !keepLocalValues {
+                        current.value = columnDTO.value
+                        current.notApplicable = columnDTO.notApplicable
+                        current.notAvailable = columnDTO.notAvailable
+                        current.modifiers = columnDTO.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) }
+                        current.updatedAt = columnDTO.updatedAt
+                    }
+                } else {
+                    modelContext.insert(CachedMetadataColumn(
+                        serverID: columnDTO.id,
+                        metadataTableServerID: tableServerID,
+                        name: columnDTO.name,
+                        displayName: columnDTO.displayName,
+                        type: columnDTO.type,
+                        columnPosition: columnDTO.columnPosition ?? 0,
+                        value: columnDTO.value,
+                        notApplicable: columnDTO.notApplicable,
+                        notAvailable: columnDTO.notAvailable,
+                        mandatory: columnDTO.mandatory,
+                        hidden: columnDTO.hidden,
+                        readonly: columnDTO.readonly,
+                        ontologyType: columnDTO.ontologyType,
+                        staffOnly: columnDTO.staffOnly,
+                        modifiers: columnDTO.modifiers.map { MetadataColumnModifier(samples: $0.samples, value: $0.value) },
+                        updatedAt: columnDTO.updatedAt,
+                        ontologyOptions: columnDTO.ontologyOptions,
+                        possibleDefaultValues: columnDTO.possibleDefaultValues,
+                        validatorsJSON: columnDTO.validatorsJSON,
+                        inputType: columnDTO.inputType,
+                        units: columnDTO.units,
+                        customValidationRulesJSON: columnDTO.customValidationRulesJSON
+                    ))
+                }
             }
             try modelContext.save()
         } catch {

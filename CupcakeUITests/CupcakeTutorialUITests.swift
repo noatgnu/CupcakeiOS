@@ -1000,6 +1000,105 @@ final class CupcakeTutorialUITests: XCTestCase {
         assertTutorialStatus("Completed", for: "describe-job-samples", in: app)
     }
 
+    #if os(macOS)
+    @MainActor
+    func testMacMetadataEditorMenuShortcutsReachGrid() throws {
+        let app = launchInUserOfflineNotebook()
+        openTutorialsFromSettings(in: app)
+        startTutorial("describe-job-samples", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open Jobs", in: app))
+        tapTab("tab_Jobs", fallbackLabel: "Jobs", in: app)
+
+        XCTAssertTrue(waitForStepTitle("Open QC Metadata Review", in: app))
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_QC Metadata Review").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 10))
+        jobRow.press()
+
+        let openEditorButton = app.buttons["openMetadataEditorButton"].firstMatch
+        scrollUntilHittable(openEditorButton, in: app)
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 10))
+        openEditorButton.press()
+
+        let tableWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-table-detail", "Metadata Table")).firstMatch
+        XCTAssertTrue(tableWindow.waitForExistence(timeout: 10))
+
+        let gridSegment = firstExisting(
+            tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["Grid"],
+            tableWindow.buttons["Grid"]
+        )
+        if gridSegment.waitForExistence(timeout: 5) {
+            gridSegment.press()
+        }
+
+        let sampleHeader = tableWindow.staticTexts["metadataGridSampleColumnHeader"].firstMatch
+        XCTAssertTrue(sampleHeader.waitForExistence(timeout: 10))
+        let verticalScroll = tableWindow.scrollViews["metadataEditorGridView"].firstMatch
+        XCTAssertTrue(verticalScroll.waitForExistence(timeout: 10))
+        XCTAssertLessThanOrEqual(
+            sampleHeader.frame.maxY,
+            verticalScroll.frame.minY + 4,
+            "Expected pinned header (\(sampleHeader.frame)) to sit above vertical scroll view (\(verticalScroll.frame))"
+        )
+
+        app.typeKey("c", modifierFlags: .command)
+        let statusLabel = tableWindow.staticTexts["spreadsheetStatusLabel"].firstMatch
+        XCTAssertTrue(statusLabel.waitForExistence(timeout: 5))
+        let copiedText = (statusLabel.value as? String) ?? statusLabel.label
+        XCTAssertTrue(copiedText.contains("Copied") && copiedText.contains("TSV"), "Expected Cmd+C to copy TSV, got: \(copiedText)")
+
+        app.typeKey("v", modifierFlags: .command)
+        let pasteInput = tableWindow.descendants(matching: .any).matching(identifier: "tsvPasteInputField").firstMatch
+        XCTAssertTrue(pasteInput.waitForExistence(timeout: 5), "Expected Cmd+V to open TSV Paste Preview sheet")
+        let cancelPaste = tableWindow.sheets.buttons["Cancel"].firstMatch
+        if cancelPaste.waitForExistence(timeout: 3) {
+            cancelPaste.click()
+        } else {
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        XCTAssertTrue(waitForDisappearance(pasteInput, timeout: 5))
+
+        app.typeKey("f", modifierFlags: .command)
+        let findField = tableWindow.descendants(matching: .any).matching(identifier: "tableFindTextField").firstMatch
+        XCTAssertTrue(findField.waitForExistence(timeout: 5), "Expected Cmd+F to open Find & Replace sheet")
+        let cancelFind = tableWindow.sheets.buttons["Cancel"].firstMatch
+        if cancelFind.waitForExistence(timeout: 3) {
+            cancelFind.click()
+        } else {
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        XCTAssertTrue(waitForDisappearance(findField, timeout: 5))
+
+        let firstCell = tableWindow.buttons["metadataTableCell_characteristics[organism]_1"].firstMatch
+        XCTAssertTrue(firstCell.waitForExistence(timeout: 5))
+        firstCell.press()
+
+        let editor = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-value-editor", "Edit Value")).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        let valueField = firstExisting(editor.textFields["metadataValueField"], editor.textViews["metadataValueField"])
+        XCTAssertTrue(valueField.waitForExistence(timeout: 10))
+        valueField.press()
+        valueField.typeText("Homo sapiens")
+        saveMetadataValue(in: editor, app: app)
+
+        XCTAssertTrue(tableWindow.waitForExistence(timeout: 5))
+
+        let undoButton = tableWindow.buttons["metadataUndoButton"].firstMatch
+        XCTAssertTrue(undoButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(undoButton.isEnabled, "Expected Undo to be enabled after editing cell")
+
+        app.typeKey("z", modifierFlags: .command)
+        let undoStatusPredicate = NSPredicate(format: "value CONTAINS[c] %@ OR label CONTAINS[c] %@", "Undo", "Undo")
+        let undoExp = expectation(for: undoStatusPredicate, evaluatedWith: statusLabel)
+        wait(for: [undoExp], timeout: 5)
+
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        let redoStatusPredicate = NSPredicate(format: "value CONTAINS[c] %@ OR label CONTAINS[c] %@", "Redo", "Redo")
+        let redoExp = expectation(for: redoStatusPredicate, evaluatedWith: statusLabel)
+        wait(for: [redoExp], timeout: 5)
+    }
+    #endif
+
     @MainActor
     private func saveMetadataValue(in editor: XCUIElement, app: XCUIApplication) {
         let direct = editor.buttons["saveMetadataValueButton"].firstMatch

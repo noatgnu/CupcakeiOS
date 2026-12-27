@@ -69,6 +69,9 @@ struct CupcakeApp: App {
         }
         .commands {
             SessionCommands()
+            #if os(macOS)
+            MetadataSpreadsheetCommands()
+            #endif
         }
         #if os(macOS)
         .defaultSize(width: 1200, height: 700)

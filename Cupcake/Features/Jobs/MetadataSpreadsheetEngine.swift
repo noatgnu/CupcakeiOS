@@ -1,5 +1,34 @@
 import Foundation
 import Observation
+import SwiftUI
+
+struct MetadataSpreadsheetCommandActions {
+    let canEdit: Bool
+    let canUndo: Bool
+    let canRedo: Bool
+    let undoLabel: String?
+    let redoLabel: String?
+    let hasSelection: Bool
+    let undo: @MainActor () -> Void
+    let redo: @MainActor () -> Void
+    let copyTSV: @MainActor () -> Void
+    let pasteTSV: @MainActor () -> Void
+    let fillDown: @MainActor () -> Void
+    let clearRange: @MainActor () -> Void
+    let selectAll: @MainActor () -> Void
+    let openFindReplace: @MainActor () -> Void
+}
+
+private struct MetadataSpreadsheetCommandActionsKey: FocusedValueKey {
+    typealias Value = MetadataSpreadsheetCommandActions
+}
+
+extension FocusedValues {
+    var metadataSpreadsheetActions: MetadataSpreadsheetCommandActions? {
+        get { self[MetadataSpreadsheetCommandActionsKey.self] }
+        set { self[MetadataSpreadsheetCommandActionsKey.self] = newValue }
+    }
+}
 
 struct MetadataEditableModifier: Equatable, Hashable, Sendable {
     let samples: String
@@ -184,7 +213,9 @@ final class MetadataSpreadsheetSession {
             range: range
         )
         guard !patches.isEmpty else {
-            statusMessage = "Nothing to fill down"
+            statusMessage = range.sampleRange.lowerBound == range.sampleRange.upperBound && range.sampleRange.lowerBound <= 1
+                ? "Nothing above to fill down"
+                : "Nothing to fill down"
             return false
         }
         return await applyPatches(patches, label: "Fill Down", recordUndo: true, backend: backend)
@@ -649,10 +680,11 @@ enum MetadataSpreadsheetEngine {
     ) -> [MetadataColumnPatch] {
         guard sampleCount > 0 else { return [] }
         let startSample = max(1, min(range.sampleRange.lowerBound, sampleCount))
-        let endSample = range.sampleRange.lowerBound == range.sampleRange.upperBound
-            ? sampleCount
-            : max(startSample, min(range.sampleRange.upperBound, sampleCount))
-        guard endSample > startSample else { return [] }
+        let endSample = max(startSample, min(range.sampleRange.upperBound, sampleCount))
+        let isSingleRow = startSample == endSample
+        if isSingleRow && startSample <= 1 {
+            return []
+        }
 
         var patches: [MetadataColumnPatch] = []
         for colIdx in range.columnRange {
@@ -660,14 +692,23 @@ enum MetadataSpreadsheetEngine {
             let column = columns[colIdx]
             guard column.canEdit else { continue }
             let resolved = column.resolvedValues(sampleCount: sampleCount)
-            let seed = resolved[startSample] ?? ""
             var before: [MetadataSampleCellChange] = []
             var after: [MetadataSampleCellChange] = []
-            for sampleIdx in (startSample + 1)...endSample {
-                let oldVal = resolved[sampleIdx] ?? ""
-                if oldVal != seed {
-                    before.append(MetadataSampleCellChange(sampleIndex: sampleIdx, value: oldVal))
-                    after.append(MetadataSampleCellChange(sampleIndex: sampleIdx, value: seed))
+            if isSingleRow {
+                let sourceVal = resolved[startSample - 1] ?? ""
+                let oldVal = resolved[startSample] ?? ""
+                if oldVal != sourceVal {
+                    before.append(MetadataSampleCellChange(sampleIndex: startSample, value: oldVal))
+                    after.append(MetadataSampleCellChange(sampleIndex: startSample, value: sourceVal))
+                }
+            } else {
+                let seed = resolved[startSample] ?? ""
+                for sampleIdx in (startSample + 1)...endSample {
+                    let oldVal = resolved[sampleIdx] ?? ""
+                    if oldVal != seed {
+                        before.append(MetadataSampleCellChange(sampleIndex: sampleIdx, value: oldVal))
+                        after.append(MetadataSampleCellChange(sampleIndex: sampleIdx, value: seed))
+                    }
                 }
             }
             if !after.isEmpty {
