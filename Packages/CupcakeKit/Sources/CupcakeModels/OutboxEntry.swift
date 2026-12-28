@@ -85,6 +85,7 @@ public enum OutboxOperationType: String, Sendable {
     case createInstrumentJobFileNote
     case updateInstrumentJobNoteTranscription
     case requestInstrumentJobNoteTranscription
+    case attachLocalSdrfToJob
 }
 
 public struct CreateProtocolPayload: Codable, Sendable {
@@ -249,5 +250,42 @@ public struct AddMetadataColumnPayload: Codable, Sendable {
         self.ontologyType = ontologyType
         self.value = value
         self.localColumnServerID = localColumnServerID
+    }
+}
+
+public struct AttachLocalSDRFToJobPayload: Codable, Equatable, Sendable {
+    public var documentID: String
+    public var fileName: String
+    public var jobClientID: UUID
+    public var jobName: String
+    public var jobServerID: Int64?
+    public var metadataTableServerID: Int64?
+    public var replaceExisting: Bool
+    public var tsvSnapshot: String
+    public var snapshotVersion: Int
+    public var sampleCount: Int
+
+    public init(
+        documentID: String,
+        fileName: String,
+        jobClientID: UUID,
+        jobName: String,
+        jobServerID: Int64? = nil,
+        metadataTableServerID: Int64? = nil,
+        replaceExisting: Bool = true,
+        tsvSnapshot: String,
+        snapshotVersion: Int,
+        sampleCount: Int
+    ) {
+        self.documentID = documentID
+        self.fileName = fileName
+        self.jobClientID = jobClientID
+        self.jobName = jobName
+        self.jobServerID = jobServerID
+        self.metadataTableServerID = metadataTableServerID
+        self.replaceExisting = replaceExisting
+        self.tsvSnapshot = tsvSnapshot
+        self.snapshotVersion = snapshotVersion
+        self.sampleCount = sampleCount
     }
 }

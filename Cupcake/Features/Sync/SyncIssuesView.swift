@@ -135,6 +135,11 @@ struct SyncIssuesView: View {
         case .createInstrumentJobFileNote:
             let type = jobNotes.first(where: { $0.clientID == entry.relatedClientID })?.annotationType ?? "file"
             return "Add job \(InstrumentJobNoteKind.label(for: type).lowercased())"
+        case .attachLocalSdrfToJob:
+            guard let payload = try? JSONDecoder().decode(AttachLocalSDRFToJobPayload.self, from: entry.payloadJSON) else {
+                return "Attach SDRF file to job"
+            }
+            return "Attach SDRF: \(payload.fileName) -> \(payload.jobName)"
         }
     }
 
@@ -164,6 +169,21 @@ struct SyncIssuesView: View {
         defer { isRetrying = false }
         let services = appSession.makeSyncServices()
         try? await services.outboxSync.useServerForMetadataConflict(entryID: entryID)
+    }
+
+    private func retryEntry(_ entryID: UUID) async {
+        isRetrying = true
+        defer { isRetrying = false }
+        let services = appSession.makeSyncServices()
+        try? await services.outboxSync.retry(entryID: entryID)
+        await appSession.replayOutbox()
+    }
+
+    private func discardEntry(_ entryID: UUID) async {
+        isRetrying = true
+        defer { isRetrying = false }
+        let services = appSession.makeSyncServices()
+        try? await services.outboxSync.discard(entryID: entryID)
     }
 
     var body: some View {
@@ -205,6 +225,22 @@ struct SyncIssuesView: View {
                                 .buttonStyle(.bordered)
                                 .disabled(isRetrying)
                                 .accessibilityIdentifier("useServerConflictButton_\(entry.id.uuidString)")
+                            }
+                            .padding(.top, 2)
+                        } else if entry.status == OutboxEntryStatus.rejected.rawValue || entry.status == OutboxEntryStatus.failed.rawValue {
+                            HStack(spacing: 12) {
+                                Button("Retry") {
+                                    Task { await retryEntry(entry.id) }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(isRetrying)
+                                .accessibilityIdentifier("retryOutboxEntryButton_\(entry.id.uuidString)")
+                                Button("Discard", role: .destructive) {
+                                    Task { await discardEntry(entry.id) }
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(isRetrying)
+                                .accessibilityIdentifier("discardOutboxEntryButton_\(entry.id.uuidString)")
                             }
                             .padding(.top, 2)
                         }

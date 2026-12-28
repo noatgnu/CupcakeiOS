@@ -57,8 +57,13 @@ public actor AsyncTaskSyncService {
     }
 
     @discardableResult
-    public func exportSDRFFile(metadataTableServerID: Int64, metadataColumnIDs: [Int64], sampleNumber: Int, includePools: Bool) async throws -> String {
-        try await submitExport(action: "sdrf_file", metadataTableServerID: metadataTableServerID, metadataColumnIDs: metadataColumnIDs, sampleNumber: sampleNumber, includePools: includePools)
+    public func exportSDRFFile(
+        metadataTableServerID: Int64, metadataColumnIDs: [Int64], sampleNumber: Int, includePools: Bool, annotationTool: String? = nil
+    ) async throws -> String {
+        try await submitExport(
+            action: "sdrf_file", metadataTableServerID: metadataTableServerID, metadataColumnIDs: metadataColumnIDs,
+            sampleNumber: sampleNumber, includePools: includePools, annotationTool: annotationTool
+        )
     }
 
     @discardableResult
@@ -66,11 +71,14 @@ public actor AsyncTaskSyncService {
         try await submitExport(action: "excel_template", metadataTableServerID: metadataTableServerID, metadataColumnIDs: metadataColumnIDs, sampleNumber: sampleNumber, includePools: includePools)
     }
 
-    private func submitExport(action: String, metadataTableServerID: Int64, metadataColumnIDs: [Int64], sampleNumber: Int, includePools: Bool) async throws -> String {
+    private func submitExport(
+        action: String, metadataTableServerID: Int64, metadataColumnIDs: [Int64], sampleNumber: Int, includePools: Bool,
+        annotationTool: String? = nil
+    ) async throws -> String {
         guard let token = deviceToken() else { throw AsyncTaskSyncError.noDeviceToken }
         let request = AsyncExportRequest(
             metadataTableID: metadataTableServerID, metadataColumnIds: metadataColumnIDs,
-            sampleNumber: sampleNumber, includePools: includePools
+            sampleNumber: sampleNumber, includePools: includePools, annotationTool: annotationTool
         )
         let response: AsyncTaskCreatedResponse = try await apiClient.send(
             "async-export/\(action)/", method: .post, body: request, authorizationHeader: "DeviceToken \(token)"

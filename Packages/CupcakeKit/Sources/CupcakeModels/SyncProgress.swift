@@ -55,6 +55,7 @@ public extension OutboxOperationType {
         case .createInstrumentJobFileNote: return "job attachment"
         case .updateInstrumentJobNoteTranscription: return "transcript"
         case .requestInstrumentJobNoteTranscription: return "server transcription request"
+        case .attachLocalSdrfToJob: return "SDRF file"
         }
     }
 }

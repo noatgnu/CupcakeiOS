@@ -97,6 +97,7 @@ struct MetadataTableDetailView: View {
     }
 
     @AppStorage("metadataEditorWideLayout") private var wideLayoutRaw: String = WideLayoutMode.grid.rawValue
+    @AppStorage(SDRFAnnotationTool.preferenceKey) private var includeAnnotationTool = false
     @State private var phoneViewMode: PhoneViewMode = .groups
     @State private var staffOnlyFilter: StaffOnlyFilter = .all
     @State private var columnFilter = ""
@@ -139,6 +140,10 @@ struct MetadataTableDetailView: View {
     @State private var replaceExistingOnImport = false
     @State private var importScope: AsyncMetadataImportScope = .userMetadata
     @State private var pendingAsyncTaskCount = 0
+
+    private var canImportStaffColumns: Bool {
+        jobServerID != nil ? canEditStaffOnlyColumns : appSession.isStaff
+    }
 
     private var isCompactPhone: Bool {
         #if os(macOS)
@@ -600,6 +605,8 @@ struct MetadataTableDetailView: View {
                     }
                     .accessibilityIdentifier("exportExcelButton")
                     .disabled(allTableColumns.isEmpty || isExportingSDRF || isExportingExcel)
+                    Toggle("Name Cupcake in the SDRF", isOn: $includeAnnotationTool)
+                        .accessibilityIdentifier("includeAnnotationToolToggle")
                 } label: {
                     Label("Export", systemImage: "square.and.arrow.up")
                 }
@@ -620,7 +627,7 @@ struct MetadataTableDetailView: View {
                     Menu {
                         Toggle("Replace Existing Data", isOn: $replaceExistingOnImport)
                             .accessibilityIdentifier("importReplaceExistingToggle")
-                        if appSession.isStaff {
+                        if canImportStaffColumns {
                             Picker("Columns to Import", selection: $importScope) {
                                 ForEach(AsyncMetadataImportScope.allCases, id: \.self) { scope in
                                     Text(scope.displayName).tag(scope)
@@ -1618,12 +1625,16 @@ struct MetadataTableDetailView: View {
             let taskID: String
             switch format {
             case .sdrf:
+                let annotationTool = includeAnnotationTool ? SDRFAnnotationTool.current : nil
                 taskID = try await services.asyncTaskSync.exportSDRFFile(
                     metadataTableServerID: metadataTableServerID, metadataColumnIDs: columnIDs,
-                    sampleNumber: sampleCount, includePools: !samplePools.isEmpty
+                    sampleNumber: sampleCount, includePools: !samplePools.isEmpty, annotationTool: annotationTool
                 )
                 appSession.recordRetryAction(
-                    .exportSDRF(metadataTableServerID: metadataTableServerID, metadataColumnIDs: columnIDs, sampleNumber: sampleCount, includePools: !samplePools.isEmpty),
+                    .exportSDRF(
+                        metadataTableServerID: metadataTableServerID, metadataColumnIDs: columnIDs, sampleNumber: sampleCount,
+                        includePools: !samplePools.isEmpty, annotationTool: annotationTool
+                    ),
                     forTaskID: taskID
                 )
             case .excel:
@@ -1653,7 +1664,7 @@ struct MetadataTableDetailView: View {
         do {
             let fileData = try Data(contentsOf: fileURL)
             let fileName = fileURL.lastPathComponent
-            let effectiveImportScope = appSession.isStaff ? importScope : .userMetadata
+            let effectiveImportScope = canImportStaffColumns ? importScope : .userMetadata
             let services = appSession.makeSyncServices()
             let taskID = try await services.asyncTaskSync.importSDRFFile(
                 metadataTableServerID: metadataTableServerID, fileData: fileData, fileName: fileName,

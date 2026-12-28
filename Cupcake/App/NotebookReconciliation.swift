@@ -84,6 +84,7 @@ enum NotebookReconciliation {
         .createStepSketchAnnotation,
         .createSessionSketchAnnotation,
         .createInstrumentJobFileNote,
+        .attachLocalSdrfToJob,
     ]
 
     static func classifyServerMatch(

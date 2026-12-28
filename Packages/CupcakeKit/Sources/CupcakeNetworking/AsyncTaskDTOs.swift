@@ -83,12 +83,16 @@ public struct AsyncExportRequest: Encodable, Sendable {
     public let metadataColumnIds: [Int64]
     public let sampleNumber: Int
     public let includePools: Bool
+    public let includeAnnotationTool: Bool
+    public let annotationTool: String?
 
-    public init(metadataTableID: Int64, metadataColumnIds: [Int64], sampleNumber: Int, includePools: Bool) {
+    public init(metadataTableID: Int64, metadataColumnIds: [Int64], sampleNumber: Int, includePools: Bool, annotationTool: String? = nil) {
         self.metadataTableID = metadataTableID
         self.metadataColumnIds = metadataColumnIds
         self.sampleNumber = sampleNumber
         self.includePools = includePools
+        self.includeAnnotationTool = annotationTool != nil
+        self.annotationTool = annotationTool
     }
 }
 

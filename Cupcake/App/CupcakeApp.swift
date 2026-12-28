@@ -84,6 +84,7 @@ struct CupcakeApp: App {
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("New Session…") { NotificationCenter.default.post(name: .newSessionRequested, object: nil) }
                 Button("New Project…") { NotificationCenter.default.post(name: .newProjectRequested, object: nil) }
+                Button("SDRF Metadata Editor…") { openWindow(id: "local-sdrf-browser") }
                 Button("New Window") { openWindow(id: "main") }
                     .keyboardShortcut("n", modifiers: [.command, .option])
             }
@@ -93,6 +94,7 @@ struct CupcakeApp: App {
                 Button("Metadata Table Templates") { openFocusedAuxiliaryWindow(id: "table-template-manager") }
                 Button("Column Templates") { openFocusedAuxiliaryWindow(id: "column-template-manager") }
                 Button("Metadata Tables") { openFocusedAuxiliaryWindow(id: "metadata-tables-browser") }
+                Button("SDRF Metadata Editor") { openWindow(id: "local-sdrf-browser") }
                 Button("Lab Groups") { openFocusedAuxiliaryWindow(id: "lab-group-manager") }
                 Button("My Favourites") { openFocusedAuxiliaryWindow(id: "favourites-manager") }
                 Button("Sync Issues") { openFocusedAuxiliaryWindow(id: "sync-issues") }
@@ -347,6 +349,32 @@ struct CupcakeApp: App {
             }
         }
         .defaultSize(width: 640, height: 620)
+        #if os(macOS)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        #endif
+
+        WindowGroup("SDRF Metadata Editor", id: "local-sdrf-browser") {
+            LocalSDRFBrowserView(ontologyStore: cupcakeOntologyStore)
+                .preferredColorScheme((AppAppearance(rawValue: appearanceRawValue) ?? .system).colorScheme)
+        }
+        .defaultSize(width: 620, height: 540)
+        #if os(macOS)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        #endif
+
+        WindowGroup("SDRF Document", id: "local-sdrf-editor", for: UUID.self) { $documentID in
+            if let documentID {
+                NavigationStack {
+                    LocalSDRFEditorView(documentID: documentID, ontologyStore: cupcakeOntologyStore)
+                }
+                .preferredColorScheme((AppAppearance(rawValue: appearanceRawValue) ?? .system).colorScheme)
+            } else {
+                ContentUnavailableView("SDRF Document Not Found", systemImage: "tablecells")
+            }
+        }
+        .defaultSize(width: 960, height: 680)
         #if os(macOS)
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)

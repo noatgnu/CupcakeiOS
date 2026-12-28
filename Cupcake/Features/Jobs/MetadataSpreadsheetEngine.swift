@@ -30,7 +30,7 @@ extension FocusedValues {
     }
 }
 
-struct MetadataEditableModifier: Equatable, Hashable, Sendable {
+struct MetadataEditableModifier: Codable, Equatable, Hashable, Sendable {
     let samples: String
     let value: String
 }

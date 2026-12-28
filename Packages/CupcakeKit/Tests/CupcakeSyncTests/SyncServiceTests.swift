@@ -3801,6 +3801,31 @@ struct SyncServiceTests {
         #expect(hitColumnIDs == [1, 2, 3])
     }
 
+    @Test("An SDRF export names the app only when asked, and a retry keeps the name")
+    func sdrfExportSendsAnnotationToolOnlyWhenAsked() async throws {
+        nonisolated(unsafe) var bodies: [[String: Any]] = []
+        StubURLProtocol.handler = { request in
+            let body = try #require(request.httpBodyStream).readAllData()
+            bodies.append(try #require(JSONSerialization.jsonObject(with: body) as? [String: Any]))
+            let json = Data(#"{"task_id": "export-task", "message": "queued"}"#.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 202, httpVersion: nil, headerFields: nil)!, json)
+        }
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let service = AsyncTaskSyncService(apiClient: apiClient, deviceToken: { "test-token" })
+
+        _ = try await service.exportSDRFFile(metadataTableServerID: 290, metadataColumnIDs: [1], sampleNumber: 5, includePools: false)
+        let action = AsyncTaskRetryAction.exportSDRF(
+            metadataTableServerID: 290, metadataColumnIDs: [1], sampleNumber: 5, includePools: false, annotationTool: "cupcake-ios v1.4.0"
+        )
+        _ = try await action.resubmit(using: service)
+
+        #expect(bodies.count == 2)
+        #expect(bodies[0]["include_annotation_tool"] as? Bool == false)
+        #expect(bodies[0]["annotation_tool"] == nil)
+        #expect(bodies[1]["include_annotation_tool"] as? Bool == true)
+        #expect(bodies[1]["annotation_tool"] as? String == "cupcake-ios v1.4.0")
+    }
+
 
     @Test("MetadataColumnSyncService.addColumn posts column_data to add_column_with_auto_reorder")
     func addColumnPostsColumnData() async throws {

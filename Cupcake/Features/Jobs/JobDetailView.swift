@@ -52,6 +52,7 @@ struct JobDetailView: View {
     @State private var isLoadingBookings = false
     @State private var isShowingFullScreenMetadataEditor = false
     @State private var isShowingPushedMetadataEditor = false
+    @State private var isShowingPendingLocalSDRFEditor = false
     @State private var funderText = ""
     @State private var labGroupSearchText = ""
     @State private var isChangingLabGroup = false
@@ -102,6 +103,10 @@ struct JobDetailView: View {
     private var metadataTable: CachedMetadataTable? {
         guard let metadataTableServerID = job?.metadataTableServerID else { return nil }
         return metadataTables.first(where: { $0.serverID == metadataTableServerID })
+    }
+
+    private var pendingLocalSDRFDocument: LocalSDRFDocument? {
+        LocalSDRFDocumentStore.shared.pendingDocument(forJobClientID: jobClientID)
     }
 
     private var sortedColumns: [CachedMetadataColumn] {
@@ -256,7 +261,43 @@ struct JobDetailView: View {
                     .accessibilityIdentifier("cancelJobButton")
                 }
                 Section("Metadata Table") {
-                    if let metadataTable {
+                    if let pendingDoc = pendingLocalSDRFDocument {
+                        let viewColumns = pendingDoc.columns
+                            .sorted { $0.columnPosition < $1.columnPosition }
+                            .enumerated()
+                            .map { idx, col in col.asViewColumn(syntheticID: Int64(idx + 1)) }
+                        let summary = MetadataTableSummary.compute(
+                            tableName: pendingDoc.name,
+                            sampleCount: pendingDoc.sampleCount,
+                            columns: viewColumns
+                        )
+                        LabeledContent("Name", value: summary.tableName)
+                            .accessibilityIdentifier("metadataSummaryTableName")
+                        LabeledContent("Status") {
+                            Text("Waiting to attach")
+                                .foregroundStyle(.orange)
+                        }
+                        .accessibilityIdentifier("pendingLocalSdrfStatusLabel")
+                        LabeledContent("Samples", value: "\(summary.sampleCount)")
+                            .accessibilityIdentifier("metadataSummarySamples")
+                        LabeledContent("Columns", value: "\(summary.columnCount)")
+                            .accessibilityIdentifier("metadataSummaryColumns")
+                        LabeledContent("Required Empty Cells") {
+                            Text("\(summary.emptyRequiredCells)")
+                                .foregroundStyle(summary.emptyRequiredCells > 0 ? .orange : .secondary)
+                        }
+                        .accessibilityIdentifier("metadataSummaryRequiredEmpty")
+                        Button {
+                            #if os(macOS)
+                            openWindow(id: "local-sdrf-editor", value: pendingDoc.id)
+                            #else
+                            isShowingPendingLocalSDRFEditor = true
+                            #endif
+                        } label: {
+                            Label("Open Pending SDRF Editor", systemImage: "tablecells")
+                        }
+                        .accessibilityIdentifier("openPendingLocalSdrfEditorButton")
+                    } else if let metadataTable {
                         let summary = MetadataTableSummary.compute(
                             tableName: metadataTable.name,
                             sampleCount: metadataTable.sampleCount,
@@ -362,6 +403,18 @@ struct JobDetailView: View {
             }
         }
         #if os(iOS)
+        .fullScreenCover(isPresented: $isShowingPendingLocalSDRFEditor) {
+            if let pendingDoc = pendingLocalSDRFDocument {
+                NavigationStack {
+                    LocalSDRFEditorView(
+                        documentID: pendingDoc.id,
+                        ontologyStore: ontologyStore,
+                        isPendingJobTable: true,
+                        onClose: { isShowingPendingLocalSDRFEditor = false }
+                    )
+                }
+            }
+        }
         .fullScreenCover(isPresented: $isShowingFullScreenMetadataEditor) {
             if let metadataTable {
                 NavigationStack {

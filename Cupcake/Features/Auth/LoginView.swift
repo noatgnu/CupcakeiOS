@@ -7,6 +7,7 @@ import UIKit
 
 struct LoginView: View {
     @Environment(AppSession.self) private var appSession
+    @Environment(\.benchOntologyStore) private var ontologyStore
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     #endif
@@ -23,6 +24,7 @@ struct LoginView: View {
     @State private var restoredPendingWindowChoice: RestoredNotebookSummary?
     @State private var isShowingRestoreSheet = false
     @State private var isShowingTutorialSheet = false
+    @State private var isShowingLocalSDRFBrowser = false
     @State private var isShowingSignInWindowChoice = false
     @State private var isShowingORCIDWindowChoice = false
     @State private var isShowingContinueOfflineWindowChoice = false
@@ -259,6 +261,15 @@ struct LoginView: View {
                     Button("Cancel", role: .cancel) {}
                 }
                 #endif
+                Button("SDRF Metadata Editor") {
+                    #if os(macOS)
+                    openWindow(id: "local-sdrf-browser")
+                    #else
+                    isShowingLocalSDRFBrowser = true
+                    #endif
+                }
+                .disabled(isSigningIn)
+                .accessibilityIdentifier("openLocalSdrfEditorButton")
                 Button("Restore from Backup…") {
                     isShowingRestoreSheet = true
                 }
@@ -270,7 +281,7 @@ struct LoginView: View {
                 .disabled(isSigningIn)
                 .accessibilityIdentifier("loginTutorialButton")
             } footer: {
-                Text("Use Cupcake as a personal, local-only lab notebook with no server, or restore an encrypted .cupcakebackup file offline.")
+                Text("Use Cupcake as a personal, local-only lab notebook with no server, edit standalone SDRF files offline, or restore an encrypted .cupcakebackup file.")
                     #if os(iOS)
                     .foregroundStyle(Color(uiColor: .label))
                     #endif
@@ -344,6 +355,13 @@ struct LoginView: View {
         .sheet(isPresented: $isShowingRestoreSheet) {
             RestoreBackupSheet()
         }
+        #if os(iOS)
+        .fullScreenCover(isPresented: $isShowingLocalSDRFBrowser) {
+            if let ontologyStore {
+                LocalSDRFBrowserView(ontologyStore: ontologyStore, showCloseButton: true)
+            }
+        }
+        #endif
         .sheet(isPresented: $isShowingTutorialSheet) {
             NavigationStack {
                 TutorialListView(onStartedTutorial: {

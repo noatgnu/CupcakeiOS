@@ -68,6 +68,47 @@ public actor MetadataTableSyncService {
     }
 
     @discardableResult
+    public func create(name: String, sampleCount: Int) async throws -> MetadataTableDTO {
+        guard let token = deviceToken() else {
+            throw MetadataTableSyncError.noDeviceToken
+        }
+        return try await apiClient.send(
+            "metadata-tables/",
+            method: .post,
+            body: CreateMetadataTableBody(name: name, sampleCount: max(1, sampleCount)),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+    }
+
+    @discardableResult
+    public func importSDRFFileSync(
+        metadataTableServerID: Int64,
+        fileData: Data,
+        fileName: String,
+        replaceExisting: Bool = true,
+        createPools: Bool = true,
+        importType: String = "user_metadata",
+        overrideSampleCount: Bool = false
+    ) async throws -> SDRFImportSyncResponse {
+        guard let token = deviceToken() else {
+            throw MetadataTableSyncError.noDeviceToken
+        }
+        var form = MultipartFormBuilder()
+        form.addField(name: "metadata_table_id", value: String(metadataTableServerID))
+        form.addField(name: "replace_existing", value: replaceExisting ? "true" : "false")
+        form.addField(name: "create_pools", value: createPools ? "true" : "false")
+        form.addField(name: "import_type", value: importType)
+        form.addField(name: "override_sample_count", value: overrideSampleCount ? "true" : "false")
+        form.addField(name: "async_processing", value: "false")
+        form.addFile(name: "file", filename: fileName, mimeType: "text/tab-separated-values", data: fileData)
+        return try await apiClient.sendMultipart(
+            "metadata-tables/import_sdrf_file/",
+            body: form,
+            authorizationHeader: "DeviceToken \(token)"
+        )
+    }
+
+    @discardableResult
     public func update(tableServerID: Int64, request: UpdateMetadataTableRequest) async throws -> MetadataTableDTO {
         guard let token = deviceToken() else {
             throw MetadataTableSyncError.noDeviceToken
@@ -145,6 +186,18 @@ public actor MetadataTableSyncService {
 
 public enum MetadataTableSyncError: Error {
     case noDeviceToken
+}
+
+public struct SDRFImportSyncResponse: Decodable, Sendable {
+    public let message: String?
+    public let createdColumns: Int?
+    public let createdPools: Int?
+    public let sampleRows: Int?
+}
+
+private struct CreateMetadataTableBody: Encodable, Sendable {
+    let name: String
+    let sampleCount: Int
 }
 
 private struct EmptyEncodable: Encodable, Sendable {}

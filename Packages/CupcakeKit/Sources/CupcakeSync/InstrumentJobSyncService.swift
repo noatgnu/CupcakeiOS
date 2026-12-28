@@ -212,6 +212,47 @@ public actor InstrumentJobSyncService {
         return dto
     }
 
+    public func fetchJob(serverID: Int64) async throws -> InstrumentJobDTO {
+        guard let token = deviceToken() else {
+            throw InstrumentJobSyncError.noDeviceToken
+        }
+        let dto: InstrumentJobDTO = try await apiClient.get(
+            "instrument-jobs/\(serverID)/",
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.upsertSingle(dto)
+        return dto
+    }
+
+    public func cachedJobServerID(clientID: UUID) async throws -> (exists: Bool, serverID: Int64?, metadataTableServerID: Int64?) {
+        try await store.jobLookup(clientID: clientID)
+    }
+
+    @discardableResult
+    public func attachMetadataTable(
+        jobServerID: Int64,
+        jobClientID: UUID,
+        tableServerID: Int64
+    ) async throws -> InstrumentJobDTO {
+        guard let token = deviceToken() else {
+            throw InstrumentJobSyncError.noDeviceToken
+        }
+        let dto: InstrumentJobDTO = try await apiClient.send(
+            "instrument-jobs/\(jobServerID)/",
+            method: .patch,
+            body: AttachMetadataTableRequest(metadataTable: tableServerID),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.upsertSingle(dto)
+        try await store.setMetadataTableServerID(tableServerID, forJobClientID: jobClientID)
+        return dto
+    }
+
+    public func upsertMetadataTable(_ dto: MetadataTableDTO, jobClientID: UUID) async throws {
+        try await store.upsertMetadataTable(dto, instrumentJobClientID: jobClientID)
+        try await store.setMetadataTableServerID(dto.id, forJobClientID: jobClientID)
+    }
+
     public func fetchProjectColumnHistory(jobServerID: Int64, columnName: String) async throws -> ProjectColumnValuesResponse {
         guard let token = deviceToken() else { return ProjectColumnValuesResponse(values: []) }
         return try await apiClient.get(
@@ -222,6 +263,14 @@ public actor InstrumentJobSyncService {
             ],
             authorizationHeader: "DeviceToken \(token)"
         )
+    }
+}
+
+private struct AttachMetadataTableRequest: Encodable, Sendable {
+    let metadataTable: Int64
+
+    private enum CodingKeys: String, CodingKey {
+        case metadataTable = "metadata_table"
     }
 }
 
@@ -349,6 +398,25 @@ actor InstrumentJobStore {
             )
             modelContext.insert(column)
         }
+        try modelContext.save()
+    }
+
+    func jobLookup(clientID: UUID) throws -> (exists: Bool, serverID: Int64?, metadataTableServerID: Int64?) {
+        guard let job = try modelContext.fetch(
+            FetchDescriptor<CachedInstrumentJob>(predicate: #Predicate { $0.clientID == clientID })
+        ).first else {
+            return (false, nil, nil)
+        }
+        return (true, job.serverID, job.metadataTableServerID)
+    }
+
+    func setMetadataTableServerID(_ tableServerID: Int64, forJobClientID jobClientID: UUID) throws {
+        guard let job = try modelContext.fetch(
+            FetchDescriptor<CachedInstrumentJob>(predicate: #Predicate { $0.clientID == jobClientID })
+        ).first else {
+            return
+        }
+        job.metadataTableServerID = tableServerID
         try modelContext.save()
     }
 

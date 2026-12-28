@@ -18,6 +18,7 @@ struct JobListView: View {
     @State private var isShowingTableTemplateManagement = false
     @State private var isShowingColumnTemplateManagement = false
     @State private var isShowingMetadataTablesBrowser = false
+    @State private var isShowingLocalSDRFBrowser = false
     @State private var isShowingLabGroups = false
     @State private var selectedJobID: UUID?
     @State private var pathStack: [BreadcrumbSegment] = [BreadcrumbSegment(id: nil, name: "All Jobs")]
@@ -161,6 +162,19 @@ struct JobListView: View {
                 }
                 ToolbarItem {
                     Button {
+                        #if os(macOS)
+                        openWindow(id: "local-sdrf-browser")
+                        #else
+                        isShowingLocalSDRFBrowser = true
+                        #endif
+                    } label: {
+                        Label("Local SDRF Files", systemImage: "doc.plaintext")
+                    }
+                    .labelStyle(.iconOnly)
+                    .accessibilityIdentifier("localSdrfFilesButton")
+                }
+                ToolbarItem {
+                    Button {
                         if PlatformWindowPreference.prefersSeparateWindow {
                             PlatformWindowPreference.openOrFocusWindow(id: "lab-group-manager", namespaceID: namespaceID, using: openWindow)
                         } else {
@@ -231,6 +245,11 @@ struct JobListView: View {
                         }
                 }
             }
+            #if os(iOS)
+            .fullScreenCover(isPresented: $isShowingLocalSDRFBrowser) {
+                LocalSDRFBrowserView(ontologyStore: ontologyStore, showCloseButton: true)
+            }
+            #endif
             .sheet(isPresented: $isShowingLabGroups) {
                 NavigationStack {
                     LabGroupListView()

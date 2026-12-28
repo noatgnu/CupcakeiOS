@@ -294,6 +294,138 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureStandaloneSDRFMacOSManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        let openSdrfButton = app.buttons["openLocalSdrfEditorButton"].firstMatch
+        XCTAssertTrue(openSdrfButton.waitForExistence(timeout: 15))
+        openSdrfButton.click()
+
+        let browserWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "local-sdrf-browser", "SDRF Metadata Editor")).firstMatch
+        XCTAssertTrue(browserWindow.waitForExistence(timeout: 10))
+        let newTemplateButton = browserWindow.buttons["newLocalSdrfFromTemplateButton"].firstMatch
+        XCTAssertTrue(newTemplateButton.waitForExistence(timeout: 10))
+        newTemplateButton.click()
+        let createButton = app.buttons["confirmCreateTemplateSdrfButton"].firstMatch
+        XCTAssertTrue(createButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "local-sdrf-02-template",
+            caption: "Choose from bundled sdrf-pipelines templates and set the sample count offline.",
+            window: browserWindow,
+            in: app
+        )
+
+        createButton.click()
+        let editorWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title CONTAINS %@", "local-sdrf-editor", "SDRF")).firstMatch
+        XCTAssertTrue(editorWindow.waitForExistence(timeout: 12))
+        let filterField = editorWindow.textFields["metadataTableColumnFilterField"].firstMatch
+        XCTAssertTrue(filterField.waitForExistence(timeout: 12))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "local-sdrf-03-editor",
+            caption: "Standalone SDRF documents open in the full Grid and Grouped editor with offline validation, TSV export, and Attach to Job.",
+            window: editorWindow,
+            in: app
+        )
+
+        editorWindow.typeKey("w", modifierFlags: .command)
+        let docRow = browserWindow.descendants(matching: .any).matching(identifier: "localSdrfDocRow_New SDRF Table").firstMatch
+        XCTAssertTrue(docRow.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "local-sdrf-01-browser",
+            caption: "The standalone SDRF Metadata Editor opens in its own window without signing in. Start from bundled templates or open a local SDRF file, and your local files are listed with their attach status.",
+            window: browserWindow,
+            in: app
+        )
+    }
+
+    @MainActor
+    func testCaptureLocalSDRFAttachMacOSManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-hold-sdrf-attach"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+        openTab("Jobs", in: app)
+        tapToolbarAction(identifier: "localSdrfFilesButton", label: "Local SDRF Files", in: app)
+
+        let browserWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "local-sdrf-browser", "SDRF Metadata Editor")).firstMatch
+        XCTAssertTrue(browserWindow.waitForExistence(timeout: 10))
+        let newTemplateButton = browserWindow.buttons["newLocalSdrfFromTemplateButton"].firstMatch
+        XCTAssertTrue(newTemplateButton.waitForExistence(timeout: 10))
+        newTemplateButton.click()
+        let createButton = app.buttons["confirmCreateTemplateSdrfButton"].firstMatch
+        XCTAssertTrue(createButton.waitForExistence(timeout: 10))
+        createButton.click()
+
+        let editorWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@", "local-sdrf-editor")).firstMatch
+        XCTAssertTrue(editorWindow.waitForExistence(timeout: 12))
+        let attachButton = editorWindow.buttons["attachSdrfToJobButton"].firstMatch
+        XCTAssertTrue(attachButton.waitForExistence(timeout: 12))
+        attachButton.click()
+
+        let jobRow = editorWindow.descendants(matching: .any).matching(identifier: "attachTargetJobRow_HEp-3 dormancy (PXD036453)").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "local-sdrf-04-attach-sheet",
+            caption: "Attach to Job lists your cached jobs and can create a new one. A warning icon marks jobs that already have a metadata table.",
+            window: editorWindow,
+            in: app
+        )
+
+        jobRow.click()
+        let replaceButton = editorWindow.descendants(matching: .any).matching(identifier: "confirmReplaceJobMetadataButton").firstMatch
+        XCTAssertTrue(replaceButton.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "local-sdrf-05-replace-prompt",
+            caption: "Cupcake always asks before replacing a job's existing metadata table.",
+            window: editorWindow,
+            in: app
+        )
+
+        replaceButton.click()
+        let waitingBanner = editorWindow.descendants(matching: .any).matching(identifier: "localSdrfAttachmentStatusBanner").firstMatch
+        XCTAssertTrue(waitingBanner.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "local-sdrf-06-waiting",
+            caption: "Until the upload runs, the file shows Waiting to attach and keeps working as a normal editable copy.",
+            window: editorWindow,
+            in: app
+        )
+
+        editorWindow.typeKey("w", modifierFlags: .command)
+        browserWindow.typeKey("w", modifierFlags: .command)
+
+        let mainJobRow = app.descendants(matching: .any).matching(identifier: "jobRow_HEp-3 dormancy (PXD036453)").firstMatch
+        XCTAssertTrue(mainJobRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(mainJobRow)
+        let pendingEditorButton = app.buttons["openPendingLocalSdrfEditorButton"].firstMatch
+        XCTAssertTrue(pendingEditorButton.waitForExistence(timeout: 15))
+        scrollDetailDown(clearOfBottomBar: pendingEditorButton, in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "local-sdrf-07-pending-job",
+            caption: "While the upload is queued, the job shows the local file as its pending table and opens it in the editor.",
+            in: app
+        )
+    }
+
+    @MainActor
     func testCaptureMetadataEditorMacOSManualSteps() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]
@@ -426,6 +558,177 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         } else {
             app.typeKey(.escape, modifierFlags: [])
         }
+    }
+
+    @MainActor
+    func testCaptureStaffColumnsMacOSManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        let windowMenu = app.menuBars.menuBarItems["Window"]
+        windowMenu.click()
+        let templatesItem = windowMenu.menuItems["Metadata Table Templates"]
+        XCTAssertTrue(templatesItem.waitForExistence(timeout: 5))
+        templatesItem.click()
+        let templatesWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "table-template-manager", "Metadata Table Templates")).firstMatch
+        XCTAssertTrue(templatesWindow.waitForExistence(timeout: 10))
+
+        let templateRow = templatesWindow.descendants(matching: .any).matching(identifier: "myTableTemplateRow_HEp-3 dormancy template").firstMatch
+        XCTAssertTrue(templateRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(templateRow)
+        let editButton = templatesWindow.descendants(matching: .any).matching(identifier: "editTableTemplateButton").firstMatch
+        XCTAssertTrue(editButton.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(editButton)
+
+        let selectButton = templatesWindow.descendants(matching: .any).matching(identifier: "templateColumnSelectModeButton").firstMatch
+        XCTAssertTrue(selectButton.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(selectButton)
+
+        let staffColumns = ["comment[instrument]", "comment[dissociation method]", "comment[collision energy]", "comment[precursor mass tolerance]", "comment[fragment mass tolerance]"]
+        let scrollAnchor = templatesWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        for name in staffColumns {
+            let row = templatesWindow.descendants(matching: .any).matching(identifier: "templateColumnRow_\(name)").firstMatch
+            for _ in 0..<60 {
+                if row.exists, row.isHittable, templatesWindow.frame.insetBy(dx: 0, dy: 80).contains(row.frame) { break }
+                scrollAnchor.scroll(byDeltaX: 0, deltaY: -100)
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            XCTAssertTrue(row.isHittable, name)
+            waitUntilHittableAndTap(row)
+        }
+        let staffOnlyButton = templatesWindow.descendants(matching: .any).matching(identifier: "templateColumnBulkStaffOnlyButton").firstMatch
+        XCTAssertTrue(staffOnlyButton.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "staff-columns-01-template-select",
+            caption: "In the template editor, Select turns on multi-select. Pick the columns core staff fill in, such as the instrument settings.",
+            window: templatesWindow,
+            in: app
+        )
+
+        for _ in 0..<60 {
+            if staffOnlyButton.isHittable, templatesWindow.frame.insetBy(dx: 0, dy: 80).contains(staffOnlyButton.frame) { break }
+            scrollAnchor.scroll(byDeltaX: 0, deltaY: 100)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        waitUntilHittableAndTap(staffOnlyButton)
+        Thread.sleep(forTimeInterval: 2.0)
+        waitUntilHittableAndTap(selectButton)
+        let firstStaffRow = templatesWindow.descendants(matching: .any).matching(identifier: "templateColumnRow_comment[instrument]").firstMatch
+        for _ in 0..<60 {
+            if firstStaffRow.isHittable, templatesWindow.frame.insetBy(dx: 0, dy: 80).contains(firstStaffRow.frame) { break }
+            scrollAnchor.scroll(byDeltaX: 0, deltaY: -100)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        scrollAnchor.scroll(byDeltaX: 0, deltaY: -150)
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "staff-columns-02-template-marked",
+            caption: "Staff Only marks the selected columns with an orange shield. Tables created from this template copy the setting.",
+            window: templatesWindow,
+            in: app
+        )
+        templatesWindow.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 0.4)
+        templatesWindow.typeKey("w", modifierFlags: .command)
+        Thread.sleep(forTimeInterval: 0.6)
+
+        captureStaffColumnsJob(lineup: "steps-macos", asStaff: true, in: app)
+
+        signOutViaSettings(in: app)
+        signIn(app, username: "submitter", password: "submitter123")
+        waitForSignInSyncToFinish(in: app)
+        captureStaffColumnsJob(lineup: "steps-macos", asStaff: false, in: app)
+    }
+
+    @MainActor
+    private func signOutViaSettings(in app: XCUIApplication) {
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] %@ OR title CONTAINS[c] %@", "settings", "Settings")).firstMatch
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10))
+        let accountRow = firstExisting(
+            settingsWindow.buttons["settingsSidebarItem_account"],
+            settingsWindow.staticTexts["Account"]
+        )
+        XCTAssertTrue(accountRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(accountRow)
+        let signOutButton = settingsWindow.buttons["signOutButton"].firstMatch
+        XCTAssertTrue(signOutButton.waitForExistence(timeout: 10))
+        let anchor = settingsWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        for _ in 0..<15 {
+            if signOutButton.isHittable, settingsWindow.frame.contains(signOutButton.frame) { break }
+            anchor.scroll(byDeltaX: 0, deltaY: -200)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        waitUntilHittableAndTap(signOutButton)
+        Thread.sleep(forTimeInterval: 1.0)
+        if settingsWindow.exists {
+            settingsWindow.typeKey("w", modifierFlags: .command)
+        }
+        XCTAssertTrue(app.textFields["serverURLField"].waitForExistence(timeout: 15))
+    }
+
+    @MainActor
+    private func captureStaffColumnsJob(lineup: String, asStaff: Bool, in app: XCUIApplication) {
+        openTab("Jobs", in: app)
+        if asStaff {
+            let assignedSegment = firstExisting(
+                app.radioGroups["jobModeFilterPicker"].radioButtons["Assigned"],
+                app.buttons["Assigned"]
+            )
+            XCTAssertTrue(assignedSegment.waitForExistence(timeout: 10))
+            assignedSegment.click()
+        }
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_HEp-3 follow-up").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 20))
+        waitUntilHittableAndTap(jobRow)
+        let openEditorButton = app.buttons["openMetadataEditorButton"].firstMatch
+        XCTAssertTrue(openEditorButton.waitForExistence(timeout: 15))
+        scrollDetailDown(clearOfBottomBar: openEditorButton, in: app)
+        Thread.sleep(forTimeInterval: 0.4)
+        if !asStaff {
+            captureScreenshot(
+                lineup: lineup,
+                name: "staff-columns-03-summary",
+                caption: "The submitter's job summary counts the staff-only columns that came from the template.",
+                in: app
+            )
+        }
+        waitUntilHittableAndTap(openEditorButton)
+        let tableWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-table-detail", "Metadata Table")).firstMatch
+        XCTAssertTrue(tableWindow.waitForExistence(timeout: 15))
+        let gridSegment = firstExisting(
+            tableWindow.radioGroups["metadataTableViewModePicker"].radioButtons["Grid"],
+            tableWindow.buttons["Grid"]
+        )
+        if gridSegment.waitForExistence(timeout: 5) {
+            gridSegment.click()
+        }
+        XCTAssertTrue(tableWindow.staticTexts["metadataGridSampleColumnHeader"].firstMatch.waitForExistence(timeout: 15))
+        let staffSegment = firstExisting(
+            tableWindow.radioGroups["staffOnlyFilterPicker"].radioButtons["Staff"],
+            tableWindow.buttons["Staff"]
+        )
+        XCTAssertTrue(staffSegment.waitForExistence(timeout: 10))
+        staffSegment.click()
+        Thread.sleep(forTimeInterval: 0.8)
+        captureScreenshot(
+            lineup: lineup,
+            name: asStaff ? "staff-columns-05-staff-view" : "staff-columns-04-submitter-view",
+            caption: asStaff
+                ? "Assigned core staff can fill in the staff-only columns. The Show picker switches between all, user, and staff columns."
+                : "The submitter sees the staff-only columns but cannot edit them. Every other column stays editable.",
+            window: tableWindow,
+            in: app
+        )
+        tableWindow.typeKey("w", modifierFlags: .command)
+        Thread.sleep(forTimeInterval: 0.6)
     }
 
     @MainActor
@@ -2065,7 +2368,7 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
-    private func signIn(_ app: XCUIApplication) {
+    private func signIn(_ app: XCUIApplication, username: String = "testuser", password: String = "testuser123") {
         let serverURLField = app.textFields["serverURLField"]
         if !serverURLField.waitForExistence(timeout: 5) {
             let accountMenu = firstExisting(app.menuButtons["accountMenu"], app.buttons["accountMenu"])
@@ -2081,11 +2384,11 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
         replaceText(in: serverURLField, with: baseURL, in: app)
 
         let usernameField = app.textFields["usernameField"]
-        replaceText(in: usernameField, with: "testuser", in: app)
+        replaceText(in: usernameField, with: username, in: app)
 
         let passwordField = app.secureTextFields["passwordField"]
         passwordField.click()
-        passwordField.typeText("testuser123")
+        passwordField.typeText(password)
 
         app.buttons["signInButton"].click()
         let preloadNotNow = firstExisting(app.alerts.buttons["Not Now"], app.sheets.buttons["Not Now"])

@@ -17,12 +17,64 @@ public enum OutboxOutcome: Sendable, Equatable {
     case rejected(String)
 }
 
+public enum AttachLocalSDRFEvent: Sendable {
+    case succeeded(
+        documentID: String,
+        jobClientID: UUID,
+        jobServerID: Int64,
+        jobName: String,
+        tableServerID: Int64,
+        uploadedTSV: String,
+        uploadedSnapshotVersion: Int,
+        columns: [MetadataColumnDTO]
+    )
+    case failedToSyncIssues(
+        documentID: String,
+        jobClientID: UUID,
+        reason: String
+    )
+    case requeued(
+        documentID: String,
+        jobClientID: UUID,
+        jobName: String,
+        outboxEntryID: UUID,
+        snapshotVersion: Int
+    )
+    case discarded(
+        documentID: String,
+        jobClientID: UUID
+    )
+}
+
+public enum AttachLocalSDRFFollowUp: Sendable, Equatable {
+    case none
+    case reupload(tsvSnapshot: String, snapshotVersion: Int, sampleCount: Int)
+}
+
+public enum AttachLocalSDRFError: Error, LocalizedError {
+    case jobDeleted
+    case serviceUnavailable
+    case serverTableHasData
+
+    public var errorDescription: String? {
+        switch self {
+        case .jobDeleted:
+            return "The target job was deleted."
+        case .serviceUnavailable:
+            return "Metadata table sync service is unavailable."
+        case .serverTableHasData:
+            return "This job already has a metadata table on the server. Retry replaces it with this file; Discard keeps the server table."
+        }
+    }
+}
+
 public actor OutboxService {
     public static let parentRejectedReason = "Parent change was rejected"
     public static let stillProcessingReason = "The server is still saving an earlier copy of this change. It is checked again on the next sync."
     public static let unavailableReason = "What this change belongs to is no longer available to you. It may have been deleted, or you may no longer have access to it."
     public static let metadataConflictReason = "This metadata column changed on the server since your last sync. Choose Keep Mine to overwrite the server, or Use Server to drop this local edit."
     static let unavailableHTTPStatuses: Set<Int> = [403, 404, 410]
+    static let maxAttachReuploads = 3
     static let permanentHTTPStatuses: Set<Int> = [400, 403, 404, 410, 422]
     static let conflictHTTPStatus: Int = 409
     static let metadataValueOperations: Set<String> = [
@@ -42,8 +94,11 @@ public actor OutboxService {
     private let timeKeeperSync: TimeKeeperSyncService?
     private let favouriteMetadataOptionSync: FavouriteMetadataOptionSyncService?
     private let metadataColumnSync: MetadataColumnSyncService?
+    private let metadataTableSync: MetadataTableSyncService?
     private let transcriptionTermSync: TranscriptionTermSyncService?
     private let instrumentJobNoteSync: InstrumentJobNoteSyncService?
+    private let onAttachLocalSDRFEvent: (@Sendable (AttachLocalSDRFEvent) async -> AttachLocalSDRFFollowUp)?
+    private let holdsAttachLocalSDRF: Bool
     private let store: OutboxStore
 
     public init(
@@ -60,8 +115,11 @@ public actor OutboxService {
         timeKeeperSync: TimeKeeperSyncService? = nil,
         favouriteMetadataOptionSync: FavouriteMetadataOptionSyncService? = nil,
         metadataColumnSync: MetadataColumnSyncService? = nil,
+        metadataTableSync: MetadataTableSyncService? = nil,
         transcriptionTermSync: TranscriptionTermSyncService? = nil,
-        instrumentJobNoteSync: InstrumentJobNoteSyncService? = nil
+        instrumentJobNoteSync: InstrumentJobNoteSyncService? = nil,
+        onAttachLocalSDRFEvent: (@Sendable (AttachLocalSDRFEvent) async -> AttachLocalSDRFFollowUp)? = nil,
+        holdsAttachLocalSDRF: Bool = false
     ) {
         self.protocolSync = protocolSync
         self.sessionSync = sessionSync
@@ -75,8 +133,11 @@ public actor OutboxService {
         self.timeKeeperSync = timeKeeperSync
         self.favouriteMetadataOptionSync = favouriteMetadataOptionSync
         self.metadataColumnSync = metadataColumnSync
+        self.metadataTableSync = metadataTableSync
         self.transcriptionTermSync = transcriptionTermSync
         self.instrumentJobNoteSync = instrumentJobNoteSync
+        self.onAttachLocalSDRFEvent = onAttachLocalSDRFEvent
+        self.holdsAttachLocalSDRF = holdsAttachLocalSDRF
         self.store = OutboxStore(modelContainer: modelContainer)
     }
 
@@ -310,6 +371,29 @@ public actor OutboxService {
         }
     }
 
+    @discardableResult
+    public func enqueueAttachLocalSDRFToJob(_ payload: AttachLocalSDRFToJobPayload) async throws -> UUID {
+        try await store.enqueueOrUpdateAttachLocalSDRFToJob(payload)
+    }
+
+    public func updateQueuedAttachLocalSDRFSnapshot(
+        jobClientID: UUID,
+        tsvSnapshot: String,
+        snapshotVersion: Int,
+        sampleCount: Int
+    ) async throws {
+        try await store.updateQueuedAttachLocalSDRFSnapshot(
+            jobClientID: jobClientID,
+            tsvSnapshot: tsvSnapshot,
+            snapshotVersion: snapshotVersion,
+            sampleCount: sampleCount
+        )
+    }
+
+    public func pendingAttachLocalSDRFPayload(forJobClientID jobClientID: UUID) async throws -> (entryID: UUID, payload: AttachLocalSDRFToJobPayload)? {
+        try await store.pendingAttachLocalSDRFPayload(forJobClientID: jobClientID)
+    }
+
     public func enqueueAddMetadataColumn(
         tableServerID: Int64,
         columnData: AddColumnDataRequest,
@@ -385,17 +469,43 @@ public actor OutboxService {
     }
 
     public func retry(entryID: UUID) async throws {
+        if let entry = try await store.snapshot(for: entryID),
+           entry.operationType == OutboxOperationType.attachLocalSdrfToJob.rawValue,
+           let payload = try? JSONDecoder().decode(AttachLocalSDRFToJobPayload.self, from: entry.payloadJSON) {
+            try await store.requeue(entryID)
+            _ = await onAttachLocalSDRFEvent?(.requeued(
+                documentID: payload.documentID,
+                jobClientID: payload.jobClientID,
+                jobName: payload.jobName,
+                outboxEntryID: entryID,
+                snapshotVersion: payload.snapshotVersion
+            ))
+            return
+        }
         try await store.requeue(entryID)
     }
 
     public func retryAllRejected() async throws {
         for entry in try await store.fetchRejected() {
-            try await store.requeue(entry.id)
+            try await retry(entryID: entry.id)
         }
     }
 
     public func discard(entryID: UUID) async throws {
+        let attachPayload: AttachLocalSDRFToJobPayload?
+        if let entry = try await store.snapshot(for: entryID),
+           entry.operationType == OutboxOperationType.attachLocalSdrfToJob.rawValue {
+            attachPayload = try? JSONDecoder().decode(AttachLocalSDRFToJobPayload.self, from: entry.payloadJSON)
+        } else {
+            attachPayload = nil
+        }
         try await store.delete(entryID)
+        if let attachPayload {
+            _ = await onAttachLocalSDRFEvent?(.discarded(
+                documentID: attachPayload.documentID,
+                jobClientID: attachPayload.jobClientID
+            ))
+        }
     }
 
     public func discardEntries(relatedClientID: UUID) async throws {
@@ -407,7 +517,8 @@ public actor OutboxService {
         var remappedColumnIDs: [Int64: Int64] = [:]
         for snapshot in entries {
             var entry = snapshot
-            if Self.metadataValueOperations.contains(snapshot.operationType) {
+            if Self.metadataValueOperations.contains(snapshot.operationType)
+                || snapshot.operationType == OutboxOperationType.attachLocalSdrfToJob.rawValue {
                 guard let current = try? await store.snapshot(for: snapshot.id) else { continue }
                 entry = current
             }
@@ -430,20 +541,37 @@ public actor OutboxService {
                               || entry.operationType == OutboxOperationType.bulkUpdateMetadataColumnValues.rawValue {
                     try? await store.markConflict(entry.id, error: Self.metadataConflictReason)
                 } else if case let .http(status, _) = error, Self.unavailableHTTPStatuses.contains(status) {
-                    try? await store.markRejected(entry.id, error: Self.unavailableReason)
+                    let reason = entry.operationType == OutboxOperationType.attachLocalSdrfToJob.rawValue
+                        ? (status == 403 ? "You do not have permission to attach metadata to this job." : "The target job or metadata table was deleted on the server.")
+                        : Self.unavailableReason
+                    try? await store.markRejected(entry.id, error: reason)
+                    await notifyAttachFailureIfNeeded(entry: entry, reason: reason)
                 } else if case let .http(status, _) = error, Self.permanentHTTPStatuses.contains(status) {
                     try? await store.markRejected(entry.id, error: error.userFacingMessage)
+                    await notifyAttachFailureIfNeeded(entry: entry, reason: error.userFacingMessage)
+                } else if entry.operationType == OutboxOperationType.attachLocalSdrfToJob.rawValue {
+                    try? await store.recordRetry(entry.id, error: error.userFacingMessage)
                 } else {
                     try? await store.markFailed(entry.id, error: error.userFacingMessage)
                 }
+            } catch let error as AttachLocalSDRFError {
+                let reason = error.localizedDescription
+                try? await store.markRejected(entry.id, error: reason)
+                await notifyAttachFailureIfNeeded(entry: entry, reason: reason)
             } catch SyncDependencyError.parentNotSynced {
                 if (try? await store.hasRejectedParent(operationType: entry.operationType, relatedClientID: entry.relatedClientID)) == true {
                     try? await store.markRejected(entry.id, error: Self.parentRejectedReason)
+                    await notifyAttachFailureIfNeeded(entry: entry, reason: Self.parentRejectedReason)
                 } else {
                     try? await store.recordRetry(entry.id, error: "Waiting for its parent to sync first")
                 }
             } catch {
-                try? await store.markFailed(entry.id, error: error.userFacingMessage)
+                if entry.operationType == OutboxOperationType.attachLocalSdrfToJob.rawValue {
+                    try? await store.markRejected(entry.id, error: error.userFacingMessage)
+                    await notifyAttachFailureIfNeeded(entry: entry, reason: error.userFacingMessage)
+                } else {
+                    try? await store.markFailed(entry.id, error: error.userFacingMessage)
+                }
             }
         }
     }
@@ -579,6 +707,124 @@ public actor OutboxService {
             try await instrumentJobNoteSync?.syncLocalTranscription(clientID: entry.relatedClientID)
         case .requestInstrumentJobNoteTranscription:
             try await instrumentJobNoteSync?.syncServerTranscriptionRequest(clientID: entry.relatedClientID)
+        case .attachLocalSdrfToJob:
+            if holdsAttachLocalSDRF {
+                throw SyncDependencyError.parentNotSynced
+            }
+            try await replayAttachLocalSDRF(entry)
+        }
+    }
+
+    private func notifyAttachFailureIfNeeded(entry: OutboxEntrySnapshot, reason: String) async {
+        guard entry.operationType == OutboxOperationType.attachLocalSdrfToJob.rawValue,
+              let payload = try? JSONDecoder().decode(AttachLocalSDRFToJobPayload.self, from: entry.payloadJSON) else {
+            return
+        }
+        _ = await onAttachLocalSDRFEvent?(.failedToSyncIssues(
+            documentID: payload.documentID,
+            jobClientID: payload.jobClientID,
+            reason: reason
+        ))
+    }
+
+    private func replayAttachLocalSDRF(_ entry: OutboxEntrySnapshot) async throws {
+        guard let metadataTableSync else {
+            throw AttachLocalSDRFError.serviceUnavailable
+        }
+        var payload = try JSONDecoder().decode(AttachLocalSDRFToJobPayload.self, from: entry.payloadJSON)
+        let jobState = try await instrumentJobSync.cachedJobServerID(clientID: payload.jobClientID)
+        guard jobState.exists else {
+            throw AttachLocalSDRFError.jobDeleted
+        }
+        guard let jobServerID = jobState.serverID ?? payload.jobServerID else {
+            throw SyncDependencyError.parentNotSynced
+        }
+
+        var resolvedJobName = payload.jobName
+        let tableServerID: Int64
+        if let confirmedTableID = payload.metadataTableServerID {
+            tableServerID = confirmedTableID
+        } else {
+            var discoveredTableID = jobState.metadataTableServerID
+            if discoveredTableID == nil {
+                let serverJob = try await instrumentJobSync.fetchJob(serverID: jobServerID)
+                if let serverName = serverJob.jobName, !serverName.isEmpty {
+                    resolvedJobName = serverName
+                }
+                discoveredTableID = serverJob.metadataTable
+            }
+            if let discoveredTableID {
+                let existing = try await metadataTableSync.fetchDetail(tableServerID: discoveredTableID)
+                try? await store.updateAttachLocalSDRFTargetIDs(
+                    entryID: entry.id,
+                    jobServerID: jobServerID,
+                    tableServerID: discoveredTableID
+                )
+                if !existing.columns.isEmpty {
+                    throw AttachLocalSDRFError.serverTableHasData
+                }
+                tableServerID = discoveredTableID
+            } else {
+                let tableName = "\(resolvedJobName) - Metadata"
+                let createdTable = try await metadataTableSync.create(
+                    name: tableName,
+                    sampleCount: max(1, payload.sampleCount)
+                )
+                try? await store.updateAttachLocalSDRFTargetIDs(
+                    entryID: entry.id,
+                    jobServerID: jobServerID,
+                    tableServerID: createdTable.id
+                )
+                _ = try await instrumentJobSync.attachMetadataTable(
+                    jobServerID: jobServerID,
+                    jobClientID: payload.jobClientID,
+                    tableServerID: createdTable.id
+                )
+                tableServerID = createdTable.id
+            }
+        }
+
+        var reuploads = 0
+        while true {
+            let importKey = "\(entry.id.uuidString.lowercased()):v\(payload.snapshotVersion)"
+            let fileData = Data(payload.tsvSnapshot.utf8)
+            let fileName = payload.fileName
+            try await IdempotencyKey.$current.withValue(importKey) {
+                _ = try await metadataTableSync.importSDRFFileSync(
+                    metadataTableServerID: tableServerID,
+                    fileData: fileData,
+                    fileName: fileName,
+                    replaceExisting: true,
+                    createPools: true,
+                    importType: "user_metadata",
+                    overrideSampleCount: true
+                )
+            }
+
+            let refreshedTable = try await metadataTableSync.fetchDetail(tableServerID: tableServerID)
+            try await instrumentJobSync.upsertMetadataTable(refreshedTable, jobClientID: payload.jobClientID)
+            let followUp = await onAttachLocalSDRFEvent?(.succeeded(
+                documentID: payload.documentID,
+                jobClientID: payload.jobClientID,
+                jobServerID: jobServerID,
+                jobName: resolvedJobName,
+                tableServerID: tableServerID,
+                uploadedTSV: payload.tsvSnapshot,
+                uploadedSnapshotVersion: payload.snapshotVersion,
+                columns: refreshedTable.columns
+            )) ?? AttachLocalSDRFFollowUp.none
+            guard case let .reupload(tsvSnapshot, snapshotVersion, sampleCount) = followUp,
+                  snapshotVersion > payload.snapshotVersion,
+                  reuploads < Self.maxAttachReuploads else {
+                return
+            }
+            reuploads += 1
+            payload.tsvSnapshot = tsvSnapshot
+            payload.snapshotVersion = snapshotVersion
+            payload.sampleCount = sampleCount
+            payload.jobServerID = jobServerID
+            payload.metadataTableServerID = tableServerID
+            try? await store.replaceAttachLocalSDRFPayload(entryID: entry.id, payload: payload)
         }
     }
 }
@@ -743,6 +989,8 @@ actor OutboxStore {
         case .createTranscriptionTerm:
             guard let row = try modelContext.fetch(FetchDescriptor<CachedTranscriptionTerm>(predicate: #Predicate { $0.clientID == id })).first else { return [] }
             return Set([row.projectClientID, row.protocolClientID].compactMap { $0 })
+        case .attachLocalSdrfToJob:
+            return [id]
         default:
             return []
         }
@@ -975,5 +1223,101 @@ actor OutboxStore {
         if changed {
             try modelContext.save()
         }
+    }
+
+    func enqueueOrUpdateAttachLocalSDRFToJob(_ payload: AttachLocalSDRFToJobPayload) throws -> UUID {
+        let op = OutboxOperationType.attachLocalSdrfToJob.rawValue
+        let targetJobID = payload.jobClientID
+        let pending = OutboxEntryStatus.pending.rawValue
+        let existing = try modelContext.fetch(
+            FetchDescriptor<OutboxEntry>(
+                predicate: #Predicate { $0.operationType == op && $0.relatedClientID == targetJobID && $0.status == pending },
+                sortBy: [SortDescriptor(\.sequence)]
+            )
+        )
+        let encoded = try JSONEncoder().encode(payload)
+        if let first = existing.first {
+            first.payloadJSON = encoded
+            first.lastError = nil
+            for extra in existing.dropFirst() {
+                modelContext.delete(extra)
+            }
+            try modelContext.save()
+            return first.id
+        }
+        let entry = OutboxEntry(
+            operationType: op,
+            payloadJSON: encoded,
+            relatedClientID: targetJobID
+        )
+        try enqueue(entry)
+        return entry.id
+    }
+
+    func updateQueuedAttachLocalSDRFSnapshot(
+        jobClientID: UUID,
+        tsvSnapshot: String,
+        snapshotVersion: Int,
+        sampleCount: Int
+    ) throws {
+        let op = OutboxOperationType.attachLocalSdrfToJob.rawValue
+        let pending = OutboxEntryStatus.pending.rawValue
+        let entries = try modelContext.fetch(
+            FetchDescriptor<OutboxEntry>(
+                predicate: #Predicate { $0.operationType == op && $0.relatedClientID == jobClientID && $0.status == pending }
+            )
+        )
+        var changed = false
+        for entry in entries {
+            guard var payload = try? JSONDecoder().decode(AttachLocalSDRFToJobPayload.self, from: entry.payloadJSON) else {
+                continue
+            }
+            payload.tsvSnapshot = tsvSnapshot
+            payload.snapshotVersion = snapshotVersion
+            payload.sampleCount = sampleCount
+            entry.payloadJSON = try JSONEncoder().encode(payload)
+            changed = true
+        }
+        if changed {
+            try modelContext.save()
+        }
+    }
+
+    func replaceAttachLocalSDRFPayload(entryID: UUID, payload: AttachLocalSDRFToJobPayload) throws {
+        guard let entry = try modelContext.fetch(
+            FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.id == entryID })
+        ).first else {
+            return
+        }
+        entry.payloadJSON = try JSONEncoder().encode(payload)
+        try modelContext.save()
+    }
+
+    func updateAttachLocalSDRFTargetIDs(entryID: UUID, jobServerID: Int64, tableServerID: Int64) throws {
+        guard let entry = try modelContext.fetch(
+            FetchDescriptor<OutboxEntry>(predicate: #Predicate { $0.id == entryID })
+        ).first,
+              var payload = try? JSONDecoder().decode(AttachLocalSDRFToJobPayload.self, from: entry.payloadJSON) else {
+            return
+        }
+        payload.jobServerID = jobServerID
+        payload.metadataTableServerID = tableServerID
+        entry.payloadJSON = try JSONEncoder().encode(payload)
+        try modelContext.save()
+    }
+
+    func pendingAttachLocalSDRFPayload(forJobClientID jobClientID: UUID) throws -> (entryID: UUID, payload: AttachLocalSDRFToJobPayload)? {
+        let op = OutboxOperationType.attachLocalSdrfToJob.rawValue
+        let pending = OutboxEntryStatus.pending.rawValue
+        guard let entry = try modelContext.fetch(
+            FetchDescriptor<OutboxEntry>(
+                predicate: #Predicate { $0.operationType == op && $0.relatedClientID == jobClientID && $0.status == pending },
+                sortBy: [SortDescriptor(\.sequence)]
+            )
+        ).first,
+              let payload = try? JSONDecoder().decode(AttachLocalSDRFToJobPayload.self, from: entry.payloadJSON) else {
+            return nil
+        }
+        return (entry.id, payload)
     }
 }

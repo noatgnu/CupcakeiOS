@@ -1158,6 +1158,7 @@ final class AppSession {
             deviceToken: { tokenSnapshot },
             attachmentContextKey: attachmentContextKey
         )
+        let metadataTableSync = MetadataTableSyncService(apiClient: client, deviceToken: { tokenSnapshot })
         let outboxSync = OutboxService(
             modelContainer: container,
             protocolSync: protocolSync,
@@ -1172,8 +1173,18 @@ final class AppSession {
             timeKeeperSync: timeKeeperSync,
             favouriteMetadataOptionSync: favouriteMetadataOptionSync,
             metadataColumnSync: metadataColumnSync,
+            metadataTableSync: metadataTableSync,
             transcriptionTermSync: transcriptionTermSync,
-            instrumentJobNoteSync: instrumentJobNoteSync
+            instrumentJobNoteSync: instrumentJobNoteSync,
+            onAttachLocalSDRFEvent: { event in
+                await LocalSDRFAttachCoordinator.handleEvent(
+                    event,
+                    store: .shared,
+                    metadataColumnSync: metadataColumnSync,
+                    modelContainer: container
+                )
+            },
+            holdsAttachLocalSDRF: ProcessInfo.processInfo.arguments.contains("--ui-testing-hold-sdrf-attach")
         )
         let localNotebookImportSync = LocalNotebookImportService(modelContainer: container, outboxSync: outboxSync)
         let maintenanceLogSync = MaintenanceLogSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
@@ -1182,7 +1193,6 @@ final class AppSession {
         let storedReagentAnnotationSync = StoredReagentAnnotationSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let reagentSubscriptionSync = ReagentSubscriptionSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let samplePoolSync = SamplePoolSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
-        let metadataTableSync = MetadataTableSyncService(apiClient: client, deviceToken: { tokenSnapshot })
         let ontologySearchSync = OnlineOntologySearchService(metadataColumnSync: metadataColumnSync)
         let userProfileSync = UserProfileSyncService(apiClient: client, deviceToken: { tokenSnapshot })
         let deviceTokenSync = DeviceTokenSyncService(apiClient: client, deviceToken: { tokenSnapshot })

@@ -185,12 +185,16 @@ struct TableTemplateEditSheet: View {
                     Button("Clear Staff Only") {
                         Task { await bulkSetStaffOnly(false) }
                     }
+                    .accessibilityIdentifier("templateColumnBulkClearStaffOnlyButton")
                     Button("Delete", role: .destructive) {
                         Task { await bulkDelete() }
                     }
                     .accessibilityIdentifier("templateColumnBulkDeleteButton")
                 }
             }
+            #if os(iOS)
+            .buttonStyle(.borderless)
+            #endif
         } header: {
             Text("Columns")
         }

@@ -57,6 +57,15 @@ final class NamespaceRegistry {
         mainWindowNamespaceIDsByFocusOrder.first ?? sessions.keys.first
     }
 
+    var activeSignedInSession: AppSession? {
+        for id in mainWindowNamespaceIDsByFocusOrder {
+            if let session = sessions[id], session.isAuthenticated {
+                return session
+            }
+        }
+        return sessions.values.first(where: { $0.isAuthenticated })
+    }
+
     var hasOtherOpenMainWindows: Bool {
         sessions.count > 1
     }
