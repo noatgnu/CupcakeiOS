@@ -13,7 +13,7 @@ struct ProtocolListView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.namespaceID) private var namespaceID
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Query(sort: \CachedProtocol.createdAt, order: .reverse) private var protocols: [CachedProtocol]
+    @Query(filter: #Predicate<CachedProtocol> { $0.missingSince == nil }, sort: \CachedProtocol.createdAt, order: .reverse) private var protocols: [CachedProtocol]
     @Query private var outboxEntries: [OutboxEntry]
 
     @State private var selectedProtocolID: UUID?

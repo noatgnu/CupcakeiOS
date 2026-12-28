@@ -76,7 +76,8 @@ struct JobListView: View {
 
     private func projectName(for job: CachedInstrumentJob) -> String? {
         guard let projectClientID = job.projectClientID else { return nil }
-        return projects.first(where: { $0.clientID == projectClientID })?.projectName
+        guard let project = projects.first(where: { $0.clientID == projectClientID }) else { return nil }
+        return project.isMissing ? "\(project.projectName) · Missing" : project.projectName
     }
 
     var body: some View {

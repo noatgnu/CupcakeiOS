@@ -99,6 +99,16 @@ struct StoredReagentDetailView: View {
                 if storedReagent.serverID != nil, appSession.locksServerRecords {
                     RestoredReadOnlyNotice(kind: "stored reagent")
                 }
+                if storedReagent.isMissing {
+                    Section {
+                        MissingResourceBadge(
+                            kind: "Stored reagent",
+                            name: storedReagent.reagentName,
+                            lookups: storedReagent.serverID.map { [(type: "stored_reagent", id: $0)] } ?? []
+                        )
+                        .accessibilityIdentifier("storedReagentMissing")
+                    }
+                }
                 if let pngBase64 = storedReagent.pngBase64,
                    let data = EditStoredReagentSheet.decodeImageData(pngBase64),
                    let image = PlatformImage(data: data) {
@@ -222,74 +232,76 @@ struct StoredReagentDetailView: View {
                     )
                     .accessibilityIdentifier("notifyOnExpiryToggle")
                 }
-                .disabled(appSession.locksServerRecords)
+                .disabled(appSession.locksServerRecords || storedReagent?.isMissing == true)
             }
         }
         .navigationTitle(storedReagent?.reagentName ?? "Reagent")
         .tutorialScreen("storedReagentDetail:\(storedReagentClientID.uuidString.lowercased())")
         .toolbar {
-            ToolbarItem {
-                Button {
-                    isShowingRecordActionSheet = true
-                } label: {
-                    Label("Record Action", systemImage: "plus")
-                }
-                .accessibilityIdentifier("recordActionButton")
-                .tutorialAnchor("reagent.recordAction", setAccessibilityIdentifier: false)
-            }
-            if storedReagent != nil {
+            if storedReagent?.isMissing != true {
                 ToolbarItem {
-                    Menu {
-                        if appSession.isEditableInContext(serverID: storedReagent?.serverID) {
-                            Button {
-                                isShowingEditSheet = true
-                            } label: {
-                                Label("Edit Reagent", systemImage: "pencil")
-                            }
-                            .accessibilityIdentifier("editStoredReagentButton")
-
-                            Button {
-                                isShowingAccessSheet = true
-                            } label: {
-                                Label("Manage Access", systemImage: "lock.shield")
-                            }
-                            .accessibilityIdentifier("manageStoredReagentAccessButton")
-                        }
-
-                        if let serverID = storedReagent?.serverID {
-                            if let url = CupcakeScanPayloadParser.shareURL(
-                                serverBaseURLString: appSession.baseURL?.absoluteString,
-                                storedReagentServerID: serverID,
-                                storageObjectServerID: storedReagent?.storageObjectServerID
-                            ) {
-                                Button {
-                                    copyShareLink(url)
-                                } label: {
-                                    Label("Copy Share Link", systemImage: "link")
-                                }
-                                .accessibilityIdentifier("copyStoredReagentLinkButton")
-                            }
-
-                            Button {
-                                isShowingQRLabelSheet = true
-                            } label: {
-                                Label("Print / Export QR Label", systemImage: "qrcode")
-                            }
-                            .accessibilityIdentifier("exportStoredReagentQRButton")
-
-                            if CupcakeNFCAvailability.isSupported {
-                                Button {
-                                    isShowingBindNFCSheet = true
-                                } label: {
-                                    Label("Write NFC Tag", systemImage: "wave.3.right")
-                                }
-                                .accessibilityIdentifier("writeStoredReagentNFCButton")
-                            }
-                        }
+                    Button {
+                        isShowingRecordActionSheet = true
                     } label: {
-                        Label("More", systemImage: "ellipsis.circle")
+                        Label("Record Action", systemImage: "plus")
                     }
-                    .accessibilityIdentifier("storedReagentMoreMenu")
+                    .accessibilityIdentifier("recordActionButton")
+                    .tutorialAnchor("reagent.recordAction", setAccessibilityIdentifier: false)
+                }
+                if storedReagent != nil {
+                    ToolbarItem {
+                        Menu {
+                            if appSession.isEditableInContext(serverID: storedReagent?.serverID) {
+                                Button {
+                                    isShowingEditSheet = true
+                                } label: {
+                                    Label("Edit Reagent", systemImage: "pencil")
+                                }
+                                .accessibilityIdentifier("editStoredReagentButton")
+
+                                Button {
+                                    isShowingAccessSheet = true
+                                } label: {
+                                    Label("Manage Access", systemImage: "lock.shield")
+                                }
+                                .accessibilityIdentifier("manageStoredReagentAccessButton")
+                            }
+
+                            if let serverID = storedReagent?.serverID {
+                                if let url = CupcakeScanPayloadParser.shareURL(
+                                    serverBaseURLString: appSession.baseURL?.absoluteString,
+                                    storedReagentServerID: serverID,
+                                    storageObjectServerID: storedReagent?.storageObjectServerID
+                                ) {
+                                    Button {
+                                        copyShareLink(url)
+                                    } label: {
+                                        Label("Copy Share Link", systemImage: "link")
+                                    }
+                                    .accessibilityIdentifier("copyStoredReagentLinkButton")
+                                }
+
+                                Button {
+                                    isShowingQRLabelSheet = true
+                                } label: {
+                                    Label("Print / Export QR Label", systemImage: "qrcode")
+                                }
+                                .accessibilityIdentifier("exportStoredReagentQRButton")
+
+                                if CupcakeNFCAvailability.isSupported {
+                                    Button {
+                                        isShowingBindNFCSheet = true
+                                    } label: {
+                                        Label("Write NFC Tag", systemImage: "wave.3.right")
+                                    }
+                                    .accessibilityIdentifier("writeStoredReagentNFCButton")
+                                }
+                            }
+                        } label: {
+                            Label("More", systemImage: "ellipsis.circle")
+                        }
+                        .accessibilityIdentifier("storedReagentMoreMenu")
+                    }
                 }
             }
         }

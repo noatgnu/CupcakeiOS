@@ -57,6 +57,30 @@ struct MainWindowRootView: View {
         _appSession = State(initialValue: AppSession(modelContainer: store, activeContext: initialContext, isUITesting: isUITesting))
 
         if isFirstWindow {
+            if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-missing-resources") {
+                let context = ModelContext(store)
+                let missingSince = Date(timeIntervalSince1970: 1_766_000_000)
+                context.insert(CachedStorageObject(serverID: 9101, objectType: "shelf", objectName: "Missing Test Shelf"))
+                context.insert(CachedStoredReagent(serverID: 9111, reagentName: "Available Buffer", reagentUnit: "mL", storageObjectServerID: 9101, quantity: 50, currentQuantity: 50))
+                let deletedStock = CachedStoredReagent(serverID: 9112, reagentName: "Deleted Trypsin", reagentUnit: "ug", storageObjectServerID: 9101, quantity: 100, currentQuantity: 100)
+                deletedStock.missingSince = missingSince
+                context.insert(deletedStock)
+                let retiredInstrument = CachedInstrument(
+                    serverID: 9121,
+                    instrumentName: "Retired Q Exactive",
+                    enabled: true,
+                    acceptsBookings: true,
+                    allowOverlappingBookings: false,
+                    maintenanceOverdue: false
+                )
+                retiredInstrument.missingSince = missingSince
+                context.insert(retiredInstrument)
+                let archivedProject = CachedProject(serverID: 9131, projectName: "Archived Proteomics Study")
+                archivedProject.missingSince = missingSince
+                context.insert(archivedProject)
+                context.insert(CachedInstrumentJob(jobName: "Missing references job", projectClientID: archivedProject.clientID, instrumentServerID: 9121))
+                try? context.save()
+            }
             if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-storage-instrument") {
                 let context = ModelContext(store)
                 let location = CachedStorageObject(serverID: 9001, objectType: "shelf", objectName: "Test Shelf")

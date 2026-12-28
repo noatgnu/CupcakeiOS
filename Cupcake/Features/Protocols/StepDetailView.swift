@@ -106,15 +106,19 @@ struct StepDetailView: View {
         return allStepReagents
             .filter { $0.stepClientID == step.clientID }
             .compactMap { stepReagent in
-                guard let reagent = allReagents.first(where: { $0.clientID == stepReagent.reagentClientID }) else { return nil }
+                guard let reagent = allReagents.first(where: { $0.clientID == stepReagent.reagentClientID }), !reagent.isMissing else { return nil }
                 return (stepReagent, reagent)
             }
     }
 
     private var stepReagentsWithMissingReagent: [CachedStepReagent] {
         guard let step else { return [] }
-        let known = Set(allReagents.map(\.clientID))
-        return allStepReagents.filter { $0.stepClientID == step.clientID && !known.contains($0.reagentClientID) }
+        let available = Set(allReagents.filter { !$0.isMissing }.map(\.clientID))
+        return allStepReagents.filter { $0.stepClientID == step.clientID && !available.contains($0.reagentClientID) }
+    }
+
+    private func flaggedReagent(for stepReagent: CachedStepReagent) -> CachedReagent? {
+        allReagents.first(where: { $0.clientID == stepReagent.reagentClientID })
     }
 
     var body: some View {
@@ -143,7 +147,11 @@ struct StepDetailView: View {
                     Section("Reagents") {
                         ForEach(stepReagentsWithMissingReagent, id: \.clientID) { stepReagent in
                             HStack {
-                                MissingResourceBadge(kind: "Reagent")
+                                MissingResourceBadge(
+                                    kind: "Reagent",
+                                    name: flaggedReagent(for: stepReagent)?.name,
+                                    lookups: flaggedReagent(for: stepReagent)?.serverID.map { [(type: "reagent", id: $0)] } ?? []
+                                )
                                 Spacer()
                                 Text(StepTemplateRenderer.formatQuantity(stepReagent.quantity))
                                     .foregroundStyle(.secondary)

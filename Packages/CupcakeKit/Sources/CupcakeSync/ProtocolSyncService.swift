@@ -20,9 +20,23 @@ public actor ProtocolSyncService {
 
     public func refetchAll() async throws {
         guard let token = deviceToken() else { return }
-        try await apiClient.fetchAllPages(path: "protocols/", authorizationHeader: "DeviceToken \(token)") { (dtos: [ProtocolDTO]) in
+        let authorization = "DeviceToken \(token)"
+        let seen = SeenServerIDs()
+        let store = store
+        try await apiClient.fetchAllPages(path: "protocols/", authorizationHeader: authorization) { (dtos: [ProtocolDTO]) in
+            try await store.upsert(dtos)
+            await seen.insert(dtos.map(\.id))
+        }
+        let candidates = try await store.unseenServerIDs(CachedProtocol.self, seen: seen.values)
+        let missing = try await MissingResourceSweep.confirmMissing(
+            candidates: candidates,
+            path: "protocols/",
+            apiClient: apiClient,
+            authorizationHeader: authorization
+        ) { (dtos: [ProtocolDTO]) in
             try await store.upsert(dtos)
         }
+        try await store.markMissing(CachedProtocol.self, serverIDs: missing)
     }
 
     public func fetchProtocolIDs(filter: ProtocolListFilter) async throws -> [Int64] {
@@ -312,6 +326,7 @@ actor ProtocolStore {
         cachedProtocol.ownerServerID = dto.owner
         cachedProtocol.editorServerIDs = dto.editors
         cachedProtocol.viewerServerIDs = dto.viewers
+        cachedProtocol.missingSince = nil
         try modelContext.save()
     }
 
@@ -421,6 +436,7 @@ actor ProtocolStore {
         cachedProtocol.ownerServerID = dto.owner
         cachedProtocol.editorServerIDs = dto.editors
         cachedProtocol.viewerServerIDs = dto.viewers
+        cachedProtocol.missingSince = nil
 
         for sectionDTO in dto.sections {
             upsert(sectionDTO, into: cachedProtocol)

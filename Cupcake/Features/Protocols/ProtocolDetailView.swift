@@ -75,14 +75,18 @@ struct ProtocolDetailView: View {
     }
 
     private var isEditable: Bool {
-        protocolModel.isLocallyAuthored
+        protocolModel.isLocallyAuthored && !protocolModel.isMissing
+    }
+
+    private func canEdit(serverID: Int64?) -> Bool {
+        !protocolModel.isMissing && appSession.isEditableInContext(serverID: serverID)
     }
 
     private func stepReagents(for step: CachedProtocolStep) -> [(stepReagent: CachedStepReagent, reagent: CachedReagent)] {
         allStepReagents
             .filter { $0.stepClientID == step.clientID }
             .compactMap { stepReagent in
-                guard let reagent = allReagents.first(where: { $0.clientID == stepReagent.reagentClientID }) else { return nil }
+                guard let reagent = allReagents.first(where: { $0.clientID == stepReagent.reagentClientID }), !reagent.isMissing else { return nil }
                 return (stepReagent, reagent)
             }
     }
@@ -104,6 +108,19 @@ struct ProtocolDetailView: View {
                 compactBody
             } else {
                 regularBody
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if protocolModel.isMissing {
+                MissingResourceBadge(
+                    kind: "Protocol",
+                    name: protocolModel.protocolTitle,
+                    lookups: protocolModel.serverID.map { [(type: "protocol", id: $0)] } ?? []
+                )
+                .accessibilityIdentifier("protocolMissing")
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+                .background(.bar)
             }
         }
         .navigationTitle(protocolModel.protocolTitle)
@@ -209,12 +226,12 @@ struct ProtocolDetailView: View {
                             newStepTargetSection = section
                         }
                     }
-                    if isEditable, appSession.isEditableInContext(serverID: section.serverID) {
+                    if isEditable, canEdit(serverID: section.serverID) {
                         Button("Edit Section") {
                             renameSectionTarget = section
                         }
                     }
-                    if isEditable, section.serverID != nil, appSession.isEditableInContext(serverID: section.serverID) {
+                    if isEditable, section.serverID != nil, canEdit(serverID: section.serverID) {
                         Button("Delete Section", role: .destructive) {
                             Task { await deleteSection(section) }
                         }
@@ -250,12 +267,12 @@ struct ProtocolDetailView: View {
                                 newStepTargetSection = section
                             }
                         }
-                        if isEditable, appSession.isEditableInContext(serverID: section.serverID) {
+                        if isEditable, canEdit(serverID: section.serverID) {
                             Button("Edit Section") {
                                 renameSectionTarget = section
                             }
                         }
-                        if isEditable, section.serverID != nil, appSession.isEditableInContext(serverID: section.serverID) {
+                        if isEditable, section.serverID != nil, canEdit(serverID: section.serverID) {
                             Button("Delete Section", role: .destructive) {
                                 Task { await deleteSection(section) }
                             }
@@ -314,9 +331,9 @@ struct ProtocolDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("stepRow_\(step.clientID)")
-                    .deleteDisabled(!appSession.isEditableInContext(serverID: step.serverID))
+                    .deleteDisabled(!canEdit(serverID: step.serverID))
                     .accessibilityActions {
-                        if appSession.isEditableInContext(serverID: step.serverID) {
+                        if canEdit(serverID: step.serverID) {
                             Button("Delete Step", role: .destructive) {
                                 let sortedSteps = section.steps.sorted { $0.order < $1.order }
                                 if let idx = sortedSteps.firstIndex(where: { $0.clientID == step.clientID }) {
@@ -342,7 +359,7 @@ struct ProtocolDetailView: View {
                     .tutorialAnchor("section.addStep", setAccessibilityIdentifier: false)
                     .accessibilityIdentifier("addStepButton")
 
-                    if appSession.isEditableInContext(serverID: section.serverID) {
+                    if canEdit(serverID: section.serverID) {
                         Button {
                             renameSectionTarget = section
                         } label: {
@@ -351,7 +368,7 @@ struct ProtocolDetailView: View {
                         .accessibilityIdentifier("renameSectionButton")
                     }
 
-                    if section.serverID != nil, appSession.isEditableInContext(serverID: section.serverID) {
+                    if section.serverID != nil, canEdit(serverID: section.serverID) {
                         Button(role: .destructive) {
                             Task { await deleteSection(section) }
                         } label: {
@@ -384,7 +401,7 @@ struct ProtocolDetailView: View {
                 .accessibilityIdentifier("addSectionButton")
             }
         }
-        if protocolModel.serverID != nil, !appSession.locksServerRecords {
+        if protocolModel.serverID != nil, !appSession.locksServerRecords, !protocolModel.isMissing {
             ToolbarItem {
                 Button {
                     isShowingEditSheet = true
@@ -436,7 +453,7 @@ struct ProtocolDetailView: View {
                     Label("New Session", systemImage: "plus")
                 }
             }
-            .disabled(isCreatingSession)
+            .disabled(isCreatingSession || protocolModel.isMissing)
             .accessibilityIdentifier("startProtocolSessionButton")
             .tutorialAnchor("protocol.startSession", setAccessibilityIdentifier: false)
         }
@@ -450,7 +467,7 @@ struct ProtocolDetailView: View {
                 .accessibilityIdentifier("openProtocolInWindowButton")
             }
         }
-        if protocolModel.serverID != nil, !appSession.locksServerRecords {
+        if protocolModel.serverID != nil, !appSession.locksServerRecords, !protocolModel.isMissing {
             ToolbarItem {
                 Button {
                     isShowingRatingSheet = true
@@ -460,7 +477,7 @@ struct ProtocolDetailView: View {
                 .accessibilityIdentifier("rateProtocolButton")
             }
         }
-        if let protocolServerID = protocolModel.serverID {
+        if let protocolServerID = protocolModel.serverID, !protocolModel.isMissing {
             ToolbarItem {
                 if let exportURL {
                     ShareLink(item: exportURL) {

@@ -490,6 +490,10 @@ struct BenchModeView: View {
         return spoken == stock ? stock : "\(spoken) (\(stock) from stock)"
     }
 
+    private var availableStoredReagents: [CachedStoredReagent] {
+        allStoredReagents.filter { !$0.isMissing }
+    }
+
     private func stockAmount(_ quantity: Double, unit spokenUnit: String, storedReagentClientID: UUID) -> (quantity: Double, unit: String)? {
         guard let stockUnit = allStoredReagents.first(where: { $0.clientID == storedReagentClientID })?.reagentUnit,
               let converted = BenchUnitConverter.convert(quantity, from: spokenUnit, to: stockUnit) else { return nil }
@@ -2321,7 +2325,7 @@ struct BenchModeView: View {
 
     private func contextualVocabulary() -> [String] {
         let protocolTerms = protocolVocabulary()
-        let storedNames = allStoredReagents.compactMap(\.reagentName)
+        let storedNames = availableStoredReagents.compactMap(\.reagentName)
         let favDisplay = allFavourites.compactMap { $0.displayValue ?? $0.value }
         return BenchContextualVocabulary.build(
             protocolTerms: protocolTerms,
@@ -2443,7 +2447,7 @@ struct BenchModeView: View {
                 reportError("No active BLE sensor reading. Connect a sensor first.", transcript: transcript)
             }
         case .deductReagent(let quantity, let unit, let reagentQuery):
-            let candidates = allStoredReagents.compactMap { item -> BenchReagentCandidate? in
+            let candidates = availableStoredReagents.compactMap { item -> BenchReagentCandidate? in
                 guard let name = item.reagentName, !name.isEmpty else { return nil }
                 return BenchReagentCandidate(
                     clientID: item.clientID,
@@ -2501,7 +2505,7 @@ struct BenchModeView: View {
             feedback.playEarcon(.confirmNeeded, verbosity: verbosity)
             feedback.speak(mutation.promptText, verbosity: verbosity)
         case .calculateMolarity(let concentration, let concentrationUnit, let volume, let volumeUnit, let reagentQuery):
-            let candidates = allStoredReagents.compactMap { item -> BenchReagentCandidate? in
+            let candidates = availableStoredReagents.compactMap { item -> BenchReagentCandidate? in
                 guard let name = item.reagentName, !name.isEmpty else { return nil }
                 return BenchReagentCandidate(clientID: item.clientID, name: name, molecularWeight: item.molecularWeight)
             }
@@ -2549,7 +2553,7 @@ struct BenchModeView: View {
         let context = BenchSLMContext(
             stepDescription: currentStep.map { plainStepText(for: $0) },
             stepReagentNames: currentStep.map { stepReagents(for: $0).map(\.reagent.name) } ?? [],
-            cachedStoredReagentNames: allStoredReagents.compactMap(\.reagentName),
+            cachedStoredReagentNames: availableStoredReagents.compactMap(\.reagentName),
             editableMetadataColumns: valuesTargetColumns.map { $0.displayName ?? $0.name }
         )
 
@@ -2558,7 +2562,7 @@ struct BenchModeView: View {
         var items: [BenchSLMResolvedItem] = []
         var warnings: [String] = []
 
-        let reagentCandidates = allStoredReagents.compactMap { item -> BenchReagentCandidate? in
+        let reagentCandidates = availableStoredReagents.compactMap { item -> BenchReagentCandidate? in
             guard let name = item.reagentName, !name.isEmpty else { return nil }
             return BenchReagentCandidate(
                 clientID: item.clientID,

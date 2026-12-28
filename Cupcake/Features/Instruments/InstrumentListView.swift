@@ -11,7 +11,7 @@ struct InstrumentListView<SectionPicker: View>: View {
     @Environment(AppSession.self) private var appSession
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Query(sort: \CachedInstrument.createdAt, order: .reverse) private var instruments: [CachedInstrument]
+    @Query(filter: #Predicate<CachedInstrument> { $0.missingSince == nil }, sort: \CachedInstrument.createdAt, order: .reverse) private var instruments: [CachedInstrument]
     @State private var pathStack: [BreadcrumbSegment] = [BreadcrumbSegment(id: nil, name: "Instruments")]
     @State private var selectedInstrumentServerID: Int64?
     @State private var isShowingNewInstrumentSheet = false

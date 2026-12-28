@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 struct ReagentPickerField: View {
-    @Query(sort: \CachedReagent.createdAt, order: .reverse) private var reagents: [CachedReagent]
+    @Query(filter: #Predicate<CachedReagent> { $0.missingSince == nil }, sort: \CachedReagent.createdAt, order: .reverse) private var reagents: [CachedReagent]
 
     @Binding var nameQuery: String
     @Binding var unit: String

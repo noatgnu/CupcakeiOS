@@ -4,7 +4,7 @@ import SwiftUI
 
 struct NewSessionSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \CachedProtocol.createdAt, order: .reverse) private var allProtocols: [CachedProtocol]
+    @Query(filter: #Predicate<CachedProtocol> { $0.missingSince == nil }, sort: \CachedProtocol.createdAt, order: .reverse) private var allProtocols: [CachedProtocol]
 
     let onSave: (_ name: String, _ enabled: Bool, _ protocolClientIDs: [UUID], _ projectServerIDs: [Int64]) -> Void
 
@@ -70,7 +70,7 @@ struct NewSessionSheet: View {
 }
 
 struct SessionProjectsSection: View {
-    @Query(sort: \CachedProject.projectName) private var projects: [CachedProject]
+    @Query(filter: #Predicate<CachedProject> { $0.missingSince == nil }, sort: \CachedProject.projectName) private var projects: [CachedProject]
     @Binding var selectedProjectIDs: Set<Int64>
 
     var body: some View {

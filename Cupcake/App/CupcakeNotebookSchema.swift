@@ -98,6 +98,22 @@ enum CupcakeNotebookSchemaV8: VersionedSchema {
     static let versionIdentifier = Schema.Version(8, 0, 0)
 
     static var models: [any PersistentModel.Type] {
+        CupcakeNotebookSchemaV7.models.map { model in
+            if model == CupcakeNotebookFrozenModels.CachedMetadataTable.self {
+                return CupcakeNotebookFrozenModels.V8.CachedMetadataTable.self
+            }
+            if model == CupcakeNotebookFrozenModels.V7.CachedMetadataColumn.self {
+                return CupcakeNotebookFrozenModels.V8.CachedMetadataColumn.self
+            }
+            return model
+        }
+    }
+}
+
+enum CupcakeNotebookSchemaV9: VersionedSchema {
+    static let versionIdentifier = Schema.Version(9, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
         [
             CachedProtocol.self,
             CachedProtocolSection.self,
@@ -141,19 +157,20 @@ enum CupcakeNotebookSchemaV8: VersionedSchema {
     }
 
     static var frozenModels: [any PersistentModel.Type] {
-        CupcakeNotebookSchemaV7.models.map { model in
-            if model == CupcakeNotebookFrozenModels.CachedMetadataTable.self {
-                return CupcakeNotebookFrozenModels.V8.CachedMetadataTable.self
-            }
-            if model == CupcakeNotebookFrozenModels.V7.CachedMetadataColumn.self {
-                return CupcakeNotebookFrozenModels.V8.CachedMetadataColumn.self
-            }
-            return model
-        }
+        let replacements: [ObjectIdentifier: any PersistentModel.Type] = [
+            ObjectIdentifier(CupcakeNotebookFrozenModels.CachedProtocol.self): CupcakeNotebookFrozenModels.V9.CachedProtocol.self,
+            ObjectIdentifier(CupcakeNotebookFrozenModels.CachedProtocolSection.self): CupcakeNotebookFrozenModels.V9.CachedProtocolSection.self,
+            ObjectIdentifier(CupcakeNotebookFrozenModels.CachedProtocolStep.self): CupcakeNotebookFrozenModels.V9.CachedProtocolStep.self,
+            ObjectIdentifier(CupcakeNotebookFrozenModels.CachedReagent.self): CupcakeNotebookFrozenModels.V9.CachedReagent.self,
+            ObjectIdentifier(CupcakeNotebookFrozenModels.CachedStoredReagent.self): CupcakeNotebookFrozenModels.V9.CachedStoredReagent.self,
+            ObjectIdentifier(CupcakeNotebookFrozenModels.CachedInstrument.self): CupcakeNotebookFrozenModels.V9.CachedInstrument.self,
+            ObjectIdentifier(CupcakeNotebookFrozenModels.CachedProject.self): CupcakeNotebookFrozenModels.V9.CachedProject.self,
+        ]
+        return CupcakeNotebookSchemaV8.models.map { replacements[ObjectIdentifier($0)] ?? $0 }
     }
 }
 
-typealias CupcakeNotebookCurrentSchema = CupcakeNotebookSchemaV8
+typealias CupcakeNotebookCurrentSchema = CupcakeNotebookSchemaV9
 
 enum CupcakeNotebookMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
@@ -166,6 +183,7 @@ enum CupcakeNotebookMigrationPlan: SchemaMigrationPlan {
             CupcakeNotebookSchemaV6.self,
             CupcakeNotebookSchemaV7.self,
             CupcakeNotebookSchemaV8.self,
+            CupcakeNotebookSchemaV9.self,
         ]
     }
     static var stages: [MigrationStage] {
@@ -177,6 +195,7 @@ enum CupcakeNotebookMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: CupcakeNotebookSchemaV5.self, toVersion: CupcakeNotebookSchemaV6.self),
             .lightweight(fromVersion: CupcakeNotebookSchemaV6.self, toVersion: CupcakeNotebookSchemaV7.self),
             .lightweight(fromVersion: CupcakeNotebookSchemaV7.self, toVersion: CupcakeNotebookSchemaV8.self),
+            .lightweight(fromVersion: CupcakeNotebookSchemaV8.self, toVersion: CupcakeNotebookSchemaV9.self),
         ]
     }
 }

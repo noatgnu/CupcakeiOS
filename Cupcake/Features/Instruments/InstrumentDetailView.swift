@@ -55,6 +55,16 @@ struct InstrumentDetailView: View {
                         .foregroundStyle(.green)
                 }
             }
+            if let instrument, instrument.isMissing {
+                Section {
+                    MissingResourceBadge(
+                        kind: "Instrument",
+                        name: instrument.instrumentName,
+                        lookups: [(type: "instrument", id: instrument.serverID)]
+                    )
+                    .accessibilityIdentifier("instrumentMissing")
+                }
+            }
             if let instrument {
                 Section("Info") {
                     if let description = instrument.instrumentDescription {
@@ -140,80 +150,82 @@ struct InstrumentDetailView: View {
         .navigationTitle(instrument?.instrumentName ?? "Instrument")
         .tutorialScreen("instrumentDetail:\(instrumentServerID)")
         .toolbar {
-            ToolbarItem {
-                Button {
-                    isShowingBookingSheet = true
-                } label: {
-                    Label("Book", systemImage: "calendar.badge.plus")
-                }
-                .accessibilityIdentifier("bookInstrumentButton")
-            }
-            ToolbarItem {
-                Button {
-                    isShowingMaintenanceSheet = true
-                } label: {
-                    Label("Log Maintenance", systemImage: "wrench.and.screwdriver")
-                }
-                .accessibilityIdentifier("logMaintenanceButton")
-            }
-            ToolbarItem {
-                Menu {
+            if instrument?.isMissing != true {
+                ToolbarItem {
                     Button {
-                        isShowingEditSheet = true
+                        isShowingBookingSheet = true
                     } label: {
-                        Label("Edit Instrument", systemImage: "pencil")
+                        Label("Book", systemImage: "calendar.badge.plus")
                     }
-                    .accessibilityIdentifier("editInstrumentButton")
-                    if let instrument {
-                        Button {
-                            Task { await toggleEnabled(instrument) }
-                        } label: {
-                            Label(instrument.enabled ? "Disable" : "Enable", systemImage: instrument.enabled ? "xmark.circle" : "checkmark.circle")
-                        }
-                        .accessibilityIdentifier("toggleInstrumentEnabledButton")
-                    }
-                    if let url = CupcakeScanPayloadParser.shareURL(
-                        serverBaseURLString: appSession.baseURL?.absoluteString,
-                        instrumentServerID: instrumentServerID
-                    ) {
-                        Button {
-                            PlatformClipboard.copy(url.absoluteString)
-                            copiedLinkBanner = true
-                            Task {
-                                try? await Task.sleep(for: .seconds(2.5))
-                                copiedLinkBanner = false
-                            }
-                        } label: {
-                            Label("Copy Share Link", systemImage: "link")
-                        }
-                        .accessibilityIdentifier("copyInstrumentLinkButton")
-
-                        Button {
-                            isShowingQRLabelSheet = true
-                        } label: {
-                            Label("Print / Export QR Label", systemImage: "qrcode")
-                        }
-                        .accessibilityIdentifier("exportInstrumentQRButton")
-
-                        if CupcakeNFCAvailability.isSupported {
-                            Button {
-                                isShowingBindNFCSheet = true
-                            } label: {
-                                Label("Write NFC Tag", systemImage: "wave.3.right")
-                            }
-                            .accessibilityIdentifier("writeInstrumentNFCButton")
-                        }
-                    }
-                    Button(role: .destructive) {
-                        Task { await deleteInstrument() }
-                    } label: {
-                        Label("Delete Instrument", systemImage: "trash")
-                    }
-                    .accessibilityIdentifier("deleteInstrumentButton")
-                } label: {
-                    Label("More", systemImage: "ellipsis.circle")
+                    .accessibilityIdentifier("bookInstrumentButton")
                 }
-                .disabled(isDeleting)
+                ToolbarItem {
+                    Button {
+                        isShowingMaintenanceSheet = true
+                    } label: {
+                        Label("Log Maintenance", systemImage: "wrench.and.screwdriver")
+                    }
+                    .accessibilityIdentifier("logMaintenanceButton")
+                }
+                ToolbarItem {
+                    Menu {
+                        Button {
+                            isShowingEditSheet = true
+                        } label: {
+                            Label("Edit Instrument", systemImage: "pencil")
+                        }
+                        .accessibilityIdentifier("editInstrumentButton")
+                        if let instrument {
+                            Button {
+                                Task { await toggleEnabled(instrument) }
+                            } label: {
+                                Label(instrument.enabled ? "Disable" : "Enable", systemImage: instrument.enabled ? "xmark.circle" : "checkmark.circle")
+                            }
+                            .accessibilityIdentifier("toggleInstrumentEnabledButton")
+                        }
+                        if let url = CupcakeScanPayloadParser.shareURL(
+                            serverBaseURLString: appSession.baseURL?.absoluteString,
+                            instrumentServerID: instrumentServerID
+                        ) {
+                            Button {
+                                PlatformClipboard.copy(url.absoluteString)
+                                copiedLinkBanner = true
+                                Task {
+                                    try? await Task.sleep(for: .seconds(2.5))
+                                    copiedLinkBanner = false
+                                }
+                            } label: {
+                                Label("Copy Share Link", systemImage: "link")
+                            }
+                            .accessibilityIdentifier("copyInstrumentLinkButton")
+
+                            Button {
+                                isShowingQRLabelSheet = true
+                            } label: {
+                                Label("Print / Export QR Label", systemImage: "qrcode")
+                            }
+                            .accessibilityIdentifier("exportInstrumentQRButton")
+
+                            if CupcakeNFCAvailability.isSupported {
+                                Button {
+                                    isShowingBindNFCSheet = true
+                                } label: {
+                                    Label("Write NFC Tag", systemImage: "wave.3.right")
+                                }
+                                .accessibilityIdentifier("writeInstrumentNFCButton")
+                            }
+                        }
+                        Button(role: .destructive) {
+                            Task { await deleteInstrument() }
+                        } label: {
+                            Label("Delete Instrument", systemImage: "trash")
+                        }
+                        .accessibilityIdentifier("deleteInstrumentButton")
+                    } label: {
+                        Label("More", systemImage: "ellipsis.circle")
+                    }
+                    .disabled(isDeleting)
+                }
             }
         }
         .sheet(isPresented: $isShowingBookingSheet) {

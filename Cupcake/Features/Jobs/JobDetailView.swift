@@ -42,6 +42,7 @@ struct JobDetailView: View {
     @Query private var metadataColumns: [CachedMetadataColumn]
     @Query private var jobAnnotations: [CachedInstrumentJobAnnotation]
     @Query private var instrumentUsages: [CachedInstrumentUsage]
+    @Query private var instruments: [CachedInstrument]
 
     @State private var isSubmitting = false
     @State private var errorMessage: String?
@@ -75,14 +76,19 @@ struct JobDetailView: View {
 
     private var isProjectMissing: Bool {
         guard let projectClientID = job?.projectClientID else { return false }
-        return !projects.contains(where: { $0.clientID == projectClientID })
+        guard let project = projects.first(where: { $0.clientID == projectClientID }) else { return true }
+        return project.isMissing
     }
 
     @ViewBuilder
     private var projectRow: some View {
         if isProjectMissing {
             LabeledContent("Project") {
-                MissingResourceBadge(kind: "Project")
+                MissingResourceBadge(
+                    kind: "Project",
+                    name: jobProject?.projectName,
+                    lookups: jobProject?.serverID.map { [(type: "project", id: $0)] } ?? []
+                )
             }
         } else {
             LabeledContent("Project", value: projectName ?? "No Project")
@@ -150,6 +156,15 @@ struct JobDetailView: View {
             .sorted { $0.order < $1.order }
     }
 
+    private var jobInstrument: CachedInstrument? {
+        guard let instrumentServerID = job?.instrumentServerID else { return nil }
+        return instruments.first(where: { $0.serverID == instrumentServerID })
+    }
+
+    private func isInstrumentMissing(serverID: Int64) -> Bool {
+        instruments.first(where: { $0.serverID == serverID })?.isMissing == true
+    }
+
     private func instrumentUsage(for annotation: CachedInstrumentJobAnnotation) -> CachedInstrumentUsage? {
         guard let usageServerID = annotation.instrumentUsageServerID else { return nil }
         return instrumentUsages.first(where: { $0.serverID == usageServerID })
@@ -165,22 +180,44 @@ struct JobDetailView: View {
                     LabeledContent("Type", value: job.jobType.capitalized)
                     LabeledContent("Status", value: job.status.capitalized)
                     if job.serverID == nil || appSession.isAuthenticated {
+                        if isProjectMissing {
+                            projectRow
+                        }
                         Menu {
                             Button("No Project") {
                                 Task { await assignProject(nil, to: job) }
                             }
-                            ForEach(projects.filter { job.serverID == nil || $0.serverID != nil }) { project in
+                            ForEach(projects.filter { !$0.isMissing && (job.serverID == nil || $0.serverID != nil) }) { project in
                                 Button(project.projectName) {
                                     Task { await assignProject(project, to: job) }
                                 }
                             }
                         } label: {
-                            projectRow
+                            if isProjectMissing {
+                                LabeledContent("Relink Project", value: "Choose")
+                            } else {
+                                projectRow
+                            }
                         }
                         .disabled(isSavingProject)
                         .accessibilityIdentifier("jobProjectPicker")
                     } else {
                         projectRow
+                    }
+                    if let instrument = jobInstrument {
+                        if instrument.isMissing {
+                            LabeledContent("Instrument") {
+                                MissingResourceBadge(
+                                    kind: "Instrument",
+                                    name: instrument.instrumentName,
+                                    lookups: [(type: "instrument", id: instrument.serverID)]
+                                )
+                            }
+                            .accessibilityIdentifier("jobInstrumentMissing")
+                        } else {
+                            LabeledContent("Instrument", value: instrument.instrumentName)
+                                .accessibilityIdentifier("jobInstrumentRow")
+                        }
                     }
                     if job.serverID == nil {
                         Text("Pending sync")
@@ -334,7 +371,15 @@ struct JobDetailView: View {
                     ForEach(bookingAnnotations) { annotation in
                         VStack(alignment: .leading, spacing: 2) {
                             if let usage = instrumentUsage(for: annotation) {
-                                Text(usage.instrumentName)
+                                if isInstrumentMissing(serverID: usage.instrumentServerID) {
+                                    MissingResourceBadge(
+                                        kind: "Instrument",
+                                        name: usage.instrumentName,
+                                        lookups: [(type: "instrument", id: usage.instrumentServerID)]
+                                    )
+                                } else {
+                                    Text(usage.instrumentName)
+                                }
                                 Text(HumanReadableTime.format(usage.timeStarted) ?? "")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)

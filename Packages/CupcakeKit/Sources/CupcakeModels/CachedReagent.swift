@@ -9,6 +9,7 @@ public final class CachedReagent {
     public var unit: String
     public var createdAt: Date
     public var updatedAt: Date
+    public var missingSince: Date? = nil
 
     public init(
         clientID: UUID = UUID(),

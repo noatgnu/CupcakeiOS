@@ -248,6 +248,45 @@ final class CupcakeOfflineFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testMissingRecordsShowBadgesAndLeaveLists() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-seed-missing-resources"]
+        app.launch()
+
+        let continueOfflineButton = app.buttons["continueOfflineButton"]
+        XCTAssertTrue(continueOfflineButton.waitForExistence(timeout: 5))
+        continueOfflineButton.press()
+
+        tapTab("Inventory", in: app)
+        let shelfRow = app.buttons["storageLocationRow_Missing Test Shelf"]
+        XCTAssertTrue(shelfRow.waitForExistence(timeout: 5))
+        shelfRow.press()
+        XCTAssertTrue(elementContaining("Available Buffer", in: app).waitForExistence(timeout: 5))
+        let deletedStock = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Deleted Trypsin")).firstMatch
+        XCTAssertFalse(deletedStock.exists, "A stored reagent the server no longer has should not be listed")
+
+        navigateBack(in: app)
+        tapTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_Missing references job").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(elementContaining("Archived Proteomics Study · Missing", in: app).waitForExistence(timeout: 5), "The job list should mark the deleted project")
+        jobRow.press()
+        XCTAssertTrue(
+            elementContaining("Archived Proteomics Study · Missing", in: app).waitForExistence(timeout: 5),
+            "The job's deleted project should keep its name with a Missing badge"
+        )
+        XCTAssertTrue(
+            elementContaining("Retired Q Exactive · Missing", in: app).waitForExistence(timeout: 5),
+            "The job's deleted instrument should keep its name with a Missing badge"
+        )
+
+        navigateBack(in: app)
+        tapToolbarButton("projectsLink", label: "Projects", in: app)
+        XCTAssertTrue(app.navigationBars["Projects"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Archived Proteomics Study"].exists, "A deleted project should not be offered in the Projects list")
+    }
+
+    @MainActor
     func testCreateJobOffline() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state"]

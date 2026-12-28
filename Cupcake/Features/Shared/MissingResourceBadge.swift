@@ -27,7 +27,23 @@ struct MissingResourceBadge: View {
         Button {
             isShowingExplanation = true
         } label: {
-            Label(title, systemImage: "questionmark.square.dashed")
+            Label {
+                HStack(spacing: 4) {
+                    if let name, !name.isEmpty {
+                        Text(name)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text("· Missing")
+                            .lineLimit(1)
+                            .fixedSize()
+                    } else {
+                        Text(title)
+                            .lineLimit(1)
+                    }
+                }
+            } icon: {
+                Image(systemName: "questionmark.square.dashed")
+            }
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8)
@@ -40,6 +56,10 @@ struct MissingResourceBadge: View {
         .accessibilityIdentifier("missingResourceBadge")
         .popover(isPresented: $isShowingExplanation) {
             VStack(alignment: .leading, spacing: 8) {
+                if let name, !name.isEmpty {
+                    Text(name)
+                        .font(.headline)
+                }
                 ForEach(Array(deletions.enumerated()), id: \.offset) { _, deletion in
                     Text(Self.deletionSentence(deletion))
                         .font(.callout.weight(.medium))

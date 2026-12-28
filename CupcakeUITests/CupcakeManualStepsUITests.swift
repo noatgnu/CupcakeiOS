@@ -183,6 +183,31 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureMissingRecordManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-seed-missing-resources"]
+        app.launch()
+        let offline = app.buttons["continueOfflineButton"]
+        XCTAssertTrue(offline.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(offline)
+        openTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_Missing references job").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(jobRow)
+        let instrumentBadge = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Retired Q Exactive · Missing")).firstMatch
+        XCTAssertTrue(instrumentBadge.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "missing-record-badge",
+            caption: "A deleted project and instrument keep their names with a Missing badge. Tap the badge to see why.",
+            in: app
+        )
+        waitUntilHittableAndTap(instrumentBadge)
+        XCTAssertTrue(findStaticText(containing: "no longer available to you", in: app).waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testCaptureNotebookView() throws {
         let lineup = UIDevice.current.userInterfaceIdiom == .pad ? "gui-ipados" : "steps-ios"
         let app = XCUIApplication()

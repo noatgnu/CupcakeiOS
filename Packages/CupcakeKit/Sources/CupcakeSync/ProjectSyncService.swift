@@ -20,9 +20,23 @@ public actor ProjectSyncService {
 
     public func refetchAll() async throws {
         guard let token = deviceToken() else { return }
-        try await apiClient.fetchAllPages(path: "projects/", authorizationHeader: "DeviceToken \(token)") { (dtos: [ProjectDTO]) in
+        let authorization = "DeviceToken \(token)"
+        let seen = SeenServerIDs()
+        let store = store
+        try await apiClient.fetchAllPages(path: "projects/", authorizationHeader: authorization) { (dtos: [ProjectDTO]) in
+            try await store.upsert(dtos)
+            await seen.insert(dtos.map(\.id))
+        }
+        let candidates = try await store.unseenServerIDs(CachedProject.self, seen: seen.values)
+        let missing = try await MissingResourceSweep.confirmMissing(
+            candidates: candidates,
+            path: "projects/",
+            apiClient: apiClient,
+            authorizationHeader: authorization
+        ) { (dtos: [ProjectDTO]) in
             try await store.upsert(dtos)
         }
+        try await store.markMissing(CachedProject.self, serverIDs: missing)
     }
 
     @discardableResult
@@ -95,6 +109,7 @@ actor ProjectStore {
             project.projectName = dto.projectName
             project.projectDescription = dto.projectDescription
             project.updatedAt = Date.parsedISO8601(dto.updatedAt, fallback: project.updatedAt)
+            project.missingSince = nil
         }
         try modelContext.save()
     }

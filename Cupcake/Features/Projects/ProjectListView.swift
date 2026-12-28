@@ -6,7 +6,7 @@ import SwiftUI
 
 struct ProjectListView: View {
     @Environment(AppSession.self) private var appSession
-    @Query(sort: \CachedProject.createdAt, order: .reverse) private var projects: [CachedProject]
+    @Query(filter: #Predicate<CachedProject> { $0.missingSince == nil }, sort: \CachedProject.createdAt, order: .reverse) private var projects: [CachedProject]
     @State private var isShowingNewProjectSheet = false
     @State private var isShowingEditProjectSheet = false
     @State private var selectedProjectID: UUID?

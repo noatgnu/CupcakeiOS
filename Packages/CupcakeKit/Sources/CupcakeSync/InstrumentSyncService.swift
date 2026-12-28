@@ -20,9 +20,23 @@ public actor InstrumentSyncService {
 
     public func refetchInstruments() async throws {
         guard let token = deviceToken() else { return }
-        try await apiClient.fetchAllPages(path: "instruments/", authorizationHeader: "DeviceToken \(token)") { (dtos: [InstrumentDTO]) in
+        let authorization = "DeviceToken \(token)"
+        let seen = SeenServerIDs()
+        let store = store
+        try await apiClient.fetchAllPages(path: "instruments/", authorizationHeader: authorization) { (dtos: [InstrumentDTO]) in
+            try await store.upsertInstruments(dtos)
+            await seen.insert(dtos.map(\.id))
+        }
+        let candidates = try await store.unseenServerIDs(CachedInstrument.self, seen: seen.values)
+        let missing = try await MissingResourceSweep.confirmMissing(
+            candidates: candidates,
+            path: "instruments/",
+            apiClient: apiClient,
+            authorizationHeader: authorization
+        ) { (dtos: [InstrumentDTO]) in
             try await store.upsertInstruments(dtos)
         }
+        try await store.markMissing(CachedInstrument.self, serverIDs: missing)
     }
 
     public func refetchInstrumentUsage() async throws {
@@ -160,6 +174,7 @@ actor InstrumentStore {
             instrument.ownerServerID = dto.user
             instrument.isVaulted = dto.isVaulted
             instrument.updatedAt = Date.parsedISO8601(dto.updatedAt, fallback: instrument.updatedAt)
+            instrument.missingSince = nil
         }
         try modelContext.save()
     }

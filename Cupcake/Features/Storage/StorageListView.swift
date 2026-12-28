@@ -83,6 +83,7 @@ struct StorageListView<SectionPicker: View>: View {
         let scopeIDs = activeLocationScopeIDs
         let query = reagentSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return allStoredReagents
+            .filter { !$0.isMissing }
             .filter { reagent in
                 guard let locID = reagent.storageObjectServerID else { return currentLocationID == nil }
                 return scopeIDs.contains(locID)

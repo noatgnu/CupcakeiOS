@@ -11,6 +11,7 @@ public final class CachedProtocol {
     public var isLocallyAuthored: Bool
     public var createdAt: Date
     public var updatedAt: Date
+    public var missingSince: Date? = nil
     public var ownerServerID: Int64?
     public var editorServerIDs: [Int64]
     public var viewerServerIDs: [Int64]

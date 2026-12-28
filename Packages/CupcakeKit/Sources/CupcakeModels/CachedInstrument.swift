@@ -15,6 +15,7 @@ public final class CachedInstrument {
     public var isVaulted: Bool
     public var createdAt: Date
     public var updatedAt: Date
+    public var missingSince: Date? = nil
 
     public init(
         serverID: Int64,

@@ -11,7 +11,7 @@ struct BindBarcodeToReagentSheet: View {
     @Environment(AppSession.self) private var appSession
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query private var storedReagents: [CachedStoredReagent]
+    @Query(filter: #Predicate<CachedStoredReagent> { $0.missingSince == nil }) private var storedReagents: [CachedStoredReagent]
 
     @State private var searchText = ""
     @State private var isSaving = false

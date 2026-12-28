@@ -39,7 +39,9 @@ struct SessionListView: View {
 
     private func protocolTitles(for session: CachedSession) -> [String] {
         session.protocolClientIDs.compactMap { clientID in
-            allProtocols.first(where: { $0.clientID == clientID })?.protocolTitle
+            allProtocols.first(where: { $0.clientID == clientID }).map { cachedProtocol in
+                cachedProtocol.isMissing ? "\(cachedProtocol.protocolTitle) · Missing" : cachedProtocol.protocolTitle
+            }
         }
     }
 

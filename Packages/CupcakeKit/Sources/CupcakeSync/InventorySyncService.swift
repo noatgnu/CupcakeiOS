@@ -25,15 +25,45 @@ public actor InventorySyncService {
     }
 
     public func refetchReagents() async throws {
-        try await refetchAllPages(path: "reagents/") { (dtos: [ReagentDTO]) in
+        guard let token = deviceToken() else { return }
+        let authorization = "DeviceToken \(token)"
+        let seen = SeenServerIDs()
+        let store = store
+        try await apiClient.fetchAllPages(path: "reagents/", authorizationHeader: authorization) { (dtos: [ReagentDTO]) in
+            try await store.upsertReagents(dtos)
+            await seen.insert(dtos.map(\.id))
+        }
+        let candidates = try await store.unseenServerIDs(CachedReagent.self, seen: seen.values)
+        let missing = try await MissingResourceSweep.confirmMissing(
+            candidates: candidates,
+            path: "reagents/",
+            apiClient: apiClient,
+            authorizationHeader: authorization
+        ) { (dtos: [ReagentDTO]) in
             try await store.upsertReagents(dtos)
         }
+        try await store.markMissing(CachedReagent.self, serverIDs: missing)
     }
 
     public func refetchStoredReagents() async throws {
-        try await refetchAllPages(path: "stored-reagents/") { (dtos: [StoredReagentDTO]) in
+        guard let token = deviceToken() else { return }
+        let authorization = "DeviceToken \(token)"
+        let seen = SeenServerIDs()
+        let store = store
+        try await apiClient.fetchAllPages(path: "stored-reagents/", authorizationHeader: authorization) { (dtos: [StoredReagentDTO]) in
+            try await store.upsertStoredReagents(dtos)
+            await seen.insert(dtos.map(\.id))
+        }
+        let candidates = try await store.unseenServerIDs(CachedStoredReagent.self, seen: seen.values)
+        let missing = try await MissingResourceSweep.confirmMissing(
+            candidates: candidates,
+            path: "stored-reagents/",
+            apiClient: apiClient,
+            authorizationHeader: authorization
+        ) { (dtos: [StoredReagentDTO]) in
             try await store.upsertStoredReagents(dtos)
         }
+        try await store.markMissing(CachedStoredReagent.self, serverIDs: missing)
     }
 
     public func searchStoredReagentsWithMolecularWeight(search: String) async throws -> [StoredReagentDTO] {
@@ -384,6 +414,7 @@ actor InventoryStore {
             reagent.name = dto.name
             reagent.unit = dto.unit
             reagent.updatedAt = Date.parsedISO8601(dto.updatedAt, fallback: reagent.updatedAt)
+            reagent.missingSince = nil
         }
         try modelContext.save()
     }
@@ -441,6 +472,7 @@ actor InventoryStore {
             storedReagent.pngBase64 = dto.pngBase64
             storedReagent.metadataTableServerID = dto.metadataTableId
             storedReagent.updatedAt = Date.parsedISO8601(dto.updatedAt, fallback: storedReagent.updatedAt)
+            storedReagent.missingSince = nil
         }
         try modelContext.save()
     }

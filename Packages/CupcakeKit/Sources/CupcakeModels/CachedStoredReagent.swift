@@ -27,6 +27,7 @@ public final class CachedStoredReagent {
     public var metadataTableServerID: Int64?
     public var createdAt: Date
     public var updatedAt: Date
+    public var missingSince: Date? = nil
 
     public init(
         clientID: UUID = UUID(),

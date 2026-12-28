@@ -681,4 +681,127 @@ enum CupcakeNotebookFrozenModels {
 
         init() {}
     }
+
+    enum V9 {
+        @Model
+        final class CachedProtocol {
+            @Attribute(.unique) var clientID: UUID = UUID()
+            var serverID: Int64? = nil
+            var protocolTitle: String = ""
+            var protocolDescription: String? = nil
+            var enabled: Bool = false
+            var isLocallyAuthored: Bool = false
+            var createdAt: Date = Date(timeIntervalSince1970: 0)
+            var updatedAt: Date = Date(timeIntervalSince1970: 0)
+            var missingSince: Date? = nil
+            var ownerServerID: Int64? = nil
+            var editorServerIDs: [Int64] = []
+            var viewerServerIDs: [Int64] = []
+            @Relationship(deleteRule: .cascade, inverse: \CachedProtocolSection.protocolModel)
+            var sections: [CachedProtocolSection] = []
+
+            init() {}
+        }
+
+        @Model
+        final class CachedProtocolSection {
+            @Attribute(.unique) var clientID: UUID = UUID()
+            var serverID: Int64? = nil
+            var sectionDescription: String? = nil
+            var order: Int = 0
+            var sectionDuration: Int? = nil
+            var protocolModel: CachedProtocol? = nil
+            @Relationship(deleteRule: .cascade, inverse: \CachedProtocolStep.section)
+            var steps: [CachedProtocolStep] = []
+
+            init() {}
+        }
+
+        @Model
+        final class CachedProtocolStep {
+            @Attribute(.unique) var clientID: UUID = UUID()
+            var serverID: Int64? = nil
+            var stepDescription: String = ""
+            var order: Int = 0
+            var stepDuration: Int? = nil
+            var section: CachedProtocolSection? = nil
+            init() {}
+        }
+
+        @Model
+        final class CachedReagent {
+            @Attribute(.unique) var clientID: UUID = UUID()
+            var serverID: Int64? = nil
+            var name: String = ""
+            var unit: String = ""
+            var createdAt: Date = Date(timeIntervalSince1970: 0)
+            var updatedAt: Date = Date(timeIntervalSince1970: 0)
+            var missingSince: Date? = nil
+
+            init() {}
+        }
+
+        @Model
+        final class CachedStoredReagent {
+            @Attribute(.unique) var clientID: UUID = UUID()
+            var serverID: Int64? = nil
+            var reagentServerID: Int64? = nil
+            var reagentClientID: UUID? = nil
+            var reagentName: String? = nil
+            var reagentUnit: String? = nil
+            var storageObjectServerID: Int64? = nil
+            var storageObjectName: String? = nil
+            var quantity: Double = 0
+            var currentQuantity: Double = 0
+            var barcode: String? = nil
+            var expirationDate: String? = nil
+            var lowStockThreshold: Double? = nil
+            var molecularWeight: Double? = nil
+            var notes: String? = nil
+            var shareable: Bool = false
+            var accessAll: Bool = false
+            var accessUsers: [Int64] = []
+            var accessLabGroups: [Int64] = []
+            var notifyOnLowStock: Bool = false
+            var pngBase64: String? = nil
+            var metadataTableServerID: Int64? = nil
+            var createdAt: Date = Date(timeIntervalSince1970: 0)
+            var updatedAt: Date = Date(timeIntervalSince1970: 0)
+            var missingSince: Date? = nil
+
+            init() {}
+        }
+
+        @Model
+        final class CachedInstrument {
+            @Attribute(.unique) var serverID: Int64 = 0
+            var instrumentName: String = ""
+            var instrumentDescription: String? = nil
+            var enabled: Bool = false
+            var acceptsBookings: Bool = false
+            var allowOverlappingBookings: Bool = false
+            var maintenanceOverdue: Bool = false
+            var metadataTableServerID: Int64? = nil
+            var ownerServerID: Int64? = nil
+            var isVaulted: Bool = false
+            var createdAt: Date = Date(timeIntervalSince1970: 0)
+            var updatedAt: Date = Date(timeIntervalSince1970: 0)
+            var missingSince: Date? = nil
+
+            init() {}
+        }
+
+        @Model
+        final class CachedProject {
+            @Attribute(.unique) var clientID: UUID = UUID()
+            var serverID: Int64? = nil
+            var projectName: String = ""
+            var projectDescription: String? = nil
+            var createdAt: Date = Date(timeIntervalSince1970: 0)
+            var updatedAt: Date = Date(timeIntervalSince1970: 0)
+            var missingSince: Date? = nil
+
+            init() {}
+        }
+    }
 }

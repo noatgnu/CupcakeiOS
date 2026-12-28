@@ -8,7 +8,7 @@ struct NewJobSheet: View {
     @Environment(AppSession.self) private var appSession
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \CachedProject.createdAt, order: .reverse) private var projects: [CachedProject]
+    @Query(filter: #Predicate<CachedProject> { $0.missingSince == nil }, sort: \CachedProject.createdAt, order: .reverse) private var projects: [CachedProject]
 
     @State private var jobName = ""
     @State private var jobType = "analysis"

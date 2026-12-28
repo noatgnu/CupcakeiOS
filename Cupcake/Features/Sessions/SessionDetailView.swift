@@ -197,6 +197,7 @@ struct SessionDetailView: View {
     @Query private var allTimeKeepers: [CachedTimeKeeper]
     @Query private var allSteps: [CachedProtocolStep]
     @Query private var allProtocols: [CachedProtocol]
+    @Query private var allInstruments: [CachedInstrument]
 
     @State private var annotationTargetStep: CachedProtocolStep?
     @State private var isShowingSessionAnnotationSheet = false
@@ -268,10 +269,21 @@ struct SessionDetailView: View {
             .sorted { $0.createdAt > $1.createdAt }
     }
 
+    private var flaggedSessionProtocols: [CachedProtocol] {
+        guard let currentSession else { return [] }
+        let clientIDs = Set(currentSession.protocolClientIDs)
+        let serverIDs = Set(currentSession.protocolServerIDs)
+        return allProtocols.filter { cachedProtocol in
+            cachedProtocol.isMissing
+                && (clientIDs.contains(cachedProtocol.clientID) || cachedProtocol.serverID.map(serverIDs.contains) == true)
+        }
+    }
+
     private var missingProtocolServerIDs: [Int64] {
         guard let currentSession else { return [] }
         let knownServerIDs = Set(allProtocols.compactMap(\.serverID))
-        return currentSession.protocolServerIDs.filter { !knownServerIDs.contains($0) }
+        let uncached = currentSession.protocolServerIDs.filter { !knownServerIDs.contains($0) }
+        return uncached + flaggedSessionProtocols.compactMap(\.serverID)
     }
 
     private var missingProtocolCount: Int {
@@ -280,7 +292,14 @@ struct SessionDetailView: View {
         let knownServerIDs = Set(allProtocols.compactMap(\.serverID))
         let missingByClientID = currentSession.protocolClientIDs.filter { !knownClientIDs.contains($0) }.count
         let missingByServerID = currentSession.protocolServerIDs.filter { !knownServerIDs.contains($0) }.count
-        return max(missingByClientID, missingByServerID)
+        return max(missingByClientID, missingByServerID) + flaggedSessionProtocols.count
+    }
+
+    private var missingProtocolBadgeName: String {
+        if missingProtocolCount == 1, let flagged = flaggedSessionProtocols.first {
+            return flagged.protocolTitle
+        }
+        return missingProtocolCount == 1 ? "1 protocol" : "\(missingProtocolCount) protocols"
     }
 
     private var sessionServerID: Int64? {
@@ -367,7 +386,7 @@ struct SessionDetailView: View {
         allStepReagents
             .filter { $0.stepClientID == step.clientID }
             .compactMap { stepReagent in
-                guard let reagent = allReagents.first(where: { $0.clientID == stepReagent.reagentClientID }) else { return nil }
+                guard let reagent = allReagents.first(where: { $0.clientID == stepReagent.reagentClientID }), !reagent.isMissing else { return nil }
                 return (stepReagent, reagent)
             }
     }
@@ -376,7 +395,15 @@ struct SessionDetailView: View {
     private func bookingAnnotationRow(_ annotation: CachedStepAnnotation) -> some View {
         if let usage = instrumentUsage(for: annotation) {
             VStack(alignment: .leading, spacing: 2) {
-                Label(usage.instrumentName, systemImage: "wrench.and.screwdriver")
+                if allInstruments.first(where: { $0.serverID == usage.instrumentServerID })?.isMissing == true {
+                    MissingResourceBadge(
+                        kind: "Instrument",
+                        name: usage.instrumentName,
+                        lookups: [(type: "instrument", id: usage.instrumentServerID)]
+                    )
+                } else {
+                    Label(usage.instrumentName, systemImage: "wrench.and.screwdriver")
+                }
                 Text(HumanReadableTime.formatAbsolute(usage.timeStarted) ?? "")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -521,7 +548,7 @@ struct SessionDetailView: View {
             if focusedStepClientID == nil, missingProtocolCount > 0 {
                 MissingResourceBadge(
                     kind: "Protocol",
-                    name: missingProtocolCount == 1 ? "1 protocol" : "\(missingProtocolCount) protocols",
+                    name: missingProtocolBadgeName,
                     detail: "This session used \(missingProtocolCount == 1 ? "a protocol that is" : "protocols that are") no longer available to you. They may have been deleted, or you may no longer have access to them. Notes already in this session are kept.",
                     lookups: missingProtocolServerIDs.map { (type: "protocol", id: $0) }
                 )

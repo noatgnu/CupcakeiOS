@@ -7,7 +7,7 @@ import SwiftUI
 struct BookInstrumentForJobSheet: View {
     @Environment(AppSession.self) private var appSession
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \CachedInstrument.createdAt, order: .reverse) private var instruments: [CachedInstrument]
+    @Query(filter: #Predicate<CachedInstrument> { $0.missingSince == nil }, sort: \CachedInstrument.createdAt, order: .reverse) private var instruments: [CachedInstrument]
 
     let jobClientID: UUID
     let jobServerID: Int64
