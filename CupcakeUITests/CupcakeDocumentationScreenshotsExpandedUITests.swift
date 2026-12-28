@@ -122,7 +122,18 @@ final class CupcakeDocumentationScreenshotsExpandedUITests: XCTestCase {
 
             waitUntilHittableAndTap(exportMenu)
             Thread.sleep(forTimeInterval: 0.3)
-            captureScreenshot(name: "jobs-metadata-export", caption: "Exporting a metadata table as Excel or SDRF.", wholeScreen: true, in: app)
+            let annotationToggle = app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier == %@ OR label == %@", "includeAnnotationToolToggle", "Name Cupcake in the SDRF")
+            ).firstMatch
+            XCTAssertTrue(annotationToggle.waitForExistence(timeout: 5), "The export menu should offer Name Cupcake in the SDRF")
+            waitUntilHittableAndTap(annotationToggle)
+            Thread.sleep(forTimeInterval: 0.6)
+            if !annotationToggle.exists {
+                waitUntilHittableAndTap(exportMenu)
+                XCTAssertTrue(annotationToggle.waitForExistence(timeout: 5))
+            }
+            Thread.sleep(forTimeInterval: 0.4)
+            captureScreenshot(name: "jobs-metadata-export", caption: "Exporting a metadata table as Excel or SDRF, with the app named in the SDRF file.", wholeScreen: true, in: app)
             #if os(macOS)
             app.typeKey(.escape, modifierFlags: [])
             #else

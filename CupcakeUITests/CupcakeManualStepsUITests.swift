@@ -1350,6 +1350,47 @@ final class CupcakeManualStepsUITests: XCTestCase {
                 : "The submitter sees the staff-only columns but cannot edit them. Every other column stays editable.",
             in: app
         )
+        if asStaff {
+            captureImportScopeAndExportMenus(app: app)
+        }
+    }
+
+    @MainActor
+    private func captureImportScopeAndExportMenus(app: XCUIApplication) {
+        let importMenu = app.descendants(matching: .any).matching(identifier: "importMenu").firstMatch
+        XCTAssertTrue(importMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(importMenu)
+        XCTAssertTrue(app.buttons["Staff Columns Only"].firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "staff-columns-06-import-scope",
+            caption: "Core staff choose under Columns to Import whether an import fills all columns or only the submitter columns.",
+            in: app
+        )
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        Thread.sleep(forTimeInterval: 0.6)
+
+        let exportMenu = app.descendants(matching: .any).matching(identifier: "exportMenu").firstMatch
+        XCTAssertTrue(exportMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(exportMenu)
+        let annotationToggle = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "includeAnnotationToolToggle", "Name Cupcake in the SDRF")).firstMatch
+        XCTAssertTrue(annotationToggle.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(annotationToggle)
+        Thread.sleep(forTimeInterval: 0.6)
+        if !annotationToggle.exists {
+            waitUntilHittableAndTap(exportMenu)
+            XCTAssertTrue(annotationToggle.waitForExistence(timeout: 5))
+        }
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-ios",
+            name: "job-08-export-menu",
+            caption: "Exporting the metadata table as an Excel spreadsheet or SDRF file, with the app named in the SDRF file.",
+            in: app
+        )
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        Thread.sleep(forTimeInterval: 0.4)
     }
 
     @MainActor

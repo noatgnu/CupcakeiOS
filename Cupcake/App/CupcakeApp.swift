@@ -37,6 +37,7 @@ struct CupcakeApp: App {
             UserDefaults.standard.removeObject(forKey: BenchInputKeys.largerTapTargets)
             UserDefaults.standard.removeObject(forKey: BenchInputKeys.focusModeEnabled)
             UserDefaults.standard.removeObject(forKey: BenchChecklistKeys.progressData)
+            UserDefaults.standard.removeObject(forKey: SDRFAnnotationTool.preferenceKey)
             BenchChecklistStore.shared.reload()
         }
         OnDeviceTranscriptionQueue.shared.registerBackgroundTask()

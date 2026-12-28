@@ -727,8 +727,54 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
             window: tableWindow,
             in: app
         )
+        if asStaff {
+            captureImportScopeAndExportMenus(lineup: lineup, tableWindow: tableWindow, in: app)
+        }
         tableWindow.typeKey("w", modifierFlags: .command)
         Thread.sleep(forTimeInterval: 0.6)
+    }
+
+    @MainActor
+    private func captureImportScopeAndExportMenus(lineup: String, tableWindow: XCUIElement, in app: XCUIApplication) {
+        let importMenu = tableWindow.descendants(matching: .any).matching(identifier: "importMenu").firstMatch
+        XCTAssertTrue(importMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(importMenu)
+        let scopeItem = firstExisting(app.menuItems["importScopePicker"], app.menuItems["Columns to Import"])
+        XCTAssertTrue(scopeItem.waitForExistence(timeout: 5))
+        scopeItem.hover()
+        Thread.sleep(forTimeInterval: 0.8)
+        captureScreenshot(
+            lineup: lineup,
+            name: "staff-columns-06-import-scope",
+            caption: "Core staff choose under Columns to Import whether an import fills all columns or only the submitter columns.",
+            window: tableWindow,
+            includingOpenMenus: true,
+            in: app
+        )
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 0.4)
+
+        let exportMenu = tableWindow.descendants(matching: .any).matching(identifier: "exportMenu").firstMatch
+        XCTAssertTrue(exportMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(exportMenu)
+        let annotationToggle = firstExisting(app.menuItems["includeAnnotationToolToggle"], app.menuItems["Name Cupcake in the SDRF"])
+        XCTAssertTrue(annotationToggle.waitForExistence(timeout: 5))
+        annotationToggle.click()
+        Thread.sleep(forTimeInterval: 0.4)
+        waitUntilHittableAndTap(exportMenu)
+        XCTAssertTrue(annotationToggle.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.4)
+        captureScreenshot(
+            lineup: lineup,
+            name: "job-08-export-menu",
+            caption: "Exporting the metadata table as an SDRF file or Excel spreadsheet, with the app named in the SDRF file.",
+            window: tableWindow,
+            includingOpenMenus: true,
+            in: app
+        )
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 0.4)
     }
 
     @MainActor
@@ -2351,20 +2397,47 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
-    private func captureScreenshot(lineup: String, name: String, caption: String, window: XCUIElement? = nil, in app: XCUIApplication) {
+    private func captureScreenshot(
+        lineup: String, name: String, caption: String, window: XCUIElement? = nil, includingOpenMenus: Bool = false,
+        in app: XCUIApplication
+    ) {
         let okButton = firstExisting(app.alerts.buttons["OK"], app.sheets.buttons["OK"])
         if okButton.exists {
             okButton.click()
             Thread.sleep(forTimeInterval: 0.4)
         }
         let targetWindow = window ?? app.windows.firstMatch
-        let screenshot = targetWindow.exists ? targetWindow.screenshot() : XCUIScreen.main.screenshot()
         let attachmentName = "\(lineup)--\(name)"
-        let attachment = XCTAttachment(screenshot: screenshot)
+        let attachment: XCTAttachment
+        if includingOpenMenus, targetWindow.exists, let image = windowWithOpenMenusImage(targetWindow, in: app) {
+            attachment = XCTAttachment(image: image)
+        } else {
+            let screenshot = targetWindow.exists ? targetWindow.screenshot() : XCUIScreen.main.screenshot()
+            attachment = XCTAttachment(screenshot: screenshot)
+        }
         attachment.name = attachmentName
         attachment.lifetime = .keepAlways
         add(attachment)
         captions[attachmentName] = ManualShotEntry(lineup: lineup, name: name, caption: caption)
+    }
+
+    @MainActor
+    private func windowWithOpenMenusImage(_ window: XCUIElement, in app: XCUIApplication) -> NSImage? {
+        let menuFrames = app.menus.allElementsBoundByIndex.filter(\.exists).map(\.frame).filter { !$0.isEmpty }
+        let windowFrame = window.frame
+        let menuBounds = menuFrames.reduce(CGRect.null) { $0.union($1) }
+        let region = menuBounds.isNull ? windowFrame : CGRect(
+            x: windowFrame.minX, y: windowFrame.minY,
+            width: max(windowFrame.maxX, menuBounds.maxX) - windowFrame.minX,
+            height: menuBounds.maxY - windowFrame.minY + 16
+        )
+        let full = XCUIScreen.main.screenshot().image
+        guard let cgImage = full.cgImage(forProposedRect: nil, context: nil, hints: nil), let screen = NSScreen.main else { return nil }
+        let scale = CGFloat(cgImage.width) / screen.frame.width
+        let pixels = CGRect(x: region.minX * scale, y: region.minY * scale, width: region.width * scale, height: region.height * scale)
+            .intersection(CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height))
+        guard let cropped = cgImage.cropping(to: pixels.integral) else { return nil }
+        return NSImage(cgImage: cropped, size: NSSize(width: pixels.width / scale, height: pixels.height / scale))
     }
 
     @MainActor
