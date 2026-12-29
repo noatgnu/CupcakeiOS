@@ -12,6 +12,7 @@ struct TableTemplateDetailView: View {
     @State private var columns: [MetadataColumnDTO]
     @State private var isLoadingColumns = false
     @State private var editingTemplateSnapshot: MetadataTableTemplateDTO?
+    @State private var isShowingReorderBySchema = false
 
     init(template: MetadataTableTemplateDTO, onSaved: @escaping (MetadataTableTemplateDTO) -> Void, onColumnCountChanged: @escaping (Int) -> Void = { _ in }) {
         self.template = template
@@ -75,6 +76,21 @@ struct TableTemplateDetailView: View {
                 }
                 .labelStyle(.iconOnly)
                 .accessibilityIdentifier("editTableTemplateButton")
+            }
+            ToolbarItem {
+                Button {
+                    isShowingReorderBySchema = true
+                } label: {
+                    Label("Reorder by Schema…", systemImage: "arrow.up.arrow.down")
+                }
+                .labelStyle(.iconOnly)
+                .help("Reorder by Schema")
+                .accessibilityIdentifier("reorderTemplateBySchemaButton")
+            }
+        }
+        .sheet(isPresented: $isShowingReorderBySchema) {
+            ReorderBySchemaSheet(target: .template(template.id)) {
+                await reloadColumns()
             }
         }
         .task(id: template.id) {

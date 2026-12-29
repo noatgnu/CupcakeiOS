@@ -13,6 +13,7 @@ struct AsyncTaskCenterView: View {
     @State private var downloadingTaskID: String?
     @State private var downloadedFileURL: URL?
     @State private var retryingTaskID: String?
+    @State private var reportTask: ValidationReportTarget?
     @State private var downloadQueue = DeviceDownloadQueue.shared
 
     private static let statusOptions = ["All", "QUEUED", "STARTED", "SUCCESS", "FAILURE", "CANCELLED"]
@@ -93,6 +94,9 @@ struct AsyncTaskCenterView: View {
             await listenForLiveUpdates()
         }
         .closableWindowToolbar(id: "async-task-center")
+        .sheet(item: $reportTask) { target in
+            TableValidationSheet(tableServerID: nil, taskID: target.id)
+        }
     }
 
     @ViewBuilder
@@ -131,7 +135,15 @@ struct AsyncTaskCenterView: View {
             } label: {
                 Label(task.isTerminal ? "Delete" : "Cancel", systemImage: task.isTerminal ? "trash" : "xmark.circle")
             }
-            if task.status == "SUCCESS" {
+            if task.status == "SUCCESS", task.isValidation {
+                Button {
+                    reportTask = ValidationReportTarget(id: task.id)
+                } label: {
+                    Label("View Report", systemImage: "checkmark.seal")
+                }
+                .tint(.blue)
+                .accessibilityIdentifier("viewValidationReport_\(task.id)")
+            } else if task.status == "SUCCESS" {
                 Button {
                     Task { await download(task) }
                 } label: {
@@ -165,7 +177,14 @@ struct AsyncTaskCenterView: View {
             } label: {
                 Label(task.isTerminal ? "Delete" : "Cancel", systemImage: task.isTerminal ? "trash" : "xmark.circle")
             }
-            if task.status == "SUCCESS" {
+            if task.status == "SUCCESS", task.isValidation {
+                Button {
+                    reportTask = ValidationReportTarget(id: task.id)
+                } label: {
+                    Label("View Report", systemImage: "checkmark.seal")
+                }
+                .accessibilityIdentifier("viewValidationReportMenuButton_\(task.id)")
+            } else if task.status == "SUCCESS" {
                 Button {
                     Task { await download(task) }
                 } label: {
@@ -185,7 +204,11 @@ struct AsyncTaskCenterView: View {
             Button(task.isTerminal ? "Delete" : "Cancel", role: .destructive) {
                 Task { await cancelOrDelete(task) }
             }
-            if task.status == "SUCCESS", downloadingTaskID == nil {
+            if task.status == "SUCCESS", task.isValidation {
+                Button("View Report") {
+                    reportTask = ValidationReportTarget(id: task.id)
+                }
+            } else if task.status == "SUCCESS", downloadingTaskID == nil {
                 Button("Download") {
                     Task { await download(task) }
                 }
@@ -304,4 +327,12 @@ struct AsyncTaskCenterView: View {
 private struct IdentifiableURL: Identifiable {
     let url: URL
     var id: String { url.absoluteString }
+}
+
+struct ValidationReportTarget: Identifiable, Hashable {
+    let id: String
+}
+
+extension AsyncTaskDTO {
+    var isValidation: Bool { taskType == "VALIDATE_TABLE" }
 }

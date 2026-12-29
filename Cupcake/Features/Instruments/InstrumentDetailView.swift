@@ -24,6 +24,12 @@ struct InstrumentDetailView: View {
     @State private var copiedLinkBanner = false
     @State private var isShowingQRLabelSheet = false
     @State private var isShowingBindNFCSheet = false
+    @State private var supportInformation: [SupportInformationDTO] = []
+    @State private var canManageAccess = false
+    @State private var supportDraft: EditingSupportDraft?
+    @State private var contactDraft: EditingContactDraft?
+    @State private var isShowingAccess = false
+    @State private var filesLog: CachedMaintenanceLog?
 
     private var instrument: CachedInstrument? {
         instruments.first(where: { $0.serverID == instrumentServerID })
@@ -118,6 +124,10 @@ struct InstrumentDetailView: View {
                             }
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            Button("Notes & Files") { filesLog = log }
+                                .buttonStyle(.borderless)
+                                .font(.callout)
+                                .accessibilityIdentifier("maintenanceLogFiles_\(log.serverID)")
                         }
                         .swipeActions(edge: .trailing) {
                             if log.status != "completed" {
@@ -137,6 +147,7 @@ struct InstrumentDetailView: View {
                             }
                         }
                         .accessibilityActions {
+                            Button("Notes and Files") { filesLog = log }
                             if log.status != "completed" {
                                 Button("Complete") {
                                     Task { await markComplete(log) }
@@ -146,6 +157,15 @@ struct InstrumentDetailView: View {
                     }
                 }
             }
+            InstrumentSupportSection(
+                supportInformation: supportInformation,
+                canEdit: appSession.isStaff,
+                onEdit: { supportDraft = EditingSupportDraft(draft: SupportInformationDraft($0)) },
+                onDelete: { info in Task { await deleteSupport(info) } },
+                onAddContact: { info, asVendor in contactDraft = EditingContactDraft(draft: ContactDraft(supportID: info.id, asVendor: asVendor)) },
+                onRemoveContact: { contact in Task { await removeContact(contact) } },
+                onAdd: { supportDraft = EditingSupportDraft(draft: SupportInformationDraft()) }
+            )
         }
         .navigationTitle(instrument?.instrumentName ?? "Instrument")
         .tutorialScreen("instrumentDetail:\(instrumentServerID)")
@@ -175,6 +195,14 @@ struct InstrumentDetailView: View {
                             Label("Edit Instrument", systemImage: "pencil")
                         }
                         .accessibilityIdentifier("editInstrumentButton")
+                        if canManageAccess {
+                            Button {
+                                isShowingAccess = true
+                            } label: {
+                                Label("Manage Access…", systemImage: "person.badge.key")
+                            }
+                            .accessibilityIdentifier("instrumentAccessButton")
+                        }
                         if let instrument {
                             Button {
                                 Task { await toggleEnabled(instrument) }
@@ -224,6 +252,7 @@ struct InstrumentDetailView: View {
                     } label: {
                         Label("More", systemImage: "ellipsis.circle")
                     }
+                    .accessibilityIdentifier("instrumentMoreMenu")
                     .disabled(isDeleting)
                 }
             }
@@ -279,6 +308,25 @@ struct InstrumentDetailView: View {
                 )
             }
         }
+        .sheet(item: $supportDraft) { editing in
+            SupportInformationEditSheet(draft: editing.draft) { draft in
+                await saveSupport(draft)
+            }
+        }
+        .sheet(item: $contactDraft) { editing in
+            ContactEditSheet(draft: editing.draft) { draft in
+                await saveContact(draft)
+            }
+        }
+        .sheet(isPresented: $isShowingAccess) {
+            InstrumentAccessView(instrumentServerID: instrumentServerID)
+        }
+        .sheet(item: $filesLog) { log in
+            MaintenanceLogFilesView(
+                maintenanceLogServerID: log.serverID,
+                title: log.maintenanceDescription?.isEmpty == false ? log.maintenanceDescription! : "Maintenance"
+            )
+        }
         .alert("Couldn't update instrument", isPresented: $isShowingError) {
             Button("OK") {}
         } message: {
@@ -287,6 +335,66 @@ struct InstrumentDetailView: View {
         .task {
             try? await appSession.makeSyncServices().maintenanceLogSync.refetch(instrumentServerID: instrumentServerID)
             await refreshMetadataTable()
+            await loadSupport()
+        }
+    }
+
+    private var managementSync: InstrumentManagementSyncService { appSession.makeSyncServices().instrumentManagementSync }
+
+    private func loadSupport() async {
+        guard let detail = try? await managementSync.supportDetail(instrumentServerID: instrumentServerID) else { return }
+        supportInformation = detail.supportInformation
+        if appSession.isStaff || (detail.user != nil && detail.user == appSession.currentUserID) {
+            canManageAccess = true
+        } else if let me = appSession.currentUserID {
+            let mine = (try? await managementSync.permissions(instrumentServerID: instrumentServerID, userServerID: me)) ?? []
+            canManageAccess = mine.contains { $0.user == me && $0.canManage }
+        }
+    }
+
+    private func saveSupport(_ draft: SupportInformationDraft) async -> String? {
+        do {
+            try await managementSync.saveSupportInformation(
+                instrumentServerID: instrumentServerID, draft: draft, linkedIDs: supportInformation.map(\.id)
+            )
+            await loadSupport()
+            return nil
+        } catch {
+            return error.userFacingMessage
+        }
+    }
+
+    private func deleteSupport(_ info: SupportInformationDTO) async {
+        do {
+            try await managementSync.deleteSupportInformation(id: info.id)
+            await loadSupport()
+        } catch {
+            errorMessage = error.userFacingMessage
+            isShowingError = true
+        }
+    }
+
+    private func saveContact(_ draft: ContactDraft) async -> String? {
+        guard let support = supportInformation.first(where: { $0.id == draft.supportID }) else { return nil }
+        do {
+            try await managementSync.addContact(
+                support: support, asVendor: draft.asVendor,
+                name: draft.name.trimmingCharacters(in: .whitespacesAndNewlines), details: draft.details
+            )
+            await loadSupport()
+            return nil
+        } catch {
+            return error.userFacingMessage
+        }
+    }
+
+    private func removeContact(_ contact: ExternalContactDTO) async {
+        do {
+            try await managementSync.removeContact(id: contact.id)
+            await loadSupport()
+        } catch {
+            errorMessage = error.userFacingMessage
+            isShowingError = true
         }
     }
 
@@ -330,4 +438,14 @@ struct InstrumentDetailView: View {
             isShowingError = true
         }
     }
+}
+
+struct EditingSupportDraft: Identifiable {
+    let id = UUID()
+    let draft: SupportInformationDraft
+}
+
+struct EditingContactDraft: Identifiable {
+    let id = UUID()
+    let draft: ContactDraft
 }

@@ -1529,6 +1529,278 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureTableToolsManualSteps() throws {
+        let fixture = ManualAdminToolsFixture(baseURL: baseURL)
+        let tableID = try blocking { try await fixture.seedTable() }
+        addTeardownBlock { try? await fixture.removeTables() }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_PICK_FILE"] = ManualAdminToolsFixture.fixturePath("hep3-instrument-columns.tsv")
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Jobs", in: app)
+        tapToolbarAction(identifier: "metadataTablesBrowserButton", label: "Metadata Tables", in: app)
+        let browser = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-tables-browser", "Metadata Tables")).firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 10))
+        let search = browser.textFields["metadataTablesBrowserSearchField"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.click()
+        search.typeText("SDRF tools\n")
+        let row = browser.descendants(matching: .any).matching(identifier: "metadataTableRow_\(ManualAdminToolsFixture.tableName)").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(row)
+
+        openTableTool("validateSDRFButton", label: "Validate SDRF…", window: browser, in: app)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "validationSchema_ms-proteomics").firstMatch.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "table-tools-01-validate-setup",
+            caption: "Validate SDRF: choose the schemas to check against and the checks to run.", window: browser, in: app
+        )
+        waitUntilHittableAndTap(app.buttons["runValidationButton"])
+        let summary = app.descendants(matching: .any).matching(identifier: "validationSummary").firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 120))
+        XCTAssertTrue(waitForTextAppearing("Needs attention", in: app, timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "table-tools-02-validate-report",
+            caption: "The report lists each problem with its row, column and a suggested fix.", window: browser, in: app
+        )
+        waitUntilHittableAndTap(app.buttons["closeValidationButton"])
+
+        openTableTool("columnOverrideButton", label: "Override Columns from File…", window: browser, in: app)
+        waitUntilHittableAndTap(app.buttons["chooseOverrideFileButton"])
+        let previewButton = app.buttons["previewColumnOverrideButton"]
+        XCTAssertTrue(previewButton.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "table-tools-03-override-mapping",
+            caption: "Each file column maps to a table column, a new column, or is ignored.", window: browser, in: app
+        )
+        waitUntilHittableAndTap(previewButton)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "columnOverrideAdd_comment[instrument]").firstMatch.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "table-tools-04-override-preview",
+            caption: "The preview shows which columns change and which are added before anything is saved.", window: browser, in: app
+        )
+        waitUntilHittableAndTap(app.buttons["commitColumnOverrideButton"])
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "columnOverrideResult").firstMatch.waitForExistence(timeout: 60))
+        waitUntilHittableAndTap(app.buttons["doneColumnOverrideButton"])
+        let afterOverride = try blocking { try await fixture.columnNames(tableID: tableID) }
+        XCTAssertTrue(afterOverride.contains("comment[instrument]"), "\(afterOverride)")
+
+        openTableTool("reorderBySchemaButton", label: "Reorder by Schema…", window: browser, in: app)
+        let confirmReorder = app.buttons["confirmReorderBySchemaButton"]
+        XCTAssertTrue(confirmReorder.waitForExistence(timeout: 15))
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, !confirmReorder.isEnabled { Thread.sleep(forTimeInterval: 0.2) }
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "table-tools-05-reorder",
+            caption: "Reorder by Schema puts the columns in the order the chosen schemas define.", window: browser, in: app
+        )
+        waitUntilHittableAndTap(confirmReorder)
+        var reordered: [String] = []
+        for _ in 0..<60 {
+            reordered = try blocking { try await fixture.columnNames(tableID: tableID) }
+            if reordered.first == "source name" { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertEqual(reordered.first, "source name")
+    }
+
+    @MainActor
+    func testCaptureInstrumentManagementManualSteps() throws {
+        let fixture = ManualAdminToolsFixture(baseURL: baseURL)
+        try blocking { try await fixture.cleanUpInstrumentAndInvitations() }
+        try blocking { try await fixture.invite() }
+        addTeardownBlock { try? await fixture.cleanUpInstrumentAndInvitations() }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_PICK_FILE"] = ManualAdminToolsFixture.fixturePath("orbitrap-calibration-report.txt")
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Inventory", in: app)
+        let picker = firstExisting(app.segmentedControls["inventorySectionPicker"], app.radioGroups["inventorySectionPicker"], app.otherElements["inventorySectionPicker"])
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(firstExisting(picker.radioButtons["Instruments"], picker.buttons["Instruments"]))
+        XCTAssertTrue(waitForTextAppearing("LTQ Orbitrap Velos", in: app, timeout: 10))
+        waitUntilHittableAndTap(firstExisting(app.buttons["LTQ Orbitrap Velos"], findStaticText(containing: "LTQ Orbitrap Velos", in: app)))
+        XCTAssertTrue(app.buttons["bookInstrumentButton"].waitForExistence(timeout: 10))
+
+        let addSupport = app.buttons["addSupportInformationButton"]
+        XCTAssertTrue(addSupport.waitForExistence(timeout: 15))
+        scrollDetailDown(clearOfBottomBar: addSupport, in: app)
+        waitUntilHittableAndTap(addSupport)
+        for (field, text) in [
+            ("supportVendorField", ManualAdminToolsFixture.vendorName),
+            ("supportManufacturerField", "Thermo Fisher Scientific"),
+            ("supportSerialField", "LTQ-VEL-0451"),
+            ("supportFrequencyField", "90"),
+            ("supportWarrantyStartField", "2025-01-15"),
+            ("supportWarrantyEndField", "2027-01-14"),
+        ] {
+            let element = app.textFields[field]
+            XCTAssertTrue(element.waitForExistence(timeout: 5), field)
+            element.click()
+            element.typeText(text)
+        }
+        waitUntilHittableAndTap(app.buttons["saveSupportInformationButton"])
+        var support: [String: Any]?
+        for _ in 0..<20 {
+            support = try blocking { try await fixture.support() }
+            if support != nil { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        let supportID = try XCTUnwrap(support?["id"] as? Int)
+
+        let addContact = app.buttons["addVendorContact_\(supportID)"]
+        XCTAssertTrue(addContact.waitForExistence(timeout: 15))
+        scrollDetailDown(clearOfBottomBar: addContact, in: app)
+        waitUntilHittableAndTap(addContact)
+        for (field, text) in [("contactNameField", "Field service desk"), ("contactEmailField", "service@example.org"), ("contactPhoneField", "+1 555 0100")] {
+            let element = app.textFields[field]
+            XCTAssertTrue(element.waitForExistence(timeout: 5), field)
+            element.click()
+            element.typeText(text)
+        }
+        waitUntilHittableAndTap(app.buttons["saveContactButton"])
+        var contacts: [[String: Any]] = []
+        for _ in 0..<20 {
+            contacts = try blocking { try await fixture.support()?["vendor_contacts"] as? [[String: Any]] ?? [] }
+            if !contacts.isEmpty { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertEqual(contacts.first?["contact_name"] as? String, "Field service desk")
+        let contactRow = app.descendants(matching: .any).matching(identifier: "supportContact_Field service desk").firstMatch
+        XCTAssertTrue(contactRow.waitForExistence(timeout: 15))
+        scrollDetailDown(clearOfBottomBar: contactRow, in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "instrument-support-01",
+            caption: "Support lists the vendor, manufacturer, serial number, service interval, warranty and contacts.", in: app
+        )
+
+        let files = app.buttons["maintenanceLogFiles_\(ManualAdminToolsFixture.maintenanceLogID)"]
+        XCTAssertTrue(files.waitForExistence(timeout: 10))
+        scrollDetailUp(untilVisible: files, in: app)
+        waitUntilHittableAndTap(files)
+        let noteField = firstExisting(app.textFields["maintenanceNoteField"], app.textViews["maintenanceNoteField"])
+        XCTAssertTrue(noteField.waitForExistence(timeout: 10))
+        noteField.click()
+        noteField.typeText("Replaced the spray emitter before calibrating.")
+        waitUntilHittableAndTap(app.buttons["addMaintenanceNoteButton"])
+        waitUntilHittableAndTap(app.buttons["attachMaintenanceFileButton"])
+        var uploaded: [[String: Any]] = []
+        for _ in 0..<30 {
+            uploaded = try blocking { try await fixture.attachments() }
+            if uploaded.count == 2 { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        let file = try XCTUnwrap(uploaded.first { $0["annotation_type"] as? String == "file" })
+        let fileID = try XCTUnwrap(file["id"] as? Int)
+        XCTAssertTrue(app.buttons["openMaintenanceAttachment_\(fileID)"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "instrument-maintenance-files-01",
+            caption: "Notes & Files on a maintenance log: written notes and attached reports.", in: app
+        )
+        waitUntilHittableAndTap(app.buttons["closeMaintenanceAttachmentsButton"])
+
+        let moreMenu = firstExisting(app.menuButtons["instrumentMoreMenu"], app.buttons["instrumentMoreMenu"], app.popUpButtons["instrumentMoreMenu"])
+        XCTAssertTrue(moreMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(moreMenu)
+        let accessItem = firstExisting(app.menuItems["instrumentAccessButton"], app.buttons["instrumentAccessButton"])
+        XCTAssertTrue(accessItem.waitForExistence(timeout: 5))
+        accessItem.click()
+        let userSearch = app.textFields["instrumentAccessUserSearch"]
+        XCTAssertTrue(userSearch.waitForExistence(timeout: 10))
+        userSearch.click()
+        userSearch.typeText("submitter")
+        let grant = app.buttons["grantInstrumentAccess_submitter"]
+        XCTAssertTrue(grant.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(grant)
+        let manageToggle = firstExisting(app.checkBoxes["permissionManage_submitter"], app.switches["permissionManage_submitter"])
+        XCTAssertTrue(manageToggle.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(manageToggle)
+        var granted: [String: Any]?
+        for _ in 0..<20 {
+            granted = try blocking { try await fixture.permission(username: "submitter") }
+            if granted?["can_manage"] as? Bool == true { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertEqual(granted?["can_manage"] as? Bool, true)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "instrument-access-01",
+            caption: "Instrument Access: who can view, book and manage this instrument.", in: app
+        )
+        waitUntilHittableAndTap(app.buttons["revokeInstrumentAccess_submitter"])
+        for _ in 0..<20 {
+            if try blocking({ try await fixture.permission(username: "submitter") }) == nil { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        let removed = try blocking { try await fixture.permission(username: "submitter") }
+        XCTAssertNil(removed)
+        waitUntilHittableAndTap(app.buttons["closeInstrumentAccessButton"])
+
+        openTab("Jobs", in: app)
+        tapToolbarAction(identifier: "labGroupsButton", label: "Lab Groups", in: app)
+        let groupsWindow = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "lab-group-manager", "Lab Groups")).firstMatch
+        XCTAssertTrue(groupsWindow.waitForExistence(timeout: 10))
+        let groupRow = groupsWindow.descendants(matching: .any).matching(identifier: "labGroupRow_\(ManualAdminToolsFixture.labGroupName)").firstMatch
+        XCTAssertTrue(groupRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(groupRow)
+        let cancelInvite = groupsWindow.buttons["cancelInvitation_\(ManualAdminToolsFixture.invitedEmail)"]
+        XCTAssertTrue(cancelInvite.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "lab-group-invitations-01",
+            caption: "Pending Invitations lists the invitations nobody has answered yet.", window: groupsWindow, in: app
+        )
+        waitUntilHittableAndTap(cancelInvite)
+        let confirm = firstExisting(app.buttons["confirmCancelInvitationButton"], app.sheets.buttons["Cancel Invitation"], app.dialogs.buttons["Cancel Invitation"])
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.click()
+        var statuses: [String] = []
+        for _ in 0..<20 {
+            statuses = try blocking { try await fixture.invitationStatuses() }
+            if !statuses.isEmpty && statuses.allSatisfy({ $0 == "cancelled" }) { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertTrue(!statuses.isEmpty && statuses.allSatisfy { $0 == "cancelled" }, "\(statuses)")
+    }
+
+    @MainActor
+    private func blocking<T>(_ operation: @escaping @Sendable () async throws -> T) throws -> T {
+        nonisolated(unsafe) var outcome: Result<T, Error>?
+        let semaphore = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            do { outcome = .success(try await operation()) } catch { outcome = .failure(error) }
+            semaphore.signal()
+        }
+        guard semaphore.wait(timeout: .now() + 60) == .success, let outcome else {
+            throw NSError(domain: "ManualAdminTools", code: -1, userInfo: [NSLocalizedDescriptionKey: "Fixture call timed out"])
+        }
+        return try outcome.get()
+    }
+
+    @MainActor
+    private func openTableTool(_ identifier: String, label: String, window: XCUIElement, in app: XCUIApplication) {
+        tapToolbarAction(identifier: "tableToolsMenu", label: "Table Tools", window: window, in: app)
+        let item = firstExisting(app.menuItems[identifier], app.menuItems[label])
+        XCTAssertTrue(item.waitForExistence(timeout: 5), identifier)
+        item.click()
+    }
+
+    @MainActor
     private func captureProtocols(in app: XCUIApplication) {
         openTab("Protocols", in: app)
 

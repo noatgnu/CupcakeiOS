@@ -24,6 +24,8 @@ struct LabGroupDetailView: View {
     @State private var addMemberSearchResults: [UserDTO] = []
     @State private var isSearchingUsersToAdd = false
     @State private var isAddingMember = false
+    @State private var pendingInvitations: [LabGroupInvitationDTO] = []
+    @State private var invitationPendingCancel: LabGroupInvitationDTO?
 
     private var group: CachedLabGroup? {
         groups.first(where: { $0.serverID == labGroupServerID })
@@ -107,6 +109,29 @@ struct LabGroupDetailView: View {
                         }
                     }
 
+                    if group.canManage && !pendingInvitations.isEmpty {
+                        Section("Pending Invitations") {
+                            ForEach(pendingInvitations) { invitation in
+                                HStack {
+                                    VStack(alignment: .leading) {
+                                        Text(invitation.invitedEmail)
+                                        Text("Invited by \(invitation.inviterName)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button("Cancel Invite", role: .destructive) {
+                                        invitationPendingCancel = invitation
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityIdentifier("cancelInvitation_\(invitation.invitedEmail)")
+                                }
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier("pendingInvitation_\(invitation.invitedEmail)")
+                            }
+                        }
+                    }
+
                     if appSession.isStaff {
                         Section("Add Member (Staff)") {
                             TextField("Search users…", text: $addMemberSearchText)
@@ -159,6 +184,20 @@ struct LabGroupDetailView: View {
                 }
                 .task(id: labGroupServerID) {
                     await loadMembers()
+                    if group.canManage { await loadPendingInvitations() }
+                }
+                .confirmationDialog(
+                    "Cancel Invitation?",
+                    isPresented: Binding(get: { invitationPendingCancel != nil }, set: { if !$0 { invitationPendingCancel = nil } }),
+                    presenting: invitationPendingCancel
+                ) { invitation in
+                    Button("Cancel Invitation", role: .destructive) {
+                        Task { await cancelInvitation(invitation) }
+                    }
+                    .accessibilityIdentifier("confirmCancelInvitationButton")
+                    Button("Keep", role: .cancel) {}
+                } message: { invitation in
+                    Text("\(invitation.invitedEmail) will no longer be able to join with this invitation.")
                 }
                 .task(id: addMemberSearchText) {
                     guard !addMemberSearchText.isEmpty else {
@@ -255,8 +294,27 @@ struct LabGroupDetailView: View {
                 message: inviteMessage.isEmpty ? nil : inviteMessage
             )
             isShowingInviteSheet = false
+            if group?.canManage == true { await loadPendingInvitations() }
         } catch {
             errorMessage = error.userFacingMessage
+        }
+    }
+
+    private func loadPendingInvitations() async {
+        do {
+            pendingInvitations = try await appSession.makeSyncServices().labGroupSync.fetchPendingInvitations(labGroupServerID: labGroupServerID)
+        } catch {
+            pendingInvitations = []
+        }
+    }
+
+    private func cancelInvitation(_ invitation: LabGroupInvitationDTO) async {
+        do {
+            try await appSession.makeSyncServices().labGroupSync.cancelInvitation(id: invitation.id)
+            pendingInvitations.removeAll { $0.id == invitation.id }
+        } catch {
+            errorMessage = error.userFacingMessage
+            isShowingError = true
         }
     }
 

@@ -73,6 +73,8 @@ struct SyncServices {
     let vocabularySync: VocabularySyncService
     let transcriptionTermSync: TranscriptionTermSyncService
     let instrumentJobNoteSync: InstrumentJobNoteSyncService
+    let metadataToolsSync: MetadataToolsSyncService
+    let instrumentManagementSync: InstrumentManagementSyncService
 }
 
 @Observable
@@ -1201,6 +1203,8 @@ final class AppSession {
         let protocolsIOBrowseSync = ProtocolsIOBrowseSyncService(apiClient: client, deviceToken: { tokenSnapshot })
         let protocolsIOExportSync = ProtocolsIOExportSyncService(apiClient: client, deviceToken: { tokenSnapshot })
         let vocabularySync = VocabularySyncService(apiClient: client, deviceToken: { tokenSnapshot })
+        let metadataToolsSync = MetadataToolsSyncService(apiClient: client, deviceToken: { tokenSnapshot })
+        let instrumentManagementSync = InstrumentManagementSyncService(apiClient: client, deviceToken: { tokenSnapshot })
         return SyncServices(
             protocolSync: protocolSync,
             sessionSync: sessionSync,
@@ -1237,7 +1241,9 @@ final class AppSession {
             protocolsIOExportSync: protocolsIOExportSync,
             vocabularySync: vocabularySync,
             transcriptionTermSync: transcriptionTermSync,
-            instrumentJobNoteSync: instrumentJobNoteSync
+            instrumentJobNoteSync: instrumentJobNoteSync,
+            metadataToolsSync: metadataToolsSync,
+            instrumentManagementSync: instrumentManagementSync
         )
     }
 

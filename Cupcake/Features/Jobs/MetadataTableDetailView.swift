@@ -137,6 +137,9 @@ struct MetadataTableDetailView: View {
     @State private var isShowingImportPicker = false
     @State private var isImporting = false
     @State private var isShowingShareSheet = false
+    @State private var isShowingValidationSheet = false
+    @State private var isShowingColumnOverrideSheet = false
+    @State private var isShowingReorderBySchemaSheet = false
     @State private var replaceExistingOnImport = false
     @State private var importScope: AsyncMetadataImportScope = .userMetadata
     @State private var pendingAsyncTaskCount = 0
@@ -652,6 +655,32 @@ struct MetadataTableDetailView: View {
                     .accessibilityIdentifier("importMenu")
                     .help("Import Table")
                 }
+                ToolbarItem {
+                    Menu {
+                        Button {
+                            isShowingValidationSheet = true
+                        } label: {
+                            Label("Validate SDRF…", systemImage: "checkmark.seal")
+                        }
+                        .accessibilityIdentifier("validateSDRFButton")
+                        Button {
+                            isShowingColumnOverrideSheet = true
+                        } label: {
+                            Label("Override Columns from File…", systemImage: "doc.badge.arrow.up")
+                        }
+                        .accessibilityIdentifier("columnOverrideButton")
+                        Button {
+                            isShowingReorderBySchemaSheet = true
+                        } label: {
+                            Label("Reorder by Schema…", systemImage: "arrow.up.arrow.down")
+                        }
+                        .accessibilityIdentifier("reorderBySchemaButton")
+                    } label: {
+                        Label("Table Tools", systemImage: "wrench.and.screwdriver")
+                    }
+                    .accessibilityIdentifier("tableToolsMenu")
+                    .help("Table Tools")
+                }
             }
             ToolbarItem {
                 Button {
@@ -687,6 +716,19 @@ struct MetadataTableDetailView: View {
         }
         .sheet(isPresented: $isShowingShareSheet) {
             ShareMetadataTableSheet(metadataTableServerID: metadataTableServerID)
+        }
+        .sheet(isPresented: $isShowingValidationSheet) {
+            TableValidationSheet(tableServerID: metadataTableServerID, taskID: nil)
+        }
+        .sheet(isPresented: $isShowingColumnOverrideSheet) {
+            ColumnOverrideSheet(tableServerID: metadataTableServerID) {
+                await refreshColumns()
+            }
+        }
+        .sheet(isPresented: $isShowingReorderBySchemaSheet) {
+            ReorderBySchemaSheet(target: .table(metadataTableServerID)) {
+                await refreshColumns()
+            }
         }
         .sheet(isPresented: $isShowingSamplePoolsSheet) {
             NavigationStack {

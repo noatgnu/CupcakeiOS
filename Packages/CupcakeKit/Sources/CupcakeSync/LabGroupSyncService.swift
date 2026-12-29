@@ -202,6 +202,20 @@ public actor LabGroupSyncService {
         try await apiClient.sendNoContent("lab-group-invitations/\(id)/reject_invitation/", method: .post, authorizationHeader: "DeviceToken \(token)")
     }
 
+    public func fetchPendingInvitations(labGroupServerID: Int64) async throws -> [LabGroupInvitationDTO] {
+        guard let token = deviceToken() else { throw LabGroupSyncError.noDeviceToken }
+        let page: PaginatedResponse<LabGroupInvitationDTO> = try await apiClient.get(
+            "lab-group-invitations/",
+            query: [
+                URLQueryItem(name: "lab_group", value: String(labGroupServerID)),
+                URLQueryItem(name: "status", value: "pending"),
+                URLQueryItem(name: "limit", value: "100"),
+            ],
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        return page.results.filter { $0.status == "pending" }
+    }
+
     public func cancelInvitation(id: Int64) async throws {
         guard let token = deviceToken() else {
             throw LabGroupSyncError.noDeviceToken
