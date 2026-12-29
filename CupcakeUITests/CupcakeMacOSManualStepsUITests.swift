@@ -1051,6 +1051,33 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureMissingRecordManualSteps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-seed-missing-resources"]
+        app.launch()
+        let offline = app.buttons["continueOfflineButton"]
+        XCTAssertTrue(offline.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(offline)
+        openTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_Missing references job").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(jobRow)
+        let instrumentBadge = app.buttons["jobInstrumentMissing"]
+        XCTAssertTrue(instrumentBadge.waitForExistence(timeout: 10))
+        XCTAssertEqual(instrumentBadge.label, "Retired Q Exactive · Missing")
+        let projectBadge = app.buttons.matching(identifier: "missingResourceBadge").firstMatch
+        XCTAssertTrue(projectBadge.exists)
+        XCTAssertEqual(projectBadge.label, "Archived Proteomics Study · Missing")
+        Thread.sleep(forTimeInterval: 0.6)
+        captureScreenshot(
+            lineup: "steps-macos",
+            name: "missing-record-badge",
+            caption: "A deleted project and instrument keep their names with a Missing badge. Click the badge to see why.",
+            in: app
+        )
+    }
+
+    @MainActor
     func testCaptureNotebookView() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-reset-state", "--ui-testing-seed-notebook-session"]
