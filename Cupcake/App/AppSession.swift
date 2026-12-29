@@ -1139,7 +1139,7 @@ final class AppSession {
         let instrumentJobSync = InstrumentJobSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let labGroupSync = LabGroupSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let metadataTableTemplateSync = MetadataTableTemplateSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
-        let instrumentJobAnnotationSync = InstrumentJobAnnotationSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot }, instrumentJobSync: instrumentJobSync)
+        let instrumentJobAnnotationSync = InstrumentJobAnnotationSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot }, instrumentJobSync: instrumentJobSync, instrumentSync: instrumentSync)
         let metadataColumnSync = MetadataColumnSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })
         let metadataColumnTemplateSync = MetadataColumnTemplateSyncService(apiClient: client, deviceToken: { tokenSnapshot })
         let favouriteMetadataOptionSync = FavouriteMetadataOptionSyncService(modelContainer: container, apiClient: client, deviceToken: { tokenSnapshot })

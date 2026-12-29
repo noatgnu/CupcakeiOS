@@ -755,11 +755,11 @@ public struct AdvancedAutofillRequest: Sendable {
 
     public var rawJSON: [String: Any] {
         [
-            "templateSamples": templateSamples,
-            "targetSampleCount": targetSampleCount,
-            "fillStrategy": fillStrategy.rawValue,
+            "template_samples": templateSamples,
+            "target_sample_count": targetSampleCount,
+            "fill_strategy": fillStrategy.rawValue,
             "variations": variations.map { variation -> [String: Any] in
-                var dict: [String: Any] = ["columnId": variation.columnId, "type": variation.type]
+                var dict: [String: Any] = ["column_id": variation.columnId, "type": variation.type]
                 if let start = variation.start { dict["start"] = start }
                 if let end = variation.end { dict["end"] = end }
                 if let step = variation.step { dict["step"] = step }

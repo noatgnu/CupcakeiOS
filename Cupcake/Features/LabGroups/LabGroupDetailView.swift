@@ -14,6 +14,7 @@ struct LabGroupDetailView: View {
     @State private var isLoadingMembers = false
     @State private var isShowingInviteSheet = false
     @State private var isShowingEditSheet = false
+    @State private var isShowingPermissions = false
     @State private var inviteEmail = ""
     @State private var inviteMessage = ""
     @State private var isSendingInvite = false
@@ -96,6 +97,14 @@ struct LabGroupDetailView: View {
                             }
                             .accessibilityIdentifier("inviteMemberButton")
                         }
+                        if group.canManage {
+                            Button {
+                                isShowingPermissions = true
+                            } label: {
+                                Label("Manage Permissions…", systemImage: "person.badge.key")
+                            }
+                            .accessibilityIdentifier("manageLabGroupPermissionsButton")
+                        }
                     }
 
                     if appSession.isStaff {
@@ -164,6 +173,9 @@ struct LabGroupDetailView: View {
                 }
                 .sheet(isPresented: $isShowingInviteSheet) {
                     inviteSheet
+                }
+                .sheet(isPresented: $isShowingPermissions) {
+                    LabGroupPermissionsView(labGroupServerID: labGroupServerID)
                 }
                 .sheet(isPresented: $isShowingEditSheet) {
                     NewLabGroupSheet(existingGroup: group)

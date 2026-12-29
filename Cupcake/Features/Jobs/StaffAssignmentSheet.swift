@@ -1,11 +1,13 @@
 import CupcakeModels
 import CupcakeNetworking
 import CupcakeSync
+import SwiftData
 import SwiftUI
 
 struct StaffAssignmentSheet: View {
     @Environment(AppSession.self) private var appSession
     @Environment(\.dismiss) private var dismiss
+    @Query private var labGroups: [CachedLabGroup]
 
     let jobClientID: UUID
     let jobServerID: Int64
@@ -70,11 +72,13 @@ struct StaffAssignmentSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem {
-                    Button("Manage Permissions…") {
-                        isShowingPermissions = true
+                if canManageLabGroup {
+                    ToolbarItem {
+                        Button("Manage Permissions…") {
+                            isShowingPermissions = true
+                        }
+                        .accessibilityIdentifier("managePermissionsButton")
                     }
-                    .accessibilityIdentifier("managePermissionsButton")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
@@ -99,6 +103,10 @@ struct StaffAssignmentSheet: View {
         #if os(macOS)
         .frame(minWidth: 400, minHeight: 400)
         #endif
+    }
+
+    private var canManageLabGroup: Bool {
+        appSession.isStaff || labGroups.contains { $0.serverID == labGroupServerID && $0.canManage }
     }
 
     private func toggle(_ userID: Int64) {

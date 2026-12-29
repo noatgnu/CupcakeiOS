@@ -53,12 +53,20 @@ struct LabGroupPermissionsView: View {
                                         .accessibilityIdentifier("permissionToggle_\(member.username)_manage")
                                     Toggle("Process Jobs", isOn: toggleBinding(userID: member.id, keyPath: \.canProcessJobs))
                                         .labelsHidden()
+                                        .disabled(!appSession.isStaff)
                                         .accessibilityIdentifier("permissionToggle_\(member.username)_processJobs")
                                 }
                                 .accessibilityIdentifier("labGroupPermissionRow_\(member.username)")
                             }
                         }
                         .padding()
+                        if !appSession.isStaff {
+                            Text("Only site staff can change Process Jobs.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal)
+                        }
                     }
                 }
             }
