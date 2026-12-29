@@ -1699,6 +1699,7 @@ struct SessionDetailView: View {
         }
         .task {
             guard !Task.isCancelled, appSession.isAuthenticated, !appSession.isTutorialNotebook else { return }
+            await linkBookingAnnotations()
             let context = ModelContext(appSession.modelContainer)
             let descriptor = FetchDescriptor<CachedStepAnnotation>(
                 predicate: #Predicate { $0.annotationType == "booking" && $0.instrumentUsageServerID != nil }
@@ -1749,6 +1750,12 @@ struct SessionDetailView: View {
         }
     }
 
+    private func linkBookingAnnotations() async {
+        let services = appSession.makeSyncServices()
+        guard let usages = try? await services.stepAnnotationSync.linkBookingAnnotations(sessionClientID: sessionClientID) else { return }
+        try? await services.instrumentSync.cacheInstrumentUsage(usages)
+    }
+
     private func refreshFromServer() async {
         guard let sessionServerID else { return }
         isRefreshing = true
@@ -1757,6 +1764,7 @@ struct SessionDetailView: View {
         try? await services.sessionSync.refetchAll()
         try? await services.sessionAnnotationSync.refetchAll()
         try? await services.stepAnnotationSync.refetchAll()
+        await linkBookingAnnotations()
         await refreshTimeKeepers(sessionServerID: sessionServerID)
         await refetchStepVariations()
     }

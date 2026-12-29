@@ -29,6 +29,34 @@ public actor StepAnnotationSyncService {
     }
 
     @discardableResult
+    public func linkBookingAnnotations(sessionClientID: UUID) async throws -> [InstrumentUsageDTO] {
+        guard let token = deviceToken() else { return [] }
+        let authorization = "DeviceToken \(token)"
+        var usages: [InstrumentUsageDTO] = []
+        for annotationServerID in try await store.unlinkedBookingServerIDs(sessionClientID: sessionClientID) {
+            do {
+                let page: PaginatedResponse<InstrumentUsageStepAnnotationDTO> = try await apiClient.get(
+                    "instrument-usage-step-annotations/",
+                    query: [URLQueryItem(name: "step_annotation", value: String(annotationServerID))],
+                    authorizationHeader: authorization
+                )
+                guard let link = page.results.first else { continue }
+                let usage: InstrumentUsageDTO = try await apiClient.get(
+                    "instrument-usage/\(link.instrumentUsage)/",
+                    authorizationHeader: authorization
+                )
+                try await store.linkInstrumentUsage(annotationServerID: annotationServerID, usageServerID: usage.id)
+                usages.append(usage)
+            } catch APIError.transport {
+                break
+            } catch {
+                continue
+            }
+        }
+        return usages
+    }
+
+    @discardableResult
     public func createTextAnnotation(sessionClientID: UUID, stepClientID: UUID, text: String) async throws -> UUID {
         try await store.insertLocalOnly(sessionClientID: sessionClientID, stepClientID: stepClientID, text: text, annotationType: "text")
     }
@@ -493,6 +521,24 @@ actor StepAnnotationStore {
             FetchDescriptor<CachedProtocolStep>(predicate: #Predicate { $0.serverID == stepServerID })
         )
         return match?.first?.clientID
+    }
+
+    func unlinkedBookingServerIDs(sessionClientID: UUID) throws -> [Int64] {
+        try modelContext.fetch(
+            FetchDescriptor<CachedStepAnnotation>(
+                predicate: #Predicate {
+                    $0.sessionClientID == sessionClientID && $0.annotationType == "booking" && $0.instrumentUsageServerID == nil
+                }
+            )
+        ).compactMap(\.serverID)
+    }
+
+    func linkInstrumentUsage(annotationServerID: Int64, usageServerID: Int64) throws {
+        let annotation = try modelContext.fetch(
+            FetchDescriptor<CachedStepAnnotation>(predicate: #Predicate { $0.serverID == annotationServerID })
+        ).first
+        annotation?.instrumentUsageServerID = usageServerID
+        try modelContext.save()
     }
 
     func insertLocalOnly(sessionClientID: UUID, stepClientID: UUID, text: String, annotationType: String) throws -> UUID {

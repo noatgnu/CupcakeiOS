@@ -46,6 +46,20 @@ public actor InstrumentSyncService {
         }
     }
 
+    public func cacheInstrumentUsage(_ dtos: [InstrumentUsageDTO]) async throws {
+        guard !dtos.isEmpty else { return }
+        if let token = deviceToken() {
+            for instrumentServerID in try await store.uncachedInstrumentServerIDs(Set(dtos.map(\.instrument))) {
+                guard let instrument: InstrumentDTO = try? await apiClient.get(
+                    "instruments/\(instrumentServerID)/",
+                    authorizationHeader: "DeviceToken \(token)"
+                ) else { continue }
+                try await store.upsertInstruments([instrument])
+            }
+        }
+        try await store.upsertInstrumentUsage(dtos)
+    }
+
     @discardableResult
     public func syncLocallyCreatedInstrumentUsage(clientID: UUID) async throws -> Int64 {
         guard let token = deviceToken() else {
@@ -226,6 +240,11 @@ actor InstrumentStore {
             modelContext.insert(column)
         }
         try modelContext.save()
+    }
+
+    func uncachedInstrumentServerIDs(_ serverIDs: Set<Int64>) throws -> [Int64] {
+        let cached = Set(try modelContext.fetch(FetchDescriptor<CachedInstrument>()).map(\.serverID))
+        return serverIDs.subtracting(cached).sorted()
     }
 
     func upsertInstrumentUsage(_ dtos: [InstrumentUsageDTO]) throws {
