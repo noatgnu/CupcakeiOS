@@ -102,7 +102,7 @@ public actor MetadataTableSyncService {
         form.addField(name: "async_processing", value: "false")
         form.addFile(name: "file", filename: fileName, mimeType: "text/tab-separated-values", data: fileData)
         return try await apiClient.sendMultipart(
-            "metadata-tables/import_sdrf_file/",
+            "metadata-management/import_sdrf_file/",
             body: form,
             authorizationHeader: "DeviceToken \(token)"
         )

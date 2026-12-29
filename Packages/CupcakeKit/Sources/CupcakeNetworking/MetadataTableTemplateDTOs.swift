@@ -66,12 +66,14 @@ public struct CreateMetadataTableTemplateFromSchemaRequest: Encodable, Sendable 
     public var schemas: [String]
     public var description: String?
     public var labGroup: Int64?
+    public var visibility: String
 
     public init(name: String, schemas: [String], description: String? = nil, labGroup: Int64? = nil) {
         self.name = name
         self.schemas = schemas
         self.description = description
         self.labGroup = labGroup
+        self.visibility = labGroup == nil ? "private" : "group"
     }
 }
 

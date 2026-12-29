@@ -295,7 +295,7 @@ struct LocalSDRFDocumentAndAttachTests {
             if method == "PATCH" && path.hasSuffix("instrument-jobs/77") {
                 return ok(#"{"id": 77, "job_name": "Offline Proteomics Job", "job_type": "analysis", "status": "draft", "metadata_table": 88, "metadata_table_name": "Offline Table"}"#)
             }
-            if method == "POST" && path.hasSuffix("metadata-tables/import_sdrf_file") {
+            if method == "POST" && path.hasSuffix("metadata-management/import_sdrf_file") {
                 capturedImportMultipart = String(data: LocalSDRFStubURLProtocol.readBody(request), encoding: .utf8) ?? ""
                 return ok(#"{"message": "ok", "created_columns": 2, "created_pools": 0, "sample_rows": 3}"#)
             }
@@ -312,7 +312,7 @@ struct LocalSDRFDocumentAndAttachTests {
             "GET /api/v1/instrument-jobs/77",
             "POST /api/v1/metadata-tables",
             "PATCH /api/v1/instrument-jobs/77",
-            "POST /api/v1/metadata-tables/import_sdrf_file",
+            "POST /api/v1/metadata-management/import_sdrf_file",
             "GET /api/v1/metadata-tables/88"
         ])
         #expect(capturedImportMultipart.contains("name=\"replace_existing\"\r\n\r\ntrue"))
@@ -373,7 +373,7 @@ struct LocalSDRFDocumentAndAttachTests {
             if method == "PATCH" && path.hasSuffix("instrument-jobs/91") {
                 return ok(#"{"id": 91, "job_name": "Timeout Job", "job_type": "analysis", "status": "draft", "metadata_table": 199}"#)
             }
-            if method == "POST" && path.hasSuffix("metadata-tables/import_sdrf_file") {
+            if method == "POST" && path.hasSuffix("metadata-management/import_sdrf_file") {
                 importCalls += 1
                 if importCalls == 1 {
                     throw URLError(.timedOut)
@@ -439,7 +439,7 @@ struct LocalSDRFDocumentAndAttachTests {
             func ok(_ json: String) -> (HTTPURLResponse, Data) {
                 (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
             }
-            if method == "POST" && path.hasSuffix("metadata-tables/import_sdrf_file") {
+            if method == "POST" && path.hasSuffix("metadata-management/import_sdrf_file") {
                 uploadedBody = String(data: LocalSDRFStubURLProtocol.readBody(request), encoding: .utf8) ?? ""
                 return ok(#"{"message": "ok", "created_columns": 2, "created_pools": 0, "sample_rows": 2}"#)
             }
@@ -531,7 +531,7 @@ struct LocalSDRFDocumentAndAttachTests {
             let url = request.url!
             let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             let method = request.httpMethod ?? "GET"
-            if method == "POST" && path.hasSuffix("metadata-tables/import_sdrf_file") {
+            if method == "POST" && path.hasSuffix("metadata-management/import_sdrf_file") {
                 importKeys.append(request.value(forHTTPHeaderField: "Idempotency-Key") ?? "")
                 importBodies.append(String(data: LocalSDRFStubURLProtocol.readBody(request), encoding: .utf8) ?? "")
                 if importKeys.count == 1 {
@@ -594,7 +594,7 @@ struct LocalSDRFDocumentAndAttachTests {
             let url = request.url!
             let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             let method = request.httpMethod ?? "GET"
-            if method == "POST" && path.hasSuffix("metadata-tables/import_sdrf_file") {
+            if method == "POST" && path.hasSuffix("metadata-management/import_sdrf_file") {
                 importKeys.append(request.value(forHTTPHeaderField: "Idempotency-Key") ?? "")
                 importBodies.append(String(data: LocalSDRFStubURLProtocol.readBody(request), encoding: .utf8) ?? "")
                 return Self.ok(url, #"{"message": "ok"}"#)
@@ -645,7 +645,7 @@ struct LocalSDRFDocumentAndAttachTests {
             if method == "GET" && path.hasSuffix("metadata-tables/320") {
                 return Self.ok(url, Self.tableJSON(id: 320, columns: serverColumns))
             }
-            if method == "POST" && path.hasSuffix("metadata-tables/import_sdrf_file") {
+            if method == "POST" && path.hasSuffix("metadata-management/import_sdrf_file") {
                 let body = String(data: LocalSDRFStubURLProtocol.readBody(request), encoding: .utf8) ?? ""
                 importTableIDs.append(body.contains("320") ? "320" : "other")
                 return Self.ok(url, #"{"message": "ok"}"#)
