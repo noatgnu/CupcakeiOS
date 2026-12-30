@@ -12,6 +12,9 @@ actor ManualAdminToolsFixture {
     static let tableTemplateName = "HEp-3 dormancy template"
     static let templateTableName = "HEp-3 D14 follow-up"
     static let instrumentFileName = "ltq-velos-operating-guide.txt"
+    static let editedJobID = 3
+    static let editedJobName = "HEp-3 dormancy (PXD036453)"
+    static let historyJobName = "HEp-3 pilot search"
 
     static func fixturePath(_ name: String) -> String {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name)").path
@@ -143,6 +146,31 @@ actor ManualAdminToolsFixture {
         for table in try await templateTables() {
             if let id = table["id"] as? Int { _ = try await request("metadata-tables/\(id)/", method: "DELETE") }
         }
+    }
+
+    func seedSearchEngineHistory() async throws {
+        try await signIn()
+        _ = try await request("instrument-jobs/", method: "POST", body: [
+            "job_name": Self.historyJobName, "job_type": "analysis", "search_engine": "MaxQuant", "search_engine_version": "2.4.2"
+        ])
+    }
+
+    func restoreJobDetails() async throws {
+        try await signIn()
+        let query = Self.historyJobName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let listing = try await request("instrument-jobs/?search=\(query)&limit=50")
+        for job in (listing["results"] as? [[String: Any]] ?? []) where job["job_name"] as? String == Self.historyJobName {
+            if let id = job["id"] as? Int { _ = try await request("instrument-jobs/\(id)/", method: "DELETE") }
+        }
+        _ = try await request("instrument-jobs/\(Self.editedJobID)/", method: "PATCH", body: [
+            "job_name": Self.editedJobName, "sample_number": NSNull(), "search_engine": NSNull(),
+            "search_engine_version": NSNull(), "method": NSNull(), "location": NSNull()
+        ])
+    }
+
+    func jobDetails(id: Int) async throws -> [String: Any] {
+        try await signIn()
+        return try await request("instrument-jobs/\(id)/")
     }
 
     private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {

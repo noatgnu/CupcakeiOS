@@ -134,6 +134,17 @@ public actor APIClient {
         try validate(response, body: data)
     }
 
+    public func getData(
+        _ path: String,
+        query: [URLQueryItem] = [],
+        authorizationHeader: String? = nil
+    ) async throws -> Data {
+        let request = try makeRequest(path: path, method: .get, query: query, authorizationHeader: authorizationHeader)
+        let (data, response) = try await perform(request)
+        try validate(response, body: data)
+        return data
+    }
+
     public func downloadData(from url: URL, authorizationHeader: String? = nil) async throws -> (data: Data, suggestedFilename: String?) {
         var secureURL = url
         if secureURL.scheme == "http", var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {

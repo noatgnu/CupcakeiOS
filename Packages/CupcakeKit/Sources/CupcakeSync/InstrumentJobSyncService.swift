@@ -224,6 +224,36 @@ public actor InstrumentJobSyncService {
         return dto
     }
 
+    public func fetchJobDetails(serverID: Int64) async throws -> InstrumentJobDetailsDTO {
+        guard let token = deviceToken() else {
+            throw InstrumentJobSyncError.noDeviceToken
+        }
+        return try await apiClient.get("instrument-jobs/\(serverID)/", authorizationHeader: "DeviceToken \(token)")
+    }
+
+    @discardableResult
+    public func updateJobDetails(jobServerID: Int64, details: UpdateInstrumentJobDetailsRequest) async throws -> InstrumentJobDTO {
+        guard let token = deviceToken() else {
+            throw InstrumentJobSyncError.noDeviceToken
+        }
+        let dto: InstrumentJobDTO = try await apiClient.send(
+            "instrument-jobs/\(jobServerID)/",
+            method: .patch,
+            body: details,
+            authorizationHeader: "DeviceToken \(token)"
+        )
+        try await store.upsertSingle(dto)
+        return dto
+    }
+
+    public func jobAutocompleteFields() async throws -> JobAutocompleteFields {
+        guard let token = deviceToken() else {
+            throw InstrumentJobSyncError.noDeviceToken
+        }
+        let data = try await apiClient.getData("instrument-jobs/autocomplete_fields/", authorizationHeader: "DeviceToken \(token)")
+        return try JobAutocompleteFields.decode(from: data)
+    }
+
     public func cachedJobServerID(clientID: UUID) async throws -> (exists: Bool, serverID: Int64?, metadataTableServerID: Int64?) {
         try await store.jobLookup(clientID: clientID)
     }

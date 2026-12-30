@@ -1696,6 +1696,69 @@ final class CupcakeManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureJobDetailsManualSteps() throws {
+        let fixture = ManualAdminToolsFixture(baseURL: baseURL)
+        try blocking { try await fixture.restoreJobDetails() }
+        try blocking { try await fixture.seedSearchEngineHistory() }
+        addTeardownBlock { try? await fixture.restoreJobDetails() }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Jobs", in: app)
+        let jobRow = app.descendants(matching: .any).matching(identifier: "jobRow_\(ManualAdminToolsFixture.editedJobName)").firstMatch
+        XCTAssertTrue(jobRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(jobRow)
+        let editButton = app.buttons["editJobDetailsButton"]
+        XCTAssertTrue(editButton.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(editButton)
+
+        let sampleField = app.textFields["jobDetailsSampleNumberField"]
+        XCTAssertTrue(sampleField.waitForExistence(timeout: 15))
+        replaceText(in: sampleField, with: "13", in: app)
+        let methodField = app.textFields["jobDetailsMethodField"]
+        waitUntilHittableAndTap(methodField)
+        methodField.typeText("DDA")
+        let locationField = app.textFields["jobDetailsLocationField"]
+        waitUntilHittableAndTap(locationField)
+        locationField.typeText("Orbitrap Velos bench\n")
+        dismissKeyboardIfPresent(in: app)
+        XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 5))
+
+        let engineMenu = app.buttons["jobDetailsSearchEngineSuggestions"]
+        XCTAssertTrue(engineMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(engineMenu)
+        let engineItem = firstExisting(app.collectionViews.buttons["MaxQuant"], app.buttons["MaxQuant"])
+        XCTAssertTrue(engineItem.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-ios", name: "job-details-01-suggestions", caption: "Search engines and versions you used on earlier jobs are offered as suggestions.", in: app)
+        waitUntilHittableAndTap(engineItem)
+        let versionMenu = app.buttons["jobDetailsSearchEngineVersionSuggestions"]
+        XCTAssertTrue(versionMenu.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(versionMenu)
+        let versionItem = firstExisting(app.collectionViews.buttons["2.4.2"], app.buttons["2.4.2"])
+        XCTAssertTrue(versionItem.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(versionItem)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(lineup: "steps-ios", name: "job-details-02-filled", caption: "Job Details: name, number of samples, search engine and version, method and location.", in: app)
+        let save = app.buttons["confirmJobDetailsButton"]
+        XCTAssertTrue(save.isEnabled)
+        waitUntilHittableAndTap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+
+        let job = try blocking { try await fixture.jobDetails(id: ManualAdminToolsFixture.editedJobID) }
+        XCTAssertEqual(job["sample_number"] as? Int, 13)
+        XCTAssertEqual(job["search_engine"] as? String, "MaxQuant")
+        XCTAssertEqual(job["search_engine_version"] as? String, "2.4.2")
+        XCTAssertEqual(job["method"] as? String, "DDA")
+        XCTAssertEqual(job["location"] as? String, "Orbitrap Velos bench")
+        XCTAssertEqual(job["job_name"] as? String, ManualAdminToolsFixture.editedJobName)
+    }
+
+    @MainActor
     func testCaptureInstrumentFilesAndTemplateTableManualSteps() throws {
         let fixture = ManualAdminToolsFixture(baseURL: baseURL)
         try blocking { try await fixture.removeInstrumentFiles() }

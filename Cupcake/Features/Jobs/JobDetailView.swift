@@ -54,6 +54,7 @@ struct JobDetailView: View {
     @State private var isShowingFullScreenMetadataEditor = false
     @State private var isShowingPushedMetadataEditor = false
     @State private var isShowingPendingLocalSDRFEditor = false
+    @State private var isShowingJobDetailsSheet = false
     @State private var funderText = ""
     @State private var labGroupSearchText = ""
     @State private var isChangingLabGroup = false
@@ -218,6 +219,10 @@ struct JobDetailView: View {
                             LabeledContent("Instrument", value: instrument.instrumentName)
                                 .accessibilityIdentifier("jobInstrumentRow")
                         }
+                    }
+                    if job.serverID != nil {
+                        Button("Edit Job Details…") { isShowingJobDetailsSheet = true }
+                            .accessibilityIdentifier("editJobDetailsButton")
                     }
                     if job.serverID == nil {
                         Text("Pending sync")
@@ -418,6 +423,11 @@ struct JobDetailView: View {
             Button("OK") {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .sheet(isPresented: $isShowingJobDetailsSheet) {
+            if let serverID = job?.serverID {
+                JobDetailsEditSheet(jobServerID: serverID)
+            }
         }
         .sheet(isPresented: $isShowingCreateMetadataSheet) {
             if let job, let serverID = job.serverID {
