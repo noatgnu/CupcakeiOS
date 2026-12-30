@@ -48,6 +48,7 @@ struct RootNavigationView: View {
 
     @State private var selectedTab: Tab = .protocols
     @State private var isShowingSettings = false
+    @State private var isShowingNotifications = false
     @State private var isShowingTutorialExitConfirm = false
     @State private var isShowingTutorialResetConfirm = false
     @State private var tutorialErrorMessage: String?
@@ -80,6 +81,11 @@ struct RootNavigationView: View {
                 .sheet(isPresented: $isShowingSettings) {
                     SettingsView()
                         .modelContainer(ontologyStore)
+                }
+                .sheet(isPresented: $isShowingNotifications) {
+                    NavigationStack {
+                        SystemNotificationsView()
+                    }
                 }
                 #else
                 tabContent
@@ -275,6 +281,11 @@ struct RootNavigationView: View {
                 }
                 .tutorialAnchor(tab.tutorialAnchorID, setAccessibilityIdentifier: false)
             }
+            if appSession.isAuthenticated, let unreadCount = appSession.unreadSystemNotificationCount {
+                Divider()
+                    .frame(height: 24)
+                notificationsButton(unreadCount: unreadCount)
+            }
             #if !os(macOS)
             Divider()
                 .frame(height: 24)
@@ -419,6 +430,33 @@ struct RootNavigationView: View {
         .background(.regularMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
         .accessibilityIdentifier("restoredOfflineBanner")
+    }
+
+    private func notificationsButton(unreadCount: Int) -> some View {
+        Button {
+            if PlatformWindowPreference.prefersSeparateWindow {
+                PlatformWindowPreference.openOrFocusWindow(id: "system-notifications", namespaceID: namespaceID, using: openWindow)
+            } else {
+                isShowingNotifications = true
+            }
+        } label: {
+            capsuleIcon(systemImage: "bell", isSelected: false)
+                .overlay(alignment: .topTrailing) {
+                    if unreadCount > 0 {
+                        Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(.red))
+                            .offset(x: 4, y: -4)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .help("Notifications")
+        .accessibilityLabel(unreadCount > 0 ? "Notifications, \(unreadCount) unread" : "Notifications")
+        .accessibilityIdentifier("notificationsButton")
     }
 
     private func capsuleButton(systemImage: String, label: String, accessibilityIdentifier: String? = nil, isSelected: Bool, action: @escaping () -> Void) -> some View {

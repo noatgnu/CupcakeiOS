@@ -15,6 +15,10 @@ actor ManualAdminToolsFixture {
     static let editedJobID = 3
     static let editedJobName = "HEp-3 dormancy (PXD036453)"
     static let historyJobName = "HEp-3 pilot search"
+    static let storedReagentID = 3
+    static let lowStockTitle = "Low Stock Alert: Trypsin Gold (MS Grade)"
+    static let maintenanceDueTitle = "Maintenance Due: LTQ Orbitrap Velos"
+    static let personMessageTitle = "Bench swap"
 
     static func fixturePath(_ name: String) -> String {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name)").path
@@ -171,6 +175,40 @@ actor ManualAdminToolsFixture {
     func jobDetails(id: Int) async throws -> [String: Any] {
         try await signIn()
         return try await request("instrument-jobs/\(id)/")
+    }
+
+    func seedSystemNotifications() async throws {
+        try await removeSeededNotifications()
+        _ = try await request("notifications/mark_all_read/?system_only=true", method: "POST")
+        _ = try await request("instruments/\(Self.instrumentID)/send_test_notification/", method: "POST", body: ["notification_type": "maintenance_due"])
+        _ = try await request("stored-reagents/\(Self.storedReagentID)/send_test_notification/", method: "POST", body: ["notification_type": "low_stock"])
+        let me = try await request("users/?username=testuser")
+        let userID = try XCTUnwrap((me["results"] as? [[String: Any]])?.first?["id"] as? Int)
+        _ = try await request("notifications/", method: "POST", body: [
+            "title": Self.personMessageTitle, "message": "Can we swap Tuesday slots?", "notification_type": "user", "recipient": userID
+        ])
+    }
+
+    func removeSeededNotifications() async throws {
+        try await signIn()
+        let titles: Set<String> = [Self.lowStockTitle, Self.maintenanceDueTitle, Self.personMessageTitle]
+        for notification in try await allNotifications() where titles.contains(notification["title"] as? String ?? "") {
+            if let id = notification["id"] as? String { _ = try await request("notifications/\(id)/", method: "DELETE") }
+        }
+    }
+
+    func notificationReadStates() async throws -> [String: Bool] {
+        try await signIn()
+        var states: [String: Bool] = [:]
+        for notification in try await allNotifications() {
+            if let title = notification["title"] as? String { states[title] = notification["is_read"] as? Bool ?? false }
+        }
+        return states
+    }
+
+    private func allNotifications() async throws -> [[String: Any]] {
+        let listing = try await request("notifications/?limit=200")
+        return listing["results"] as? [[String: Any]] ?? []
     }
 
     private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {

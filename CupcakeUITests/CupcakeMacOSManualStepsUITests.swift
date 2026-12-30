@@ -1715,6 +1715,61 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureSystemNotificationsManualSteps() throws {
+        let fixture = ManualAdminToolsFixture(baseURL: baseURL)
+        try blocking { try await fixture.seedSystemNotifications() }
+        addTeardownBlock { try? await fixture.removeSeededNotifications() }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        let bell = app.buttons["notificationsButton"]
+        XCTAssertTrue(bell.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(bell)
+        let inbox = app.windows.matching(NSPredicate(
+            format: "identifier CONTAINS %@ OR title == %@", "system-notifications", "Notifications"
+        )).firstMatch
+        XCTAssertTrue(inbox.waitForExistence(timeout: 10))
+        let lowStockRow = inbox.descendants(matching: .any).matching(identifier: "notificationRow_\(ManualAdminToolsFixture.lowStockTitle)").firstMatch
+        XCTAssertTrue(lowStockRow.waitForExistence(timeout: 15))
+        XCTAssertTrue(inbox.descendants(matching: .any).matching(identifier: "notificationRow_\(ManualAdminToolsFixture.maintenanceDueTitle)").firstMatch.exists)
+        XCTAssertFalse(inbox.descendants(matching: .any).matching(identifier: "notificationRow_\(ManualAdminToolsFixture.personMessageTitle)").firstMatch.exists)
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "notifications-01-inbox",
+            caption: "Notifications shows maintenance, booking and reagent alerts from the server. Unread ones are marked with a dot.",
+            window: inbox, in: app
+        )
+
+        waitUntilHittableAndTap(lowStockRow)
+        XCTAssertTrue(inbox.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["recordActionButton"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "notifications-02-opened",
+            caption: "Clicking a reagent alert opens that reagent.", in: app
+        )
+
+        waitUntilHittableAndTap(bell)
+        XCTAssertTrue(inbox.waitForExistence(timeout: 10))
+        let markAll = inbox.buttons["markAllNotificationsReadButton"]
+        XCTAssertTrue(markAll.waitForExistence(timeout: 10))
+        XCTAssertTrue(lowStockRow.waitForExistence(timeout: 15))
+        waitUntilHittableAndTap(markAll)
+        let disabled = NSPredicate(format: "isEnabled == false")
+        expectation(for: disabled, evaluatedWith: markAll)
+        waitForExpectations(timeout: 15)
+
+        let states = try blocking { try await fixture.notificationReadStates() }
+        XCTAssertEqual(states[ManualAdminToolsFixture.lowStockTitle], true)
+        XCTAssertEqual(states[ManualAdminToolsFixture.maintenanceDueTitle], true)
+        XCTAssertEqual(states[ManualAdminToolsFixture.personMessageTitle], false)
+    }
+
+    @MainActor
     func testCaptureJobDetailsManualSteps() throws {
         let fixture = ManualAdminToolsFixture(baseURL: baseURL)
         try blocking { try await fixture.restoreJobDetails() }

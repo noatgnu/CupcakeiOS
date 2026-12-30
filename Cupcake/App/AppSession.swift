@@ -123,6 +123,7 @@ final class AppSession {
     private(set) var pendingInventoryDeepLink: InventoryDeepLinkTarget?
     var isShowingPushedDetail = false
     private(set) var syncProgress: SyncProgress?
+    private(set) var unreadSystemNotificationCount: Int?
     private(set) var isForceOffline = false
     private(set) var appearanceOverride: AppAppearance?
     private(set) var transcriptionEngineOverride: TranscriptionEngineKind?
@@ -419,10 +420,41 @@ final class AppSession {
         if let inFlightSyncAll {
             return try await inFlightSyncAll.value
         }
-        let task = Task { try await performSyncAll() }
+        let task = Task {
+            do {
+                try await performSyncAll()
+            } catch {
+                await refreshSystemNotificationCount()
+                throw error
+            }
+            await refreshSystemNotificationCount()
+        }
         inFlightSyncAll = task
         defer { inFlightSyncAll = nil }
         try await task.value
+    }
+
+    func makeSystemNotificationService() -> SystemNotificationService? {
+        guard isAuthenticated, let apiClient else { return nil }
+        let tokenSnapshot = deviceToken
+        return SystemNotificationService(apiClient: apiClient, deviceToken: { tokenSnapshot })
+    }
+
+    func refreshSystemNotificationCount() async {
+        guard let service = makeSystemNotificationService() else {
+            unreadSystemNotificationCount = nil
+            return
+        }
+        do {
+            unreadSystemNotificationCount = try await service.unreadCount()
+        } catch SystemNotificationError.unavailable {
+            unreadSystemNotificationCount = nil
+        } catch {
+        }
+    }
+
+    func noteSystemNotificationsChanged(unreadCount: Int) {
+        unreadSystemNotificationCount = unreadCount
     }
 
     private func performSyncAll() async throws {
@@ -468,6 +500,7 @@ final class AppSession {
         self.baseURL = baseURL
         let client = APIClient(baseURL: baseURL, session: urlSession)
         apiClient = client
+        unreadSystemNotificationCount = nil
         authManager = AuthManager(authService: AuthService(apiClient: client), keychain: keychain)
         transcriptionNotificationService = nil
         timeKeeperNotificationService = nil
@@ -793,6 +826,7 @@ final class AppSession {
         guard case .instance = activeContext else { return }
         await authManager?.signOut()
         deviceToken = nil
+        unreadSystemNotificationCount = nil
         currentUserID = nil
         isStaff = false
         currentUsername = nil

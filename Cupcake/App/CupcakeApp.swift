@@ -100,6 +100,7 @@ struct CupcakeApp: App {
                 Button("My Favourites") { openFocusedAuxiliaryWindow(id: "favourites-manager") }
                 Button("Sync Issues") { openFocusedAuxiliaryWindow(id: "sync-issues") }
                 Button("Async Tasks") { openFocusedAuxiliaryWindow(id: "async-task-center") }
+                Button("Notifications") { openFocusedAuxiliaryWindow(id: "system-notifications") }
             }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { openFocusedAuxiliaryWindow(id: "settings") }
@@ -181,6 +182,19 @@ struct CupcakeApp: App {
             }
         }
         .defaultSize(width: 420, height: 460)
+        #if os(macOS)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        #endif
+
+        WindowGroup("Notifications", id: "system-notifications", for: AuxiliaryWindowID.self) { $windowID in
+            auxiliaryContent(for: windowID, windowKey: "system-notifications") { _ in
+                NavigationStack {
+                    SystemNotificationsView()
+                }
+            }
+        }
+        .defaultSize(width: 440, height: 520)
         #if os(macOS)
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
