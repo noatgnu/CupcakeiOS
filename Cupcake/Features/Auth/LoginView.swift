@@ -18,6 +18,7 @@ struct LoginView: View {
     @State private var isPasswordVisible = false
     @State private var isSigningIn = false
     @State private var errorMessage: String?
+    @State private var signInHint: String?
     @State private var instancePendingRemoval: KnownInstance?
     @State private var instancePendingWindowChoice: KnownInstance?
     @State private var restoredPendingRemoval: RestoredNotebookSummary?
@@ -172,6 +173,11 @@ struct LoginView: View {
                     #if os(iOS)
                     .foregroundStyle(Color(uiColor: .label))
                     #endif
+            } footer: {
+                if let signInHint {
+                    Text(signInHint)
+                        .accessibilityIdentifier("signInHint")
+                }
             }
             if let errorMessage {
                 Section {
@@ -289,6 +295,16 @@ struct LoginView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Cupcake")
+        .onChange(of: appSession.signInPrefill, initial: true) { _, prefill in
+            guard prefill != nil, let prefill = appSession.consumeSignInPrefill() else { return }
+            serverURLString = prefill.serverURLString
+            username = prefill.username
+            password = ""
+            errorMessage = nil
+            signInHint = prefill.username.isEmpty
+                ? "Sign in to open this notebook."
+                : "Sign in as \(prefill.username) to open this notebook."
+        }
         #if os(macOS)
         .frame(minWidth: 320, minHeight: 320)
         #endif

@@ -6,19 +6,41 @@ public struct KnownInstance: Codable, Identifiable, Sendable, Equatable {
     public var baseURLString: String
     public var lastUsername: String?
     public var lastSignedInAt: Date?
+    public var userID: Int64?
 
     public init(
         id: UUID = UUID(),
         label: String,
         baseURLString: String,
         lastUsername: String? = nil,
-        lastSignedInAt: Date? = nil
+        lastSignedInAt: Date? = nil,
+        userID: Int64? = nil
     ) {
         self.id = id
         self.label = label
         self.baseURLString = baseURLString
         self.lastUsername = lastUsername
         self.lastSignedInAt = lastSignedInAt
+        self.userID = userID
+    }
+
+    public func belongs(toUserID userID: Int64, usernames: [String]) -> Bool {
+        if let ownerID = self.userID {
+            return ownerID == userID
+        }
+        guard let lastUsername else { return true }
+        return usernames.contains { $0.caseInsensitiveCompare(lastUsername) == .orderedSame }
+    }
+
+    public static func account(
+        in instances: [KnownInstance],
+        baseURLString: String,
+        userID: Int64,
+        usernames: [String]
+    ) -> KnownInstance? {
+        let sameServer = instances.filter { $0.baseURLString == baseURLString }
+        return sameServer.first { $0.userID == userID }
+            ?? sameServer.first { $0.userID == nil && $0.belongs(toUserID: userID, usernames: usernames) }
     }
 
     public var storeFileName: String {

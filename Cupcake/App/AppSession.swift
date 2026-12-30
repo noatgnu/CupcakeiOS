@@ -77,6 +77,11 @@ struct SyncServices {
     let instrumentManagementSync: InstrumentManagementSyncService
 }
 
+struct SignInPrefill: Equatable {
+    let serverURLString: String
+    let username: String
+}
+
 @Observable
 @MainActor
 final class AppSession {
@@ -136,6 +141,7 @@ final class AppSession {
     private(set) var pendingBenchModeInterruption: PendingBenchModeInterruption?
     var dismissBenchModeRequested = false
     private(set) var simulatedTutorialNotice: String?
+    private(set) var signInPrefill: SignInPrefill?
 
     var isAuthenticated: Bool { deviceToken != nil && !isRestoredNotebook && !isTutorialNotebook }
     var canUseApp: Bool { activeContext != .none }
@@ -209,7 +215,8 @@ final class AppSession {
             return .restored(restored)
         }
         guard let uuid = UUID(uuidString: identifier),
-              let instance = KnownInstanceRegistry.allInstances(defaults: defaults).first(where: { $0.id == uuid }) else {
+              let instance = KnownInstanceRegistry.allInstances(defaults: defaults).first(where: { $0.id == uuid }),
+              KeychainStore(account: instance.keychainAccount).load() != nil else {
             return .none
         }
         return .instance(instance)
@@ -732,12 +739,64 @@ final class AppSession {
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: Self.lastVerifiedBackupPrefix + name)
     }
 
-    private func resolveOrCreateInstance(baseURLString: String) -> KnownInstance {
-        if let existing = knownInstances.first(where: { $0.baseURLString == baseURLString }) {
+    private func resolveOrCreateInstance(baseURLString: String, userID: Int64, usernames: [String]) -> KnownInstance {
+        if var existing = KnownInstance.account(in: knownInstances, baseURLString: baseURLString, userID: userID, usernames: usernames) {
+            existing.userID = userID
             return existing
         }
         let label = URL(string: baseURLString)?.host ?? baseURLString
-        return KnownInstance(label: label, baseURLString: baseURLString)
+        return KnownInstance(label: label, baseURLString: baseURLString, userID: userID)
+    }
+
+    func hasStoredSignIn(for instance: KnownInstance) -> Bool {
+        KeychainStore(account: instance.keychainAccount).load() != nil
+    }
+
+    func consumeSignInPrefill() -> SignInPrefill? {
+        defer { signInPrefill = nil }
+        return signInPrefill
+    }
+
+    private func revokeQuietly(_ token: String, baseURL: URL) {
+        let service = AuthService(apiClient: APIClient(baseURL: baseURL, session: urlSession))
+        Task { try? await service.revokeDeviceToken(token) }
+    }
+
+    private func completeSignIn(
+        serverURLString: String,
+        url: URL,
+        deviceToken: DeviceTokenDTO,
+        user: AuthUserDTO,
+        typedUsername: String?
+    ) throws {
+        let userID = Int64(deviceToken.user)
+        let usernames = [typedUsername, user.username].compactMap { $0 }
+        let instance = resolveOrCreateInstance(baseURLString: serverURLString, userID: userID, usernames: usernames)
+        let instanceKeychain = Self.keychain(for: .instance(instance))
+        let replacedToken = instanceKeychain.load()
+        let container: ModelContainer
+        do {
+            container = try openStore(instance.storeFileName)
+            try instanceKeychain.save(deviceToken.token)
+        } catch {
+            revokeQuietly(deviceToken.token, baseURL: url)
+            throw error
+        }
+        if let replacedToken, replacedToken != deviceToken.token {
+            revokeQuietly(replacedToken, baseURL: url)
+        }
+        keychain = instanceKeychain
+        configureClient(baseURL: url)
+        pendingLocalImportSourceContainer = modelContainer
+        commitActiveInstance(instance, container: container)
+        currentUserID = userID
+        isStaff = user.isStaff
+        currentUsername = user.username
+        currentEmail = user.email
+        currentFirstName = user.firstName
+        currentLastName = user.lastName
+        saveActiveInstanceMetadata()
+        recordSuccessfulSignIn(for: instance, username: user.username)
     }
 
     private func recordSuccessfulSignIn(for instance: KnownInstance, username: String?) {
@@ -790,6 +849,10 @@ final class AppSession {
     }
 
     func switchToInstance(_ instance: KnownInstance) {
+        guard hasStoredSignIn(for: instance) else {
+            signInPrefill = SignInPrefill(serverURLString: instance.baseURLString, username: instance.lastUsername ?? "")
+            return
+        }
         guard let container = openStoreForNavigation(instance.storeFileName) else { return }
         keychain = Self.keychain(for: .instance(instance))
         if let url = URL(string: instance.baseURLString) {
@@ -877,23 +940,18 @@ final class AppSession {
         guard let url = URL(string: serverURLString) else {
             throw AppSessionError.invalidServerURL
         }
-        let instance = resolveOrCreateInstance(baseURLString: serverURLString)
-        let container = try openStore(instance.storeFileName)
-        keychain = Self.keychain(for: .instance(instance))
-        configureClient(baseURL: url)
-        let result = try await authManager?.signIn(username: username, password: password, deviceLabel: Self.deviceLabel)
-        pendingLocalImportSourceContainer = modelContainer
-        commitActiveInstance(instance, container: container)
-        if let userID = result?.deviceToken.user {
-            currentUserID = Int64(userID)
-        }
-        isStaff = result?.user.isStaff ?? false
-        currentUsername = result?.user.username
-        currentEmail = result?.user.email
-        currentFirstName = result?.user.firstName
-        currentLastName = result?.user.lastName
-        saveActiveInstanceMetadata()
-        recordSuccessfulSignIn(for: instance, username: username)
+        let result = try await signInManager(baseURL: url).signIn(username: username, password: password, deviceLabel: Self.deviceLabel)
+        try completeSignIn(
+            serverURLString: serverURLString,
+            url: url,
+            deviceToken: result.deviceToken,
+            user: result.user,
+            typedUsername: username
+        )
+    }
+
+    private func signInManager(baseURL: URL) -> AuthManager {
+        AuthManager(authService: AuthService(apiClient: APIClient(baseURL: baseURL, session: urlSession)), keychain: .emptyInMemory)
     }
 
     func refreshProfile() async {
@@ -1056,14 +1114,7 @@ final class AppSession {
         guard let url = URL(string: serverURLString) else {
             throw AppSessionError.invalidServerURL
         }
-        let instance = resolveOrCreateInstance(baseURLString: serverURLString)
-        let container = try openStore(instance.storeFileName)
-        keychain = Self.keychain(for: .instance(instance))
-        configureClient(baseURL: url)
-        guard let authManager else {
-            throw AppSessionError.invalidServerURL
-        }
-
+        let authManager = signInManager(baseURL: url)
         let loginURL = authManager.orcidLoginURL()
         let callbackURL = try await presentORCIDSession(url: loginURL)
 
@@ -1077,16 +1128,13 @@ final class AppSession {
         }
 
         let result = try await authManager.completeORCIDSignIn(authCode: authCode, deviceLabel: Self.deviceLabel)
-        pendingLocalImportSourceContainer = modelContainer
-        commitActiveInstance(instance, container: container)
-        currentUserID = Int64(result.deviceToken.user)
-        isStaff = result.user.isStaff
-        currentUsername = result.user.username
-        currentEmail = result.user.email
-        currentFirstName = result.user.firstName
-        currentLastName = result.user.lastName
-        saveActiveInstanceMetadata()
-        recordSuccessfulSignIn(for: instance, username: result.user.username)
+        try completeSignIn(
+            serverURLString: serverURLString,
+            url: url,
+            deviceToken: result.deviceToken,
+            user: result.user,
+            typedUsername: nil
+        )
     }
 
     private var activeORCIDSession: ASWebAuthenticationSession?

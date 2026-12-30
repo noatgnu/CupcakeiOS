@@ -2958,6 +2958,59 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testTwoUsersOnOneServerGetSeparateNotebooks() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launch()
+
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+        openAccountMenuItem("switchInstanceButton", title: "Switch Instance…", in: app)
+
+        signIn(app, username: "seconduser", password: "seconduser123")
+        waitForSignInSyncToFinish(in: app)
+        openAccountMenuItem("signOutButton", title: "Sign Out", in: app)
+
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "knownInstanceRow_"))
+        let secondRow = rows.matching(NSPredicate(format: "label CONTAINS %@", "seconduser")).firstMatch
+        let firstRow = rows.matching(NSPredicate(format: "label CONTAINS %@", "testuser")).firstMatch
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 15), "The second user should get their own known instance")
+        XCTAssertTrue(firstRow.exists, "The first user's known instance should still be listed")
+        XCTAssertEqual(rows.count, 2, "Each user on the same server should have a separate entry")
+
+        secondRow.click()
+        XCTAssertTrue(app.staticTexts["signInHint"].waitForExistence(timeout: 10), "A signed-out user's notebook should ask for sign-in")
+        XCTAssertEqual(app.textFields["usernameField"].value as? String, "seconduser")
+        XCTAssertTrue(app.textFields["serverURLField"].exists, "A signed-out user's notebook must not open")
+        XCTAssertFalse(app.buttons["tab_Protocols"].exists, "A signed-out user's notebook must not open")
+
+        firstRow.click()
+        XCTAssertTrue(app.buttons["tab_Protocols"].waitForExistence(timeout: 15), "The first user's notebook should open with their stored sign-in")
+    }
+
+    @MainActor
+    private func openAccountMenuItem(_ identifier: String, title: String, in app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["tab_Protocols"].waitForExistence(timeout: 15))
+        let accountMenu = firstExisting(app.buttons["accountMenu"], app.menuButtons["accountMenu"])
+        let item: XCUIElement
+        if accountMenu.waitForExistence(timeout: 3) {
+            waitUntilHittableAndTap(accountMenu, timeout: 10)
+            item = firstExisting(app.menuItems[identifier], app.buttons[identifier])
+        } else {
+            let overflow = app.popUpButtons["more toolbar items"]
+            XCTAssertTrue(overflow.waitForExistence(timeout: 5), "Neither the account menu nor a toolbar overflow menu was found")
+            overflow.click()
+            let overflowAccount = overflow.menuItems.matching(NSPredicate(format: "title == %@", "Account")).firstMatch
+            XCTAssertTrue(overflowAccount.waitForExistence(timeout: 5), "The toolbar overflow menu has no Account entry")
+            overflowAccount.hover()
+            item = overflowAccount.menuItems.matching(NSPredicate(format: "title == %@", title)).firstMatch
+        }
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "\(title) not found in the account menu")
+        item.click()
+        XCTAssertTrue(app.textFields["serverURLField"].waitForExistence(timeout: 15))
+    }
+
+    @MainActor
     private func signIn(_ app: XCUIApplication, username: String = "testuser", password: String = "testuser123") {
         let serverURLField = app.textFields["serverURLField"]
         if !serverURLField.waitForExistence(timeout: 5) {
