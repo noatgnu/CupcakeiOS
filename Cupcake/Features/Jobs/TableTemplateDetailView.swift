@@ -13,6 +13,8 @@ struct TableTemplateDetailView: View {
     @State private var isLoadingColumns = false
     @State private var editingTemplateSnapshot: MetadataTableTemplateDTO?
     @State private var isShowingReorderBySchema = false
+    @State private var isShowingCreateTable = false
+    @State private var createdTable: MetadataTableDTO?
 
     init(template: MetadataTableTemplateDTO, onSaved: @escaping (MetadataTableTemplateDTO) -> Void, onColumnCountChanged: @escaping (Int) -> Void = { _ in }) {
         self.template = template
@@ -70,6 +72,16 @@ struct TableTemplateDetailView: View {
         .toolbar {
             ToolbarItem {
                 Button {
+                    isShowingCreateTable = true
+                } label: {
+                    Label("New Table from Template…", systemImage: "tablecells.badge.ellipsis")
+                }
+                .labelStyle(.iconOnly)
+                .help("New Table from Template")
+                .accessibilityIdentifier("createTableFromTemplateButton")
+            }
+            ToolbarItem {
+                Button {
                     editingTemplateSnapshot = template
                 } label: {
                     Label("Edit…", systemImage: "pencil")
@@ -87,6 +99,20 @@ struct TableTemplateDetailView: View {
                 .help("Reorder by Schema")
                 .accessibilityIdentifier("reorderTemplateBySchemaButton")
             }
+        }
+        .sheet(isPresented: $isShowingCreateTable) {
+            CreateTableFromTemplateSheet(template: template) { table in
+                createdTable = table
+            }
+        }
+        .alert(
+            "Table Created",
+            isPresented: Binding(get: { createdTable != nil }, set: { if !$0 { createdTable = nil } })
+        ) {
+            Button("OK") { createdTable = nil }
+                .accessibilityIdentifier("dismissTableCreatedAlertButton")
+        } message: {
+            Text("“\(createdTable?.name ?? "")” was created with this template's columns. Open it from Metadata Tables.")
         }
         .sheet(isPresented: $isShowingReorderBySchema) {
             ReorderBySchemaSheet(target: .template(template.id)) {

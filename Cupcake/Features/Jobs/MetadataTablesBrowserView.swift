@@ -31,6 +31,7 @@ struct MetadataTablesBrowserView: View {
     @State private var errorMessage: String?
     @State private var isShowingError = false
     @State private var editingTable: MetadataTableDTO?
+    @State private var isShowingCreateTable = false
 
     var body: some View {
         TwoPanelExplorerView(pathStack: $pathStack, pushesDetailOnCompact: true) {
@@ -54,6 +55,17 @@ struct MetadataTablesBrowserView: View {
                 }
             }
             .navigationTitle("Metadata Tables")
+            .toolbar {
+                ToolbarItem {
+                    Button {
+                        isShowingCreateTable = true
+                    } label: {
+                        Label("New Table from Template…", systemImage: "plus")
+                    }
+                    .help("New Table from Template")
+                    .accessibilityIdentifier("newTableFromTemplateButton")
+                }
+            }
         } detail: {
             if let selectedTableServerID, let selected = tables.first(where: { $0.id == selectedTableServerID }) {
                 MetadataTableDetailView(
@@ -128,6 +140,17 @@ struct MetadataTablesBrowserView: View {
             Button("OK") {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .sheet(isPresented: $isShowingCreateTable) {
+            CreateTableFromTemplateSheet { table in
+                Task {
+                    await reloadFromStart()
+                    if !tables.contains(where: { $0.id == table.id }) {
+                        tables.insert(table, at: 0)
+                    }
+                    selectedTableServerID = table.id
+                }
+            }
         }
         .sheet(item: $editingTable) { table in
             MetadataTableEditSheet(table: table) {

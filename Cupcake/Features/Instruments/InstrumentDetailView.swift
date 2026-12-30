@@ -29,6 +29,7 @@ struct InstrumentDetailView: View {
     @State private var supportDraft: EditingSupportDraft?
     @State private var contactDraft: EditingContactDraft?
     @State private var isShowingAccess = false
+    @State private var isShowingFiles = false
     @State private var filesLog: CachedMaintenanceLog?
 
     private var instrument: CachedInstrument? {
@@ -195,6 +196,12 @@ struct InstrumentDetailView: View {
                             Label("Edit Instrument", systemImage: "pencil")
                         }
                         .accessibilityIdentifier("editInstrumentButton")
+                        Button {
+                            isShowingFiles = true
+                        } label: {
+                            Label("Files…", systemImage: "folder")
+                        }
+                        .accessibilityIdentifier("instrumentFilesButton")
                         if canManageAccess {
                             Button {
                                 isShowingAccess = true
@@ -320,6 +327,13 @@ struct InstrumentDetailView: View {
         }
         .sheet(isPresented: $isShowingAccess) {
             InstrumentAccessView(instrumentServerID: instrumentServerID)
+        }
+        .sheet(isPresented: $isShowingFiles) {
+            InstrumentFilesView(
+                instrumentServerID: instrumentServerID,
+                instrumentName: instrument?.instrumentName ?? "Instrument",
+                canManage: canManageAccess
+            )
         }
         .sheet(item: $filesLog) { log in
             MaintenanceLogFilesView(

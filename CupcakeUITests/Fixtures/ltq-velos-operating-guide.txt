@@ -1,0 +1,5 @@
+LTQ Orbitrap Velos operating guide
+
+1. Check the vacuum reads below 1e-9 Torr before calibrating.
+2. Run the positive mode calibration mix weekly.
+3. Log every source cleaning as a maintenance record.

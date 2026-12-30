@@ -813,7 +813,12 @@ final class AppSession {
         }
         knownInstances.removeAll { $0.id == instance.id }
         KnownInstanceRegistry.remove(id: instance.id)
-        KeychainStore(account: instance.keychainAccount).delete()
+        let instanceKeychain = KeychainStore(account: instance.keychainAccount)
+        if let token = instanceKeychain.load(), let url = URL(string: instance.baseURLString) {
+            let service = AuthService(apiClient: APIClient(baseURL: url, session: urlSession))
+            Task { try? await service.revokeDeviceToken(token) }
+        }
+        instanceKeychain.delete()
         let storeURL = CupcakeApp.applicationSupportDirectory.appendingPathComponent(instance.storeFileName)
         NotebookStoreUpdates.removeStoreFiles(at: storeURL)
         let contextKey = PendingAnnotationFileStorage.contextKey(forStoreFileName: instance.storeFileName)

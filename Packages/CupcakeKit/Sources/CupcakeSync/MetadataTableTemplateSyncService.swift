@@ -218,10 +218,38 @@ public actor MetadataTableTemplateSyncService {
             authorizationHeader: "DeviceToken \(token)"
         )
     }
+
+    public func createTable(
+        fromTemplate templateServerID: Int64, name: String, description: String, sampleCount: Int, labGroupServerID: Int64?
+    ) async throws -> MetadataTableDTO {
+        guard let token = deviceToken() else {
+            throw MetadataTableTemplateSyncError.noDeviceToken
+        }
+        return try await apiClient.send(
+            "metadata-table-templates/create_table_from_template/",
+            method: .post,
+            body: CreateTableFromTemplateRequest(
+                name: name,
+                templateId: templateServerID,
+                description: description.isEmpty ? nil : description,
+                sampleCount: max(1, sampleCount),
+                labGroupId: labGroupServerID
+            ),
+            authorizationHeader: "DeviceToken \(token)"
+        )
+    }
 }
 
 struct MessageResponse: Decodable, Sendable {
     let message: String
+}
+
+public struct CreateTableFromTemplateRequest: Encodable, Sendable {
+    public let name: String
+    public let templateId: Int64
+    public let description: String?
+    public let sampleCount: Int
+    public let labGroupId: Int64?
 }
 
 public enum MetadataTableTemplateSyncError: Error {

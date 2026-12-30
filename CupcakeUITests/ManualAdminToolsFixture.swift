@@ -9,6 +9,9 @@ actor ManualAdminToolsFixture {
     static let labGroupName = "Translational Oncology Lab"
     static let invitedEmail = "hep3-collaborator@example.org"
     static let vendorName = "HEp-3 Service Partners"
+    static let tableTemplateName = "HEp-3 dormancy template"
+    static let templateTableName = "HEp-3 D14 follow-up"
+    static let instrumentFileName = "ltq-velos-operating-guide.txt"
 
     static func fixturePath(_ name: String) -> String {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name)").path
@@ -114,6 +117,31 @@ actor ManualAdminToolsFixture {
             if let id = invitation["id"] as? Int {
                 _ = try await request("lab-group-invitations/\(id)/", method: "DELETE")
             }
+        }
+    }
+
+    func instrumentFiles() async throws -> [[String: Any]] {
+        try await signIn()
+        let listing = try await request("instrument-annotations/?instrument=\(Self.instrumentID)&limit=100")
+        return (listing["results"] as? [[String: Any]] ?? []).filter { $0["instrument"] as? Int == Self.instrumentID }
+    }
+
+    func removeInstrumentFiles() async throws {
+        for file in try await instrumentFiles() {
+            if let id = file["id"] as? Int { _ = try await request("instrument-annotations/\(id)/", method: "DELETE") }
+        }
+    }
+
+    func templateTables() async throws -> [[String: Any]] {
+        try await signIn()
+        let query = Self.templateTableName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let listing = try await request("metadata-tables/?search=\(query)&limit=50")
+        return (listing["results"] as? [[String: Any]] ?? []).filter { $0["name"] as? String == Self.templateTableName }
+    }
+
+    func removeTemplateTables() async throws {
+        for table in try await templateTables() {
+            if let id = table["id"] as? Int { _ = try await request("metadata-tables/\(id)/", method: "DELETE") }
         }
     }
 

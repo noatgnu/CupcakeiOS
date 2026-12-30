@@ -609,3 +609,212 @@ struct MaintenanceLogFilesView: View {
         }
     }
 }
+
+struct InstrumentFilesView: View {
+    let instrumentServerID: Int64
+    let instrumentName: String
+    let canManage: Bool
+
+    @Environment(AppSession.self) private var appSession
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var folders: [AnnotationFolderDTO] = []
+    @State private var files: [InstrumentFileDTO] = []
+    @State private var selectedFolderID: Int64?
+    @State private var fileDescription = ""
+    @State private var isBusy = true
+    @State private var isShowingPicker = false
+    @State private var errorMessage: String?
+    @State private var pendingDelete: InstrumentFileDTO?
+    @FocusState private var isDescriptionFocused: Bool
+
+    private var selectedFolder: AnnotationFolderDTO? {
+        folders.first { $0.id == selectedFolderID }
+    }
+
+    private var folderFiles: [InstrumentFileDTO] {
+        files.filter { $0.folder == selectedFolderID }
+    }
+
+    private var canUploadHere: Bool {
+        guard canManage, let folder = selectedFolder else { return false }
+        return folder.folderName != "Maintenance" || appSession.isStaff
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let errorMessage {
+                    Text(errorMessage)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("instrumentFilesError")
+                }
+                if folders.isEmpty && !isBusy {
+                    Text("This instrument has no document folders. Ask an administrator to set up Manuals, Certificates and Maintenance folders.")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("instrumentFilesNoFolders")
+                } else if !folders.isEmpty {
+                    Picker("Folder", selection: $selectedFolderID) {
+                        ForEach(folders) { folder in
+                            Text(folder.folderName).tag(Optional(folder.id))
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("instrumentFilesFolderPicker")
+                    Section(selectedFolder?.folderName ?? "Files") {
+                        if folderFiles.isEmpty && !isBusy {
+                            Text("No documents in this folder.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(folderFiles) { file in
+                            fileRow(file)
+                        }
+                        if isBusy {
+                            ProgressView()
+                        }
+                    }
+                    if canUploadHere {
+                        Section("Upload a Document") {
+                            TextField("Description (optional)", text: $fileDescription)
+                                .focused($isDescriptionFocused)
+                                .accessibilityIdentifier("instrumentFileDescriptionField")
+                            Button {
+                                isDescriptionFocused = false
+                                if let fixture = UITestPickedFile.url() {
+                                    Task { await upload(url: fixture) }
+                                } else {
+                                    isShowingPicker = true
+                                }
+                            } label: {
+                                Label("Upload to \(selectedFolder?.folderName ?? "Folder")…", systemImage: "square.and.arrow.up")
+                            }
+                            .disabled(isBusy)
+                            .accessibilityIdentifier("uploadInstrumentFileButton")
+                        }
+                    } else if canManage, selectedFolder?.folderName == "Maintenance" {
+                        Text("Only staff can upload to the Maintenance folder.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("\(instrumentName) Files")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("closeInstrumentFilesButton")
+                }
+            }
+            .task { await reload() }
+            .fileImporter(isPresented: $isShowingPicker, allowedContentTypes: [.item]) { outcome in
+                switch outcome {
+                case .success(let url): Task { await upload(url: url) }
+                case .failure(let error): errorMessage = error.localizedDescription
+                }
+            }
+            .confirmationDialog(
+                "Delete \(pendingDelete?.displayName ?? "document")?",
+                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Delete", role: .destructive) {
+                    if let file = pendingDelete { Task { await delete(file) } }
+                }
+                .accessibilityIdentifier("confirmDeleteInstrumentFileButton")
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 480, minHeight: 440)
+        #endif
+    }
+
+    private func fileRow(_ file: InstrumentFileDTO) -> some View {
+        HStack(alignment: .top) {
+            Image(systemName: file.annotationType == "image" ? "photo" : "doc")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.displayName)
+                if let text = file.annotationText, !text.isEmpty, text != file.displayName {
+                    Text(text).font(.caption).foregroundStyle(.secondary)
+                }
+                if let created = file.createdAt {
+                    Text(String(created.prefix(10))).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if let fileURL = file.fileUrl, let url = URL(string: fileURL) {
+                Button("Open") { openURL(url) }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("openInstrumentFile_\(file.id)")
+            }
+            if canManage {
+                Button(role: .destructive) {
+                    pendingDelete = file
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Delete document")
+                .accessibilityIdentifier("deleteInstrumentFile_\(file.id)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("instrumentFile_\(file.id)")
+    }
+
+    private var service: InstrumentManagementSyncService { appSession.makeSyncServices().instrumentManagementSync }
+
+    private func reload() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            if folders.isEmpty {
+                folders = try await service.instrumentFolders(instrumentServerID: instrumentServerID)
+                if selectedFolderID == nil { selectedFolderID = folders.first?.id }
+            }
+            files = try await service.instrumentFiles(instrumentServerID: instrumentServerID)
+        } catch {
+            errorMessage = error.userFacingMessage
+        }
+    }
+
+    private func upload(url: URL) async {
+        guard let folderID = selectedFolderID else { return }
+        isBusy = true
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            try await service.uploadInstrumentFile(
+                instrumentServerID: instrumentServerID,
+                folderServerID: folderID,
+                description: fileDescription.trimmingCharacters(in: .whitespacesAndNewlines),
+                fileName: url.lastPathComponent,
+                mimeType: mimeType,
+                data: data
+            )
+            fileDescription = ""
+            errorMessage = nil
+            await reload()
+        } catch {
+            isBusy = false
+            errorMessage = error.userFacingMessage
+        }
+    }
+
+    private func delete(_ file: InstrumentFileDTO) async {
+        pendingDelete = nil
+        do {
+            try await service.deleteInstrumentFile(id: file.id)
+            files.removeAll { $0.id == file.id }
+        } catch {
+            errorMessage = error.userFacingMessage
+        }
+    }
+}

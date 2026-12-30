@@ -42,4 +42,26 @@ public actor AuthService {
             authorizationHeader: "Bearer \(accessToken)"
         )
     }
+
+    public func revokeDeviceToken(_ token: String) async throws {
+        let header = "DeviceToken \(token)"
+        var offset = 0
+        let limit = 100
+        while true {
+            let page: PaginatedResponse<DeviceTokenDTO> = try await apiClient.get(
+                "device-tokens/",
+                query: [
+                    URLQueryItem(name: "offset", value: String(offset)),
+                    URLQueryItem(name: "limit", value: String(limit)),
+                ],
+                authorizationHeader: header
+            )
+            if let match = page.results.first(where: { $0.token == token }) {
+                try await apiClient.sendNoContent("device-tokens/\(match.id)/", method: .delete, authorizationHeader: header)
+                return
+            }
+            offset += page.results.count
+            if page.next == nil || page.results.isEmpty { return }
+        }
+    }
 }

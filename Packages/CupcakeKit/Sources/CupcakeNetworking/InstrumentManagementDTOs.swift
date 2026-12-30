@@ -152,6 +152,32 @@ public struct MaintenanceAttachmentUploadResponse: Decodable, Sendable {
     public let error: String?
 }
 
+public struct InstrumentFileDTO: Decodable, Sendable, Hashable, Identifiable {
+    public let id: Int64
+    public let instrument: Int64
+    public let folder: Int64?
+    public let folderName: String?
+    public let annotationName: String?
+    public let annotationType: String?
+    public let annotationText: String?
+    public let fileUrl: String?
+    public let createdAt: String?
+
+    public var displayName: String {
+        if let name = annotationName, !name.isEmpty { return name }
+        if let text = annotationText, !text.isEmpty { return text }
+        return "Untitled"
+    }
+}
+
+public struct InstrumentFileUploadResponse: Decodable, Sendable {
+    public let annotationId: Int64?
+    public let instrumentAnnotationId: Int64?
+    public let message: String?
+    public let warning: String?
+    public let error: String?
+}
+
 public struct SupportInformationDraft: Sendable, Equatable {
     public var id: Int64?
     public var vendorName = ""

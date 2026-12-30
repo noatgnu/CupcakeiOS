@@ -1614,6 +1614,107 @@ final class CupcakeMacOSManualStepsUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureInstrumentFilesAndTemplateTableManualSteps() throws {
+        let fixture = ManualAdminToolsFixture(baseURL: baseURL)
+        try blocking { try await fixture.removeInstrumentFiles() }
+        try blocking { try await fixture.removeTemplateTables() }
+        addTeardownBlock {
+            try? await fixture.removeInstrumentFiles()
+            try? await fixture.removeTemplateTables()
+        }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-reset-state"]
+        app.launchEnvironment["CUPCAKE_UI_TEST_PICK_FILE"] = ManualAdminToolsFixture.fixturePath(ManualAdminToolsFixture.instrumentFileName)
+        app.launch()
+        signIn(app)
+        waitForSignInSyncToFinish(in: app)
+
+        openTab("Inventory", in: app)
+        let picker = firstExisting(app.segmentedControls["inventorySectionPicker"], app.radioGroups["inventorySectionPicker"], app.otherElements["inventorySectionPicker"])
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(firstExisting(picker.radioButtons["Instruments"], picker.buttons["Instruments"]))
+        XCTAssertTrue(waitForTextAppearing("LTQ Orbitrap Velos", in: app, timeout: 10))
+        waitUntilHittableAndTap(firstExisting(app.buttons["LTQ Orbitrap Velos"], findStaticText(containing: "LTQ Orbitrap Velos", in: app)))
+        XCTAssertTrue(app.buttons["bookInstrumentButton"].waitForExistence(timeout: 10))
+
+        let moreMenu = firstExisting(app.menuButtons["instrumentMoreMenu"], app.buttons["instrumentMoreMenu"], app.popUpButtons["instrumentMoreMenu"])
+        XCTAssertTrue(moreMenu.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(moreMenu)
+        let filesItem = firstExisting(app.menuItems["instrumentFilesButton"], app.buttons["instrumentFilesButton"])
+        XCTAssertTrue(filesItem.waitForExistence(timeout: 5))
+        filesItem.click()
+        let descriptionField = app.textFields["instrumentFileDescriptionField"]
+        XCTAssertTrue(descriptionField.waitForExistence(timeout: 15))
+        descriptionField.click()
+        descriptionField.typeText("Operating guide for the LTQ Orbitrap Velos")
+        waitUntilHittableAndTap(app.buttons["uploadInstrumentFileButton"])
+        var files: [[String: Any]] = []
+        for _ in 0..<30 {
+            files = try blocking { try await fixture.instrumentFiles() }
+            if !files.isEmpty { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        let uploaded = try XCTUnwrap(files.first)
+        XCTAssertEqual(uploaded["folder_name"] as? String, "Manuals")
+        let fileID = try XCTUnwrap(uploaded["id"] as? Int)
+        XCTAssertTrue(app.buttons["openInstrumentFile_\(fileID)"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "instrument-files-01",
+            caption: "Instrument Files keeps manuals, certificates and maintenance documents for the instrument.", in: app
+        )
+        waitUntilHittableAndTap(app.buttons["closeInstrumentFilesButton"])
+
+        openTab("Jobs", in: app)
+        tapToolbarAction(identifier: "metadataTablesBrowserButton", label: "Metadata Tables", in: app)
+        let browser = app.windows.matching(NSPredicate(format: "identifier CONTAINS %@ OR title == %@", "metadata-tables-browser", "Metadata Tables")).firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 10))
+        let newTable = firstExisting(browser.buttons["newTableFromTemplateButton"], browser.toolbars.buttons["newTableFromTemplateButton"])
+        XCTAssertTrue(newTable.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(newTable)
+        let templatePicker = firstExisting(app.popUpButtons["createTableTemplatePicker"], app.buttons["createTableTemplatePicker"], app.menuButtons["createTableTemplatePicker"])
+        XCTAssertTrue(templatePicker.waitForExistence(timeout: 10))
+        waitUntilHittableAndTap(templatePicker)
+        let templateItem = app.menuItems[ManualAdminToolsFixture.tableTemplateName]
+        XCTAssertTrue(templateItem.waitForExistence(timeout: 5))
+        templateItem.click()
+        let nameField = app.textFields["createTableNameField"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.click()
+        nameField.typeText(ManualAdminToolsFixture.templateTableName)
+        replaceText(in: app.textFields["createTableSampleCountField"], with: "6", in: app)
+        let labGroupPicker = firstExisting(app.popUpButtons["createTableLabGroupPicker"], app.buttons["createTableLabGroupPicker"], app.menuButtons["createTableLabGroupPicker"])
+        XCTAssertTrue(labGroupPicker.waitForExistence(timeout: 5))
+        waitUntilHittableAndTap(labGroupPicker)
+        let groupItem = app.menuItems[ManualAdminToolsFixture.labGroupName]
+        XCTAssertTrue(groupItem.waitForExistence(timeout: 5))
+        groupItem.click()
+        Thread.sleep(forTimeInterval: 0.5)
+        captureScreenshot(
+            lineup: "steps-macos", name: "table-from-template-01",
+            caption: "New Table from Template: pick a template, then name the table and set its samples and lab group.", window: browser, in: app
+        )
+        waitUntilHittableAndTap(app.buttons["confirmCreateTableButton"])
+        var created: [[String: Any]] = []
+        for _ in 0..<30 {
+            created = try blocking { try await fixture.templateTables() }
+            if !created.isEmpty { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        let table = try XCTUnwrap(created.first)
+        XCTAssertEqual(table["sample_count"] as? Int, 6)
+        XCTAssertEqual(table["lab_group"] as? Int, ManualAdminToolsFixture.labGroupID)
+        let row = browser.descendants(matching: .any).matching(identifier: "metadataTableRow_\(ManualAdminToolsFixture.templateTableName)").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1)
+        captureScreenshot(
+            lineup: "steps-macos", name: "table-from-template-02",
+            caption: "The new table opens with the template's columns, ready to fill in.", window: browser, in: app
+        )
+    }
+
+    @MainActor
     func testCaptureInstrumentManagementManualSteps() throws {
         let fixture = ManualAdminToolsFixture(baseURL: baseURL)
         try blocking { try await fixture.cleanUpInstrumentAndInvitations() }

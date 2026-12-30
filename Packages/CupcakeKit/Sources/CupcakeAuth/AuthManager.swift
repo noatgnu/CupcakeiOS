@@ -40,7 +40,10 @@ public actor AuthManager {
         keychain.load()
     }
 
-    public func signOut() {
+    public func signOut() async {
+        if let token = keychain.load() {
+            try? await authService.revokeDeviceToken(token)
+        }
         keychain.delete()
     }
 }
