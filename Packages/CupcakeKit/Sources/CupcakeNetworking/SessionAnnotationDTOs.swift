@@ -1,6 +1,7 @@
 public struct SessionAnnotationDTO: Decodable, Sendable {
     public let id: Int64
     public let session: Int64
+    public let annotation: Int64?
     public let annotationText: String
     public let annotationType: String
     public let order: Int
@@ -19,6 +20,7 @@ public struct SessionAnnotationDTO: Decodable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int64.self, forKey: .id)
         session = try container.decode(Int64.self, forKey: .session)
+        annotation = try container.decodeIfPresent(Int64.self, forKey: .annotation)
         annotationText = try container.decode(String.self, forKey: .annotationText)
         annotationType = try container.decode(String.self, forKey: .annotationType)
         order = try container.decode(Int.self, forKey: .order)
@@ -35,7 +37,7 @@ public struct SessionAnnotationDTO: Decodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, session, annotationText, annotationType, order, scratched, fileUrl
+        case id, session, annotation, annotationText, annotationType, order, scratched, fileUrl
         case transcription, language, translation, createdAt, annotationOwner, annotationOwnerUsername
         case metadataTableId, metadataTableName
     }

@@ -434,6 +434,7 @@ struct SessionDetailView: View {
                                 translation: annotation.translation,
                                 language: annotation.language,
                                 refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
+                                resolveEventAnnotationID: annotation.serverID.map { id in { await sessionEventAnnotationID(serverID: id) } },
                                 onUpdateTranscription: annotation.serverID.map { id in
                                     { transcription, language, translation in
                                         try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
@@ -452,6 +453,7 @@ struct SessionDetailView: View {
                                 translation: annotation.translation,
                                 language: annotation.language,
                                 refreshTranscription: annotation.serverID.map { id in { await refreshSessionTranscription(serverID: id) } },
+                                resolveEventAnnotationID: annotation.serverID.map { id in { await sessionEventAnnotationID(serverID: id) } },
                                 onUpdateTranscription: annotation.serverID.map { id in
                                     { transcription, language, translation in
                                         try await appSession.makeSyncServices().sessionAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
@@ -729,6 +731,7 @@ struct SessionDetailView: View {
                                         translation: annotation.translation,
                                         language: annotation.language,
                                         refreshTranscription: annotation.serverID.map { id in { await refreshStepTranscription(serverID: id) } },
+                                        resolveEventAnnotationID: annotation.serverID.map { id in { await stepEventAnnotationID(serverID: id) } },
                                         onUpdateTranscription: annotation.serverID.map { id in
                                             { transcription, language, translation in
                                                 try await appSession.makeSyncServices().stepAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
@@ -747,6 +750,7 @@ struct SessionDetailView: View {
                                         translation: annotation.translation,
                                         language: annotation.language,
                                         refreshTranscription: annotation.serverID.map { id in { await refreshStepTranscription(serverID: id) } },
+                                        resolveEventAnnotationID: annotation.serverID.map { id in { await stepEventAnnotationID(serverID: id) } },
                                         onUpdateTranscription: annotation.serverID.map { id in
                                             { transcription, language, translation in
                                                 try await appSession.makeSyncServices().stepAnnotationSync.updateTranscription(serverID: id, transcription: transcription, language: language, translation: translation)
@@ -1805,6 +1809,14 @@ struct SessionDetailView: View {
 
     private func refreshStepTranscription(serverID: Int64) async {
         _ = try? await appSession.makeSyncServices().stepAnnotationSync.refreshTranscription(serverID: serverID)
+    }
+
+    private func stepEventAnnotationID(serverID: Int64) async -> Int64? {
+        try? await appSession.makeSyncServices().stepAnnotationSync.annotationID(serverID: serverID)
+    }
+
+    private func sessionEventAnnotationID(serverID: Int64) async -> Int64? {
+        try? await appSession.makeSyncServices().sessionAnnotationSync.annotationID(serverID: serverID)
     }
 
     private func refreshSessionTranscription(serverID: Int64) async {

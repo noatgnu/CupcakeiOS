@@ -297,6 +297,7 @@ private struct MediaAnnotationPreview: View {
     var translation: String? = nil
     var language: String? = nil
     var refreshTranscription: (() async -> Void)? = nil
+    var resolveEventAnnotationID: (() async -> Int64?)? = nil
     var onUpdateTranscription: ((_ transcription: String?, _ language: String?, _ translation: String?) async throws -> Void)? = nil
     var contextualVocabulary: [String] = []
     let loadData: () async throws -> (data: Data, suggestedFilename: String?)
@@ -520,14 +521,21 @@ private struct MediaAnnotationPreview: View {
         if transcription == nil {
             await refreshTranscription()
         }
+        let eventAnnotationID: Int64
+        if let resolveEventAnnotationID {
+            guard let resolved = await resolveEventAnnotationID() else { return }
+            eventAnnotationID = resolved
+        } else {
+            eventAnnotationID = annotationServerID
+        }
         for await event in await appSession.transcriptionEvents() {
             switch event {
-            case .started(let id) where id == annotationServerID:
+            case .started(let id) where id == eventAnnotationID:
                 isTranscribing = true
-            case .completed(let id) where id == annotationServerID:
+            case .completed(let id) where id == eventAnnotationID:
                 isTranscribing = false
                 await refreshTranscription()
-            case .failed(let id, _) where id == annotationServerID:
+            case .failed(let id, _) where id == eventAnnotationID:
                 isTranscribing = false
             default:
                 break
@@ -582,6 +590,7 @@ struct VideoAnnotationPreview: View {
     var translation: String? = nil
     var language: String? = nil
     var refreshTranscription: (() async -> Void)? = nil
+    var resolveEventAnnotationID: (() async -> Int64?)? = nil
     var onUpdateTranscription: ((_ transcription: String?, _ language: String?, _ translation: String?) async throws -> Void)? = nil
     var contextualVocabulary: [String] = []
     let loadData: () async throws -> (data: Data, suggestedFilename: String?)
@@ -619,6 +628,7 @@ struct VideoAnnotationPreview: View {
                 translation: translation,
                 language: language,
                 refreshTranscription: refreshTranscription,
+                resolveEventAnnotationID: resolveEventAnnotationID,
                 onUpdateTranscription: onUpdateTranscription,
                 contextualVocabulary: contextualVocabulary,
                 loadData: loadData
@@ -646,6 +656,7 @@ struct AudioAnnotationPreview: View {
     let translation: String?
     let language: String?
     var refreshTranscription: (() async -> Void)? = nil
+    var resolveEventAnnotationID: (() async -> Int64?)? = nil
     var onUpdateTranscription: ((_ transcription: String?, _ language: String?, _ translation: String?) async throws -> Void)? = nil
     var contextualVocabulary: [String] = []
     let loadData: () async throws -> (data: Data, suggestedFilename: String?)
@@ -659,6 +670,7 @@ struct AudioAnnotationPreview: View {
             translation: translation,
             language: language,
             refreshTranscription: refreshTranscription,
+            resolveEventAnnotationID: resolveEventAnnotationID,
             onUpdateTranscription: onUpdateTranscription,
             contextualVocabulary: contextualVocabulary,
             loadData: loadData

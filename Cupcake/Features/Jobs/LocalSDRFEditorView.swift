@@ -362,7 +362,12 @@ struct LocalSDRFEditorView: View {
                         defaultFilename: doc.suggestedFileName
                     ) { result in
                         if case .success(let url) = result {
-                            try? store.exportTSV(documentID: doc.id, to: url)
+                            do {
+                                try store.exportTSV(documentID: doc.id, to: url)
+                            } catch {
+                                errorMessage = error.localizedDescription
+                                isShowingError = true
+                            }
                             document = store.document(id: doc.id)
                         } else if case .failure(let error) = result {
                             errorMessage = error.localizedDescription
@@ -483,6 +488,18 @@ struct LocalSDRFEditorView: View {
     @ViewBuilder
     private func documentEditorContent(doc: LocalSDRFDocument) -> some View {
         VStack(spacing: 0) {
+            if store.externalWriteFailures.contains(doc.id) {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text("Changes aren't in \(doc.externalPathDisplay ?? "the original file"). Export to save them there.")
+                        .font(.caption.weight(.medium))
+                        .accessibilityIdentifier("localSdrfExternalWriteFailedBanner")
+                    Spacer()
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+            }
             if let badge = doc.attachmentState.badgeText {
                 HStack(spacing: 8) {
                     Image(systemName: doc.attachmentState.isWaitingToAttach ? "clock.arrow.circlepath" : "checkmark.circle.fill")
@@ -692,7 +709,7 @@ struct LocalSDRFEditorView: View {
             get: { document?.sampleCount ?? 1 },
             set: { newCount in
                 guard var doc = document else { return }
-                doc.sampleCount = max(1, newCount)
+                doc = doc.resizingSamples(to: newCount)
                 if currentSampleIndex > doc.sampleCount {
                     currentSampleIndex = doc.sampleCount
                 }

@@ -389,6 +389,12 @@ public actor StepAnnotationSyncService {
     }
 
     @discardableResult
+    public func annotationID(serverID: Int64) async throws -> Int64? {
+        guard let token = deviceToken() else { return nil }
+        let dto: StepAnnotationDTO = try await apiClient.get("step-annotations/\(serverID)/", authorizationHeader: "DeviceToken \(token)")
+        return dto.annotation
+    }
+
     public func refreshTranscription(serverID: Int64) async throws -> Bool {
         guard let token = deviceToken(), try await store.hasLocalRecord(serverID: serverID) else { return false }
         let dto: StepAnnotationDTO = try await apiClient.get("step-annotations/\(serverID)/", authorizationHeader: "DeviceToken \(token)")

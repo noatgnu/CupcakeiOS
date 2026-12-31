@@ -16,6 +16,7 @@ final class LocalSDRFDocumentStore {
     private let directoryURL: URL
     private let templates: [LocalSDRFBundledTemplate]
     private(set) var documents: [LocalSDRFDocument] = []
+    private(set) var externalWriteFailures: Set<UUID> = []
 
     init(
         directoryURL: URL? = nil,
@@ -190,7 +191,16 @@ final class LocalSDRFDocumentStore {
         let metaData = try JSONEncoder().encode(updated)
         try metaData.write(to: metadataURL(for: updated.id), options: .atomic)
         if writeExternal, let bookmark = updated.externalBookmarkData {
-            writeToBookmarkedURL(bookmark: bookmark, tsv: tsv)
+            if let refreshed = writeToBookmarkedURL(bookmark: bookmark, tsv: tsv) {
+                externalWriteFailures.remove(updated.id)
+                if refreshed != bookmark {
+                    updated.externalBookmarkData = refreshed
+                    let refreshedMeta = try JSONEncoder().encode(updated)
+                    try refreshedMeta.write(to: metadataURL(for: updated.id), options: .atomic)
+                }
+            } else {
+                externalWriteFailures.insert(updated.id)
+            }
         }
         upsertInMemory(updated)
         return updated
@@ -212,6 +222,7 @@ final class LocalSDRFDocumentStore {
             doc.externalBookmarkData = bookmark
             doc.externalPathDisplay = destinationURL.lastPathComponent
             _ = try? save(doc, bumpVersion: false, writeExternal: false)
+            externalWriteFailures.remove(doc.id)
         }
     }
 
@@ -219,6 +230,7 @@ final class LocalSDRFDocumentStore {
         try? FileManager.default.removeItem(at: tsvURL(for: id))
         try? FileManager.default.removeItem(at: metadataURL(for: id))
         documents.removeAll { $0.id == id }
+        externalWriteFailures.remove(id)
     }
 
     func tsvURL(for id: UUID) -> URL {
@@ -246,7 +258,7 @@ final class LocalSDRFDocumentStore {
         #endif
     }
 
-    private func writeToBookmarkedURL(bookmark: Data, tsv: String) {
+    private func writeToBookmarkedURL(bookmark: Data, tsv: String) -> Data? {
         var isStale = false
         #if os(macOS)
         let options: URL.BookmarkResolutionOptions = .withSecurityScope
@@ -254,10 +266,17 @@ final class LocalSDRFDocumentStore {
         let options: URL.BookmarkResolutionOptions = []
         #endif
         guard let url = try? URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &isStale) else {
-            return
+            return nil
         }
         let didAccess = url.startAccessingSecurityScopedResource()
         defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-        try? tsv.write(to: url, atomically: true, encoding: .utf8)
+        guard FileManager.default.fileExists(atPath: url.path), !url.pathComponents.contains(".Trash") else { return nil }
+        do {
+            try tsv.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            return nil
+        }
+        guard isStale else { return bookmark }
+        return (try? makeBookmark(for: url)) ?? bookmark
     }
 }

@@ -806,6 +806,64 @@ struct LocalSDRFDocumentAndAttachTests {
         #expect(message.contains("Staff-only columns and their values are kept."))
         #expect(message.contains("Values in comment[instrument] will not be uploaded"))
     }
+    @Test("Template hints keep words starting with v and drop only version numbers")
+    func templateHintKeepsVertebrates() {
+        let templates = LocalSDRFTemplateCatalog.loadBundledTemplates()
+        #expect(LocalSDRFTemplateCatalog.matchingTemplate(forSchemaHint: "ms-proteomics,vertebrates", in: templates)?.id == "ms-proteomics-vertebrates")
+        #expect(LocalSDRFTemplateCatalog.matchingTemplate(forSchemaHint: "ms-proteomics,invertebrates", in: templates)?.id == "ms-proteomics-invertebrates")
+        #expect(LocalSDRFTemplateCatalog.matchingTemplate(forSchemaHint: "ms-proteomics v1.1.0 human", in: templates)?.id == "ms-proteomics-human")
+        #expect(LocalSDRFTemplateCatalog.matchingTemplate(forSchemaHint: "ms-proteomics 1.0", in: templates)?.id == "ms-proteomics")
+    }
+
+    @Test("Saving writes back to the opened file, and a deleted file is reported and not recreated until export")
+    func externalWriteFailureIsReported() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let outsideDir = FileManager.default.temporaryDirectory.appendingPathComponent("local-sdrf-outside-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outsideDir) }
+        let original = outsideDir.appendingPathComponent("experiment.sdrf.tsv")
+        try "source name\tcharacteristics[organism]\nsample 1\thomo sapiens\n".write(to: original, atomically: true, encoding: .utf8)
+
+        var doc = try store.importFromURL(original)
+        doc.name = "Renamed"
+        doc.columns[1].value = "mus musculus"
+        doc = try store.save(doc)
+        #expect(!store.externalWriteFailures.contains(doc.id))
+        #expect(try String(contentsOf: original, encoding: .utf8).contains("mus musculus"))
+
+        try FileManager.default.removeItem(at: original)
+        doc.columns[1].value = "rattus norvegicus"
+        doc = try store.save(doc)
+        #expect(store.externalWriteFailures.contains(doc.id))
+        #expect(!FileManager.default.fileExists(atPath: original.path))
+
+        let exported = outsideDir.appendingPathComponent("exported.sdrf.tsv")
+        try store.exportTSV(documentID: doc.id, to: exported, annotationTool: nil)
+        #expect(!store.externalWriteFailures.contains(doc.id))
+        doc = try #require(store.document(id: doc.id))
+        doc.columns[1].value = "danio rerio"
+        doc = try store.save(doc)
+        #expect(!store.externalWriteFailures.contains(doc.id))
+        #expect(try String(contentsOf: exported, encoding: .utf8).contains("danio rerio"))
+    }
+
+    @Test("Adding samples numbers new source and assay names and copies other defaults")
+    func addedSamplesAreNumbered() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let tsv = "source name\tcharacteristics[organism]\tassay name\nsample 1\thomo sapiens\trun 1\nsample 4\thomo sapiens\trun 2\nsample 3\thomo sapiens\trun 3\n"
+        let doc = try store.importFromTSV(tsv, name: "Grow")
+        let grown = doc.resizingSamples(to: 5)
+        let source = try #require(grown.columns.first { $0.name == "source name" })
+        let organism = try #require(grown.columns.first { $0.name == "characteristics[organism]" })
+        let assay = try #require(grown.columns.first { $0.name == "assay name" })
+        #expect(source.resolvedValues(sampleCount: 5) == [1: "sample 1", 2: "sample 4", 3: "sample 3", 4: "sample 5", 5: "sample 6"])
+        #expect(assay.resolvedValues(sampleCount: 5) == [1: "run 1", 2: "run 2", 3: "run 3", 4: "run 4", 5: "run 5"])
+        #expect(organism.resolvedValues(sampleCount: 5)[5] == "homo sapiens")
+        #expect(doc.resizingSamples(to: 2).sampleCount == 2)
+        #expect(doc.resizingSamples(to: 2).columns == doc.columns)
+    }
 }
 
 private final class BundleFinder {}

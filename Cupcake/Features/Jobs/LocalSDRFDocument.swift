@@ -64,7 +64,7 @@ enum LocalSDRFTemplateCatalog {
             .replacingOccurrences(of: "nt=", with: "")
             .split(whereSeparator: { $0 == "," || $0 == ";" || $0 == " " })
             .map(String.init)
-            .filter { !$0.isEmpty && !$0.hasPrefix("vv=") && !$0.hasPrefix("v") }
+            .filter { !$0.isEmpty && !$0.hasPrefix("vv=") && $0.range(of: #"^v?\d+(\.\d+)*$"#, options: .regularExpression) == nil }
         let tokenSet = Set(tokens)
         if !tokenSet.isEmpty {
             let scored = templates.compactMap { tpl -> (LocalSDRFBundledTemplate, Int)? in
@@ -79,6 +79,35 @@ enum LocalSDRFTemplateCatalog {
             }
         }
         return templates.first(where: { $0.id == "ms-proteomics" })
+    }
+}
+
+extension LocalSDRFDocument {
+    func resizingSamples(to newCount: Int) -> LocalSDRFDocument {
+        var resized = self
+        let oldCount = sampleCount
+        resized.sampleCount = max(1, newCount)
+        guard resized.sampleCount > oldCount else { return resized }
+        for idx in resized.columns.indices {
+            let prefix: String
+            switch resized.columns[idx].name.lowercased() {
+            case "source name": prefix = "sample"
+            case "assay name": prefix = "run"
+            default: continue
+            }
+            let column = resized.columns[idx]
+            var used = Set(column.resolvedValues(sampleCount: oldCount).values.map { $0.lowercased() })
+            var changes: [MetadataSampleCellChange] = []
+            var number = oldCount
+            for sampleIndex in (oldCount + 1)...resized.sampleCount {
+                number = max(number + 1, sampleIndex)
+                while used.contains("\(prefix) \(number)") { number += 1 }
+                used.insert("\(prefix) \(number)")
+                changes.append(MetadataSampleCellChange(sampleIndex: sampleIndex, value: "\(prefix) \(number)"))
+            }
+            resized.columns[idx].modifiers = MetadataSpreadsheetEngine.applyChangesToModifiers(existing: column.modifiers, changes: changes)
+        }
+        return resized
     }
 }
 
