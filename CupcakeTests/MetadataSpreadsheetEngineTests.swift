@@ -8,6 +8,7 @@ private final class InMemorySDRFSpreadsheetBackend: MetadataSpreadsheetEditBacke
     let sampleCount: Int
     var saveCallCount = 0
     var failAll = false
+    var failingColumns: Set<String> = []
 
     init(columns: [MetadataEditableColumn], sampleCount: Int) {
         self.storedColumns = columns
@@ -22,7 +23,7 @@ private final class InMemorySDRFSpreadsheetBackend: MetadataSpreadsheetEditBacke
         toColumnKey columnKey: String,
         changes: [MetadataSampleCellChange]
     ) async -> MetadataColumnApplyOutcome {
-        if failAll {
+        if failAll || failingColumns.contains(columnKey) {
             return .failed(message: "Offline store unavailable")
         }
         guard let index = storedColumns.firstIndex(where: { $0.id == columnKey }) else {
@@ -391,6 +392,65 @@ struct MetadataSpreadsheetEngineTests {
         #expect(session.canUndo == false)
         #expect(session.canRedo)
         #expect(backend.loadColumns()[0].resolvedValues(sampleCount: 2) == [1: "Homo sapiens", 2: "Homo sapiens"])
+    }
+
+    @Test
+    @MainActor
+    func undoLeavesCellsChangedSinceAsTheyAre() async {
+        let backend = InMemorySDRFSpreadsheetBackend(
+            columns: [MetadataEditableColumn(id: "organism", name: "characteristics[organism]", value: "Homo sapiens")],
+            sampleCount: 3
+        )
+        let session = MetadataSpreadsheetSession()
+        let cleared = await session.clearRange(
+            range: MetadataCellRange(
+                anchor: MetadataCellCoord(columnIndex: 0, sampleIndex: 1),
+                focus: MetadataCellCoord(columnIndex: 0, sampleIndex: 3)
+            ),
+            backend: backend
+        )
+        #expect(cleared)
+        _ = await backend.applySampleChanges(
+            toColumnKey: "organism", changes: [MetadataSampleCellChange(sampleIndex: 2, value: "Mus musculus")]
+        )
+
+        #expect(await session.undo(backend: backend))
+        #expect(backend.loadColumns()[0].resolvedValues(sampleCount: 3) == [1: "Homo sapiens", 2: "Mus musculus", 3: "Homo sapiens"])
+        #expect(session.statusMessage?.contains("1 cell(s) changed since") == true)
+        #expect(session.canRedo)
+    }
+
+    @Test
+    @MainActor
+    func partlyFailedUndoKeepsTheFailedColumnForAnotherTry() async {
+        let backend = InMemorySDRFSpreadsheetBackend(
+            columns: [
+                MetadataEditableColumn(id: "organism", name: "characteristics[organism]", value: "Homo sapiens"),
+                MetadataEditableColumn(id: "tissue", name: "characteristics[organism part]", value: "liver"),
+            ],
+            sampleCount: 2
+        )
+        let session = MetadataSpreadsheetSession()
+        let cleared = await session.clearRange(
+            range: MetadataCellRange(
+                anchor: MetadataCellCoord(columnIndex: 0, sampleIndex: 1),
+                focus: MetadataCellCoord(columnIndex: 1, sampleIndex: 2)
+            ),
+            backend: backend
+        )
+        #expect(cleared)
+
+        backend.failingColumns = ["tissue"]
+        #expect(await session.undo(backend: backend))
+        #expect(backend.loadColumns()[0].resolvedValues(sampleCount: 2) == [1: "Homo sapiens", 2: "Homo sapiens"])
+        #expect(backend.loadColumns()[1].resolvedValues(sampleCount: 2) == [1: "", 2: ""])
+        #expect(session.canUndo)
+        #expect(session.canRedo)
+
+        backend.failingColumns = []
+        #expect(await session.undo(backend: backend))
+        #expect(backend.loadColumns()[1].resolvedValues(sampleCount: 2) == [1: "liver", 2: "liver"])
+        #expect(session.canUndo == false)
     }
 
     @Test

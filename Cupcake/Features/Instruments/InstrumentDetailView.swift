@@ -26,11 +26,19 @@ struct InstrumentDetailView: View {
     @State private var isShowingBindNFCSheet = false
     @State private var supportInformation: [SupportInformationDTO] = []
     @State private var canManageAccess = false
+    @State private var hasBookingPermission: Bool?
     @State private var supportDraft: EditingSupportDraft?
     @State private var contactDraft: EditingContactDraft?
     @State private var isShowingAccess = false
     @State private var isShowingFiles = false
     @State private var filesLog: CachedMaintenanceLog?
+
+    private var canBook: Bool {
+        guard let instrument, !instrument.isMissing else { return false }
+        if appSession.isStaff { return true }
+        guard instrument.enabled, instrument.acceptsBookings else { return false }
+        return hasBookingPermission ?? true
+    }
 
     private var instrument: CachedInstrument? {
         instruments.first(where: { $0.serverID == instrumentServerID })
@@ -172,13 +180,15 @@ struct InstrumentDetailView: View {
         .tutorialScreen("instrumentDetail:\(instrumentServerID)")
         .toolbar {
             if instrument?.isMissing != true {
-                ToolbarItem {
-                    Button {
-                        isShowingBookingSheet = true
-                    } label: {
-                        Label("Book", systemImage: "calendar.badge.plus")
+                if canBook {
+                    ToolbarItem {
+                        Button {
+                            isShowingBookingSheet = true
+                        } label: {
+                            Label("Book", systemImage: "calendar.badge.plus")
+                        }
+                        .accessibilityIdentifier("bookInstrumentButton")
                     }
-                    .accessibilityIdentifier("bookInstrumentButton")
                 }
                 ToolbarItem {
                     Button {
@@ -360,9 +370,15 @@ struct InstrumentDetailView: View {
         supportInformation = detail.supportInformation
         if appSession.isStaff || (detail.user != nil && detail.user == appSession.currentUserID) {
             canManageAccess = true
+            hasBookingPermission = true
         } else if let me = appSession.currentUserID {
-            let mine = (try? await managementSync.permissions(instrumentServerID: instrumentServerID, userServerID: me)) ?? []
-            canManageAccess = mine.contains { $0.user == me && $0.canManage }
+            if let mine = try? await managementSync.permissions(instrumentServerID: instrumentServerID, userServerID: me) {
+                canManageAccess = mine.contains { $0.user == me && $0.canManage }
+                hasBookingPermission = mine.contains { $0.user == me && $0.canBook }
+            } else {
+                canManageAccess = false
+                hasBookingPermission = nil
+            }
         }
     }
 

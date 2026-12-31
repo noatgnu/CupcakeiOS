@@ -257,24 +257,73 @@ final class MetadataSpreadsheetSession {
     @discardableResult
     func undo(backend: any MetadataSpreadsheetEditBackend) async -> Bool {
         guard let tx = undoStack.peekUndo() else { return false }
-        let reversed = tx.patches.map {
-            MetadataColumnPatch(columnKey: $0.columnKey, before: $0.after, after: $0.before)
-        }
-        let applied = await applyPatches(reversed, label: "Undo \(tx.label)", recordUndo: false, backend: backend)
-        if applied {
-            _ = undoStack.popUndo()
-        }
-        return applied
+        let result = await replay(tx, label: "Undo \(tx.label)", reversing: true, backend: backend)
+        guard !result.done.isEmpty else { return false }
+        undoStack.finishUndo(
+            done: MetadataEditTransaction(label: tx.label, patches: result.done),
+            remaining: MetadataEditTransaction(label: tx.label, patches: result.remaining)
+        )
+        return true
     }
 
     @discardableResult
     func redo(backend: any MetadataSpreadsheetEditBackend) async -> Bool {
         guard let tx = undoStack.peekRedo() else { return false }
-        let applied = await applyPatches(tx.patches, label: "Redo \(tx.label)", recordUndo: false, backend: backend)
-        if applied {
-            _ = undoStack.popRedo()
+        let result = await replay(tx, label: "Redo \(tx.label)", reversing: false, backend: backend)
+        guard !result.done.isEmpty else { return false }
+        undoStack.finishRedo(
+            done: MetadataEditTransaction(label: tx.label, patches: result.done),
+            remaining: MetadataEditTransaction(label: tx.label, patches: result.remaining)
+        )
+        return true
+    }
+
+    private func replay(
+        _ tx: MetadataEditTransaction,
+        label: String,
+        reversing: Bool,
+        backend: any MetadataSpreadsheetEditBackend
+    ) async -> (done: [MetadataColumnPatch], remaining: [MetadataColumnPatch]) {
+        let columns = Dictionary(backend.loadColumns().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let sampleCount = backend.sampleCount
+        var done: [MetadataColumnPatch] = []
+        var remaining: [MetadataColumnPatch] = []
+        var toSend: [MetadataColumnPatch] = []
+        var originals: [String: MetadataColumnPatch] = [:]
+        var skippedCells = 0
+        statusMessage = nil
+
+        for patch in tx.patches {
+            let expected = reversing ? patch.after : patch.before
+            let target = reversing ? patch.before : patch.after
+            let current = columns[patch.columnKey]?.resolvedValues(sampleCount: sampleCount) ?? [:]
+            let unchanged = Set(expected.filter { (current[$0.sampleIndex] ?? "") == $0.value }.map(\.sampleIndex))
+            skippedCells += expected.count - unchanged.count
+            let sendBefore = expected.filter { unchanged.contains($0.sampleIndex) }
+            let sendAfter = target.filter { unchanged.contains($0.sampleIndex) }
+            if sendAfter.isEmpty {
+                done.append(patch)
+                continue
+            }
+            originals[patch.columnKey] = patch
+            toSend.append(MetadataColumnPatch(columnKey: patch.columnKey, before: sendBefore, after: sendAfter))
         }
-        return applied
+
+        let applied = await send(toSend, label: label, backend: backend)
+        for sent in toSend {
+            guard let original = originals[sent.columnKey] else { continue }
+            if applied.contains(sent.columnKey) {
+                done.append(original)
+            } else {
+                remaining.append(original)
+            }
+        }
+
+        if skippedCells > 0 {
+            let skipped = "\(skippedCells) cell(s) changed since and left as they are"
+            statusMessage = statusMessage.map { "\($0). \(skipped)" } ?? "\(label): \(skipped)"
+        }
+        return (done, remaining)
     }
 
     @discardableResult
@@ -286,18 +335,32 @@ final class MetadataSpreadsheetSession {
     ) async -> Bool {
         let nonEmpty = patches.filter(\.hasChanges)
         guard !nonEmpty.isEmpty else { return false }
+        let applied = await send(nonEmpty, label: label, backend: backend)
+        let appliedPatches = nonEmpty.filter { applied.contains($0.columnKey) }
+        if recordUndo, !appliedPatches.isEmpty {
+            undoStack.record(MetadataEditTransaction(label: label, patches: appliedPatches))
+        }
+        return !appliedPatches.isEmpty
+    }
+
+    private func send(
+        _ patches: [MetadataColumnPatch],
+        label: String,
+        backend: any MetadataSpreadsheetEditBackend
+    ) async -> Set<String> {
+        guard !patches.isEmpty else { return [] }
         isApplying = true
         defer { isApplying = false }
 
-        var appliedPatches: [MetadataColumnPatch] = []
+        var applied: Set<String> = []
         var totalChangedCells = 0
         var queuedOffline = false
 
-        for patch in nonEmpty {
+        for patch in patches {
             let outcome = await backend.applySampleChanges(toColumnKey: patch.columnKey, changes: patch.after)
             switch outcome {
             case .applied(let offline):
-                appliedPatches.append(patch)
+                applied.insert(patch.columnKey)
                 totalChangedCells += patch.after.count
                 if offline { queuedOffline = true }
             case .failed(let message):
@@ -305,19 +368,16 @@ final class MetadataSpreadsheetSession {
             }
         }
 
-        if !appliedPatches.isEmpty {
+        if !applied.isEmpty {
             if let saveError = await backend.save() {
                 errorMessage = saveError
-            }
-            if recordUndo {
-                undoStack.record(MetadataEditTransaction(label: label, patches: appliedPatches))
             }
             statusMessage = queuedOffline
                 ? "\(label): \(totalChangedCells) cell(s) queued for sync"
                 : "\(label): \(totalChangedCells) cell(s) updated"
         }
 
-        return !appliedPatches.isEmpty
+        return applied
     }
 }
 
@@ -363,6 +423,24 @@ struct MetadataEditorUndoStack: Equatable, Sendable {
         guard let last = redoStack.popLast() else { return nil }
         undoStack.append(last)
         return last
+    }
+
+    mutating func finishUndo(done: MetadataEditTransaction, remaining: MetadataEditTransaction) {
+        guard !undoStack.isEmpty else { return }
+        undoStack.removeLast()
+        if !remaining.patches.isEmpty {
+            undoStack.append(remaining)
+        }
+        redoStack.append(done)
+    }
+
+    mutating func finishRedo(done: MetadataEditTransaction, remaining: MetadataEditTransaction) {
+        guard !redoStack.isEmpty else { return }
+        redoStack.removeLast()
+        if !remaining.patches.isEmpty {
+            redoStack.append(remaining)
+        }
+        undoStack.append(done)
     }
 }
 
