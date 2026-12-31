@@ -101,8 +101,15 @@ extension CachedHumanDisease: OntologySearchable {
 
 extension CachedMSUniqueVocabularies: OntologySearchable {
     public static func searchResults(matching text: String, matchType: OntologyMatchType, in context: ModelContext, limit: Int) throws -> [OntologyBrowserResult] {
+        try searchResults(matching: text, matchType: matchType, termType: nil, in: context, limit: limit)
+    }
+
+    public static func searchResults(matching text: String, matchType: OntologyMatchType, termType: String?, in context: ModelContext, limit: Int) throws -> [OntologyBrowserResult] {
+        let wantedTermType = termType?.lowercased()
         let rows = try fetchMatchingInBatches(in: context, sortDescriptor: SortDescriptor(\CachedMSUniqueVocabularies.accession), limit: limit) {
-            matches(matchType, text, $0.accession, $0.name)
+            guard matches(matchType, text, $0.accession, $0.name) else { return false }
+            guard let wantedTermType else { return true }
+            return $0.termType?.lowercased() == wantedTermType
         }
         return rows
             .map {

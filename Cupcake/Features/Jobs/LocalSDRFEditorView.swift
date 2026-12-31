@@ -1045,9 +1045,8 @@ struct LocalSDRFEditorView: View {
             tableOntologyLookupCache = [:]
             return
         }
-        var candidates: [(value: String, keys: [String])] = []
+        var candidates: [(value: String, keys: [String], columnName: String)] = []
         var seen = Set<String>()
-        var allKeys = Set<String>()
         let sentinels: Set<String> = ["not applicable", "not available", "anonymized", "pooled"]
         for col in doc.columns {
             let keys = col.rules.effectiveOntologyKeys
@@ -1061,9 +1060,8 @@ struct LocalSDRFEditorView: View {
                     continue
                 }
                 let cacheKey = Self.ontologyCacheKey(value: trimmed, keys: keys)
-                if seen.insert(cacheKey).inserted {
-                    candidates.append((trimmed, keys))
-                    allKeys.formUnion(keys)
+                if seen.insert("\(cacheKey)::\(col.name.lowercased())").inserted {
+                    candidates.append((trimmed, keys, col.name))
                 }
                 if candidates.count >= 200 { break }
             }
@@ -1073,7 +1071,7 @@ struct LocalSDRFEditorView: View {
             tableOntologyLookupCache = [:]
             return
         }
-        tableOntologyLookupCache = await lookupOfflineOntologyCandidates(candidates, allKeys: allKeys)
+        tableOntologyLookupCache = await lookupOfflineOntologyCandidates(candidates)
     }
 
     private func refreshPasteOntologyCache(
@@ -1086,9 +1084,8 @@ struct LocalSDRFEditorView: View {
             pasteOntologyLookupCache = [:]
             return
         }
-        var candidates: [(value: String, keys: [String])] = []
+        var candidates: [(value: String, keys: [String], columnName: String)] = []
         var seen = Set<String>()
-        var allKeys = Set<String>()
         let sentinels: Set<String> = ["not applicable", "not available", "anonymized", "pooled"]
         for (rowOffset, row) in matrix.enumerated() {
             let targetSample = startCoord.sampleIndex + rowOffset
@@ -1105,9 +1102,8 @@ struct LocalSDRFEditorView: View {
                 let keys = col.rules.effectiveOntologyKeys
                 guard !keys.isEmpty else { continue }
                 let cacheKey = Self.ontologyCacheKey(value: trimmed, keys: keys)
-                if seen.insert(cacheKey).inserted {
-                    candidates.append((trimmed, keys))
-                    allKeys.formUnion(keys)
+                if seen.insert("\(cacheKey)::\(col.name.lowercased())").inserted {
+                    candidates.append((trimmed, keys, col.name))
                 }
                 if candidates.count >= 120 { break }
             }
@@ -1117,58 +1113,68 @@ struct LocalSDRFEditorView: View {
             pasteOntologyLookupCache = [:]
             return
         }
-        pasteOntologyLookupCache = await lookupOfflineOntologyCandidates(candidates, allKeys: allKeys)
+        pasteOntologyLookupCache = await lookupOfflineOntologyCandidates(candidates)
     }
 
     private func lookupOfflineOntologyCandidates(
-        _ candidates: [(value: String, keys: [String])],
-        allKeys: Set<String>
+        _ candidates: [(value: String, keys: [String], columnName: String)]
     ) async -> [String: Bool] {
         let service = OfflineOntologySearchService(modelContainer: ontologyStore)
-        var importedKeys = Set<String>()
-        for key in allKeys {
-            let probeA = (try? await service.search(text: "a", enabledTypeKeys: [key], matchType: .contains, limitPerType: 1))?[key] ?? []
-            if !probeA.isEmpty {
-                importedKeys.insert(key)
-                continue
-            }
-            let probeE = (try? await service.search(text: "e", enabledTypeKeys: [key], matchType: .contains, limitPerType: 1))?[key] ?? []
-            if !probeE.isEmpty {
-                importedKeys.insert(key)
-            }
-        }
-        guard !importedKeys.isEmpty else { return [:] }
+        var availability: [String: Bool] = [:]
         var resolved: [String: Bool] = [:]
+        let searchLimit = 50
         for candidate in candidates {
-            let activeKeys = candidate.keys.filter { importedKeys.contains($0) }
-            guard !activeKeys.isEmpty else { continue }
-            let searchLimit = 50
-            let buckets = (try? await service.search(text: candidate.value, enabledTypeKeys: Set(activeKeys), matchType: .startsWith, limitPerType: searchLimit)) ?? [:]
-            let searchedEverything = activeKeys.allSatisfy { (buckets[$0]?.count ?? 0) < searchLimit }
-            let matched = buckets.values.joined().contains { item in
-                switch item {
-                case .simpleTerm(let term):
-                    return term.title.caseInsensitiveCompare(candidate.value) == .orderedSame
-                        || term.accession?.caseInsensitiveCompare(candidate.value) == .orderedSame
-                case .taxonomy(let term):
-                    return term.scientificName.caseInsensitiveCompare(candidate.value) == .orderedSame
-                        || term.commonName?.caseInsensitiveCompare(candidate.value) == .orderedSame
-                case .chemicalCompound(let term):
-                    return term.name.caseInsensitiveCompare(candidate.value) == .orderedSame
-                        || term.id.caseInsensitiveCompare(candidate.value) == .orderedSame
-                case .subcellularLocation(let term):
-                    return term.title.caseInsensitiveCompare(candidate.value) == .orderedSame
-                        || term.accession?.caseInsensitiveCompare(candidate.value) == .orderedSame
-                case .unimod(let term):
-                    return term.name.caseInsensitiveCompare(candidate.value) == .orderedSame
-                        || term.accession?.caseInsensitiveCompare(candidate.value) == .orderedSame
+            var activeQueries: [OfflineOntologyQuery] = []
+            var everyNameSearchable = true
+            for name in candidate.keys {
+                var nameSearchable = false
+                for query in SDRFOntologyMapping.queries(forOntologyName: name, columnName: candidate.columnName) {
+                    let available: Bool
+                    if let known = availability[query.typeKey] {
+                        available = known
+                    } else {
+                        available = (try? await service.hasTerms(typeKey: query.typeKey)) ?? false
+                        availability[query.typeKey] = available
+                    }
+                    if available {
+                        activeQueries.append(query)
+                        nameSearchable = true
+                    }
                 }
+                if !nameSearchable { everyNameSearchable = false }
             }
-            if matched || searchedEverything {
-                resolved[Self.ontologyCacheKey(value: candidate.value, keys: candidate.keys)] = matched
+            guard !activeQueries.isEmpty else { continue }
+            let buckets = (try? await service.search(text: candidate.value, queries: activeQueries, matchType: .startsWith, limitPerQuery: searchLimit)) ?? [:]
+            let searchedEverything = everyNameSearchable && activeQueries.allSatisfy { (buckets[$0]?.count ?? 0) < searchLimit }
+            let matched = buckets.values.joined().contains { Self.ontologyItem($0, matches: candidate.value) }
+            let key = Self.ontologyCacheKey(value: candidate.value, keys: candidate.keys)
+            if matched {
+                resolved[key] = true
+            } else if searchedEverything, resolved[key] == nil {
+                resolved[key] = false
             }
         }
         return resolved
+    }
+
+    private static func ontologyItem(_ item: OntologyBrowserResult, matches value: String) -> Bool {
+        switch item {
+        case .simpleTerm(let term):
+            return term.title.caseInsensitiveCompare(value) == .orderedSame
+                || term.accession?.caseInsensitiveCompare(value) == .orderedSame
+        case .taxonomy(let term):
+            return term.scientificName.caseInsensitiveCompare(value) == .orderedSame
+                || term.commonName?.caseInsensitiveCompare(value) == .orderedSame
+        case .chemicalCompound(let term):
+            return term.name.caseInsensitiveCompare(value) == .orderedSame
+                || term.id.caseInsensitiveCompare(value) == .orderedSame
+        case .subcellularLocation(let term):
+            return term.title.caseInsensitiveCompare(value) == .orderedSame
+                || term.accession?.caseInsensitiveCompare(value) == .orderedSame
+        case .unimod(let term):
+            return term.name.caseInsensitiveCompare(value) == .orderedSame
+                || term.accession?.caseInsensitiveCompare(value) == .orderedSame
+        }
     }
 }
 
@@ -1304,9 +1310,11 @@ private struct LocalSDRFValueEditorSheet: View {
         isSearching = true
         defer { isSearching = false }
         let service = OfflineOntologySearchService(modelContainer: ontologyStore)
-        let buckets = (try? await service.search(text: query, enabledTypeKeys: Set(keys), matchType: .contains, limitPerType: 8)) ?? [:]
+        let queries = keys.flatMap { SDRFOntologyMapping.queries(forOntologyName: $0, columnName: column.name) }
+        let buckets = (try? await service.search(text: query, queries: queries, matchType: .contains, limitPerQuery: 8)) ?? [:]
         var collected: [LocalSDRFOntologySuggestion] = []
-        for (typeKey, items) in buckets {
+        for (ontologyQuery, items) in buckets {
+            let typeKey = ontologyQuery.typeKey
             for item in items {
                 switch item {
                 case .simpleTerm(let term):

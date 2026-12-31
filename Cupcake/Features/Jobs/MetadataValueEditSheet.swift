@@ -714,8 +714,10 @@ struct MetadataValueEditSheet: View {
     private func searchOfflineSuggestions(text: String) async -> [OntologySuggestionDTO] {
         guard let typeKey = resolvedOntologyType else { return [] }
         let service = OfflineOntologySearchService(modelContainer: ontologyStore)
-        guard let buckets = try? await service.search(text: text, enabledTypeKeys: [typeKey], matchType: matchType, limitPerType: 10),
-              let results = buckets[typeKey] else {
+        let customFilters = offlineCustomFilters ?? SDRFColumnOntologyMapping.defaultConfig(for: column.name)?.customFilters
+        let query = SDRFOntologyMapping.query(typeKey: typeKey, customFilters: customFilters)
+        guard let buckets = try? await service.search(text: text, queries: [query], matchType: matchType, limitPerQuery: 10),
+              let results = buckets[query] else {
             return []
         }
         return results.map { item in

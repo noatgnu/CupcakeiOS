@@ -16,6 +16,32 @@ public actor OfflineOntologySearchService {
         return buckets
     }
 
+    public func search(text: String, queries: [OfflineOntologyQuery], matchType: OntologyMatchType = .contains, limitPerQuery: Int = 25) throws -> [OfflineOntologyQuery: [OntologyBrowserResult]] {
+        guard text.count >= 2 else { return [:] }
+        var buckets: [OfflineOntologyQuery: [OntologyBrowserResult]] = [:]
+        for query in Set(queries) {
+            let results: [OntologyBrowserResult]
+            if query.typeKey == CachedMSUniqueVocabularies.typeKey {
+                results = try CachedMSUniqueVocabularies.searchResults(matching: text, matchType: matchType, termType: query.termType, in: modelContext, limit: limitPerQuery)
+            } else {
+                results = try Self.searchResults(typeKey: query.typeKey, text: text, matchType: matchType, in: modelContext, limit: limitPerQuery)
+            }
+            if !results.isEmpty {
+                buckets[query] = results
+            }
+        }
+        return buckets
+    }
+
+    public func hasTerms(typeKey: String) throws -> Bool {
+        for probe in ["a", "e"] {
+            if try !Self.searchResults(typeKey: typeKey, text: probe, matchType: .contains, in: modelContext, limit: 1).isEmpty {
+                return true
+            }
+        }
+        return false
+    }
+
     public func enabledTypeKeys() throws -> Set<String> {
         let states = try modelContext.fetch(FetchDescriptor<OntologyImportState>())
         return Set(states.filter { $0.isEnabled && $0.importedAt != nil }.map(\.typeKey))
