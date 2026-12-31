@@ -132,17 +132,44 @@ public actor AnnotationFolderSyncService {
     }
 
     @discardableResult
-    public func moveFolder(folderServerID: Int64, newParentServerID: Int64?) async throws -> AnnotationFolderDTO {
+    public func moveFolder(sessionServerID: Int64, folderServerID: Int64, newParentServerID: Int64?) async throws -> AnnotationFolderDTO {
         guard let token = deviceToken() else {
             throw AnnotationFolderSyncError.noDeviceToken
+        }
+        let authorization = "DeviceToken \(token)"
+        let page: PaginatedResponse<SessionAnnotationFolderDTO> = try await apiClient.get(
+            "session-annotation-folders/",
+            query: [
+                URLQueryItem(name: "session", value: String(sessionServerID)),
+                URLQueryItem(name: "folder", value: String(folderServerID)),
+            ],
+            authorizationHeader: authorization
+        )
+        let links = page.results.filter { $0.session == sessionServerID && $0.folder == folderServerID }
+        if newParentServerID == nil && links.isEmpty {
+            let _: SessionAnnotationFolderDTO = try await apiClient.send(
+                "session-annotation-folders/",
+                method: .post,
+                body: AttachSessionAnnotationFolderRequest(session: sessionServerID, folder: folderServerID),
+                authorizationHeader: authorization
+            )
         }
         let folder: AnnotationFolderDTO = try await apiClient.send(
             "annotation-folders/\(folderServerID)/",
             method: .patch,
             body: MoveAnnotationFolderRequest(parentFolder: newParentServerID),
-            authorizationHeader: "DeviceToken \(token)"
+            authorizationHeader: authorization
         )
-        try await store.upsertFolder(folder, parentFolderServerID: newParentServerID)
+        if newParentServerID != nil {
+            for link in links {
+                try await apiClient.sendNoContent(
+                    "session-annotation-folders/\(link.id)/",
+                    method: .delete,
+                    authorizationHeader: authorization
+                )
+            }
+        }
+        try await store.storeMovedFolder(folder, sessionServerID: sessionServerID, parentFolderServerID: newParentServerID)
         return folder
     }
 
@@ -182,6 +209,18 @@ actor AnnotationFolderStore {
 
     func upsertFolder(_ folder: AnnotationFolderDTO, parentFolderServerID: Int64?) throws {
         try upsertFolderRow(folder, parentFolderServerID: parentFolderServerID, sessionServerID: nil)
+        try modelContext.save()
+    }
+
+    func storeMovedFolder(_ folder: AnnotationFolderDTO, sessionServerID: Int64, parentFolderServerID: Int64?) throws {
+        try upsertFolderRow(folder, parentFolderServerID: parentFolderServerID, sessionServerID: nil)
+        let folderServerID = folder.id
+        for row in try modelContext.fetch(
+            FetchDescriptor<CachedAnnotationFolder>(predicate: #Predicate { $0.serverID == folderServerID })
+        ) {
+            row.parentFolderServerID = parentFolderServerID
+            row.sessionServerID = parentFolderServerID == nil ? sessionServerID : nil
+        }
         try modelContext.save()
     }
 

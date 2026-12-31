@@ -4307,11 +4307,24 @@ struct SyncServiceTests {
         #expect(folder.folderName == "Renamed")
     }
 
-    @Test("AnnotationFolderSyncService.moveFolder PATCHes the folder's detail endpoint with a new parent")
-    func moveFolderPatchesParentFolder() async throws {
+    @Test("Moving a session's root folder into another folder sends the parent and drops the session link")
+    func moveFolderIntoFolderDropsSessionLink() async throws {
+        nonisolated(unsafe) var calls: [String] = []
+        nonisolated(unsafe) var patchedBody: [String: Any]?
         StubURLProtocol.handler = { request in
-            #expect(request.httpMethod == "PATCH")
-            #expect(request.url!.path.hasSuffix("/annotation-folders/6"))
+            let method = request.httpMethod ?? ""
+            calls.append("\(method) \(request.url!.path)")
+            if method == "GET" {
+                let json = Data("""
+                {"count": 1, "next": null, "previous": null, "results": [{"id": 31, "session": 4, "folder": 6}]}
+                """.utf8)
+                return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+            }
+            if method == "DELETE" {
+                return (HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!, Data())
+            }
+            let body = request.httpBody ?? request.httpBodyStream?.readAllData() ?? Data()
+            patchedBody = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
             let json = Data("""
             {"id": 6, "folder_name": "Subfolder", "parent_folder": 9, "full_path": "Parent/Subfolder",
              "child_folders_count": 0, "annotations_count": 0, "can_edit": true, "can_delete": true}
@@ -4320,11 +4333,68 @@ struct SyncServiceTests {
         }
 
         let container = try makeInMemoryContainer(for: [CachedAnnotationFolder.self, CachedFolderAnnotation.self])
+        let context = ModelContext(container)
+        context.insert(CachedAnnotationFolder(serverID: 6, folderName: "Subfolder", sessionServerID: 4))
+        try context.save()
         let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
         let folderSync = AnnotationFolderSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
 
-        let folder = try await folderSync.moveFolder(folderServerID: 6, newParentServerID: 9)
+        let folder = try await folderSync.moveFolder(sessionServerID: 4, folderServerID: 6, newParentServerID: 9)
+
         #expect(folder.parentFolder == 9)
+        #expect(patchedBody?["parent_folder"] as? Int == 9)
+        #expect(calls.contains { $0.hasPrefix("DELETE") && $0.hasSuffix("/session-annotation-folders/31") })
+        let rows = try ModelContext(container).fetch(FetchDescriptor<CachedAnnotationFolder>())
+        #expect(rows.first?.parentFolderServerID == 9)
+        #expect(rows.first?.sessionServerID == nil)
+    }
+
+    @Test("Moving a folder to the top of a session sends a null parent and links it to the session")
+    func moveFolderToTopLinksSession() async throws {
+        nonisolated(unsafe) var calls: [String] = []
+        nonisolated(unsafe) var patchedBody: [String: Any]?
+        nonisolated(unsafe) var linkBody: [String: Any]?
+        StubURLProtocol.handler = { request in
+            let method = request.httpMethod ?? ""
+            calls.append("\(method) \(request.url!.path)")
+            let body = request.httpBody ?? request.httpBodyStream?.readAllData() ?? Data()
+            if method == "GET" {
+                let json = Data("""
+                {"count": 0, "next": null, "previous": null, "results": []}
+                """.utf8)
+                return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+            }
+            if method == "POST" {
+                linkBody = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+                let json = Data(#"{"id": 40, "session": 4, "folder": 6}"#.utf8)
+                return (HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!, json)
+            }
+            patchedBody = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+            let json = Data("""
+            {"id": 6, "folder_name": "Subfolder", "parent_folder": null, "full_path": "Subfolder",
+             "child_folders_count": 0, "annotations_count": 0, "can_edit": true, "can_delete": true}
+            """.utf8)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let container = try makeInMemoryContainer(for: [CachedAnnotationFolder.self, CachedFolderAnnotation.self])
+        let context = ModelContext(container)
+        context.insert(CachedAnnotationFolder(serverID: 6, folderName: "Subfolder", parentFolderServerID: 9))
+        try context.save()
+        let apiClient = APIClient(baseURL: URL(string: "https://example.test/api/v1/")!, session: StubURLProtocol.makeSession())
+        let folderSync = AnnotationFolderSyncService(modelContainer: container, apiClient: apiClient, deviceToken: { "test-token" })
+
+        let folder = try await folderSync.moveFolder(sessionServerID: 4, folderServerID: 6, newParentServerID: nil)
+
+        #expect(folder.parentFolder == nil)
+        #expect(patchedBody?.keys.contains("parent_folder") == true)
+        #expect(patchedBody?["parent_folder"] is NSNull)
+        #expect(linkBody?["session"] as? Int == 4)
+        #expect(linkBody?["folder"] as? Int == 6)
+        #expect(!calls.contains { $0.hasPrefix("DELETE") })
+        let rows = try ModelContext(container).fetch(FetchDescriptor<CachedAnnotationFolder>())
+        #expect(rows.first?.parentFolderServerID == nil)
+        #expect(rows.first?.sessionServerID == 4)
     }
 
     @Test("LocalNotebookImportService counts and imports every not-yet-synced local record, resolving parent dependencies")

@@ -104,7 +104,9 @@ struct MoveAnnotationFolderSheet: View {
         defer { isMoving = false }
         do {
             let services = appSession.makeSyncServices()
-            try await services.annotationFolderSync.moveFolder(folderServerID: folderToMove.id, newParentServerID: newParentServerID)
+            try await services.annotationFolderSync.moveFolder(
+                sessionServerID: sessionServerID, folderServerID: folderToMove.id, newParentServerID: newParentServerID
+            )
             await onMoved()
             dismiss()
         } catch {

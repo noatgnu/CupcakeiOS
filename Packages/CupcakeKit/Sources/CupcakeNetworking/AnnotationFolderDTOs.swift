@@ -134,4 +134,13 @@ public struct MoveAnnotationFolderRequest: Encodable, Sendable {
     public init(parentFolder: Int64?) {
         self.parentFolder = parentFolder
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case parentFolder
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(parentFolder, forKey: .parentFolder)
+    }
 }
