@@ -742,12 +742,12 @@ struct MetadataValueEditSheet: View {
                 )
             case .chemicalCompound(let term):
                 return OntologySuggestionDTO(
-                    id: term.id,
+                    id: term.accession ?? term.id,
                     value: term.name,
                     displayName: term.name,
                     description: term.definition,
                     ontologyType: term.typeKey,
-                    fullData: UnimodFullData(accession: term.id, name: term.name, definition: term.definition)
+                    fullData: UnimodFullData(accession: term.accession, name: term.name, definition: term.definition)
                 )
             case .subcellularLocation(let term):
                 return OntologySuggestionDTO(

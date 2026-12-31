@@ -864,6 +864,21 @@ struct LocalSDRFDocumentAndAttachTests {
         #expect(doc.resizingSamples(to: 2).sampleCount == 2)
         #expect(doc.resizingSamples(to: 2).columns == doc.columns)
     }
+
+    @Test("Saved files with a doubled ChEBI prefix are repaired when the store loads")
+    func doubledChEBIPrefixIsRepairedOnLoad() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let tsv = "source name\tcharacteristics[compound]\nsample 1\tNT=water;AC=chebi:CHEBI:15377\nsample 2\tNT=water;AC=chebi:CHEBI:15377\nsample 3\tNT=urea;AC=chebi:CHEBI:16199\n"
+        let doc = try store.importFromTSV(tsv, name: "Compounds")
+
+        let reloaded = LocalSDRFDocumentStore(directoryURL: dir, templates: [])
+        reloaded.reload()
+        let repaired = try #require(reloaded.document(id: doc.id))
+        let compound = try #require(repaired.columns.first { $0.name == "characteristics[compound]" })
+        #expect(compound.resolvedValues(sampleCount: 3) == [1: "NT=water;AC=CHEBI:15377", 2: "NT=water;AC=CHEBI:15377", 3: "NT=urea;AC=CHEBI:16199"])
+        #expect(try !String(contentsOf: reloaded.tsvURL(for: doc.id), encoding: .utf8).contains("chebi:CHEBI:"))
+    }
 }
 
 private final class BundleFinder {}

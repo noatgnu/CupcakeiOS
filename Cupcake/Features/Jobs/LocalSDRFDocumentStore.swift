@@ -50,8 +50,16 @@ final class LocalSDRFDocumentStore {
         var loaded: [LocalSDRFDocument] = []
         for url in entries where url.lastPathComponent.hasSuffix(".meta.json") {
             guard let data = try? Data(contentsOf: url),
-                  let doc = try? decoder.decode(LocalSDRFDocument.self, from: data) else {
+                  var doc = try? decoder.decode(LocalSDRFDocument.self, from: data) else {
                 continue
+            }
+            if let repaired = doc.repairingDoubledChEBIAccessions() {
+                doc = repaired
+                let tsv = LocalSDRFTSVCodec.write(document: doc)
+                try? tsv.write(to: tsvURL(for: doc.id), atomically: true, encoding: .utf8)
+                if let meta = try? JSONEncoder().encode(doc) {
+                    try? meta.write(to: url, options: .atomic)
+                }
             }
             loaded.append(doc)
         }

@@ -83,6 +83,25 @@ enum LocalSDRFTemplateCatalog {
 }
 
 extension LocalSDRFDocument {
+    func repairingDoubledChEBIAccessions() -> LocalSDRFDocument? {
+        let doubled = "AC=chebi:CHEBI:"
+        var repaired = self
+        var changed = false
+        for idx in repaired.columns.indices {
+            if let value = repaired.columns[idx].value, value.contains(doubled) {
+                repaired.columns[idx].value = value.replacingOccurrences(of: doubled, with: "AC=CHEBI:")
+                changed = true
+            }
+            if repaired.columns[idx].modifiers.contains(where: { $0.value.contains(doubled) }) {
+                repaired.columns[idx].modifiers = repaired.columns[idx].modifiers.map {
+                    MetadataEditableModifier(samples: $0.samples, value: $0.value.replacingOccurrences(of: doubled, with: "AC=CHEBI:"))
+                }
+                changed = true
+            }
+        }
+        return changed ? repaired : nil
+    }
+
     func resizingSamples(to newCount: Int) -> LocalSDRFDocument {
         var resized = self
         let oldCount = sampleCount

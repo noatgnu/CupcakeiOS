@@ -1167,7 +1167,7 @@ struct LocalSDRFEditorView: View {
                 || term.commonName?.caseInsensitiveCompare(value) == .orderedSame
         case .chemicalCompound(let term):
             return term.name.caseInsensitiveCompare(value) == .orderedSame
-                || term.id.caseInsensitiveCompare(value) == .orderedSame
+                || term.accession?.caseInsensitiveCompare(value) == .orderedSame
         case .subcellularLocation(let term):
             return term.title.caseInsensitiveCompare(value) == .orderedSame
                 || term.accession?.caseInsensitiveCompare(value) == .orderedSame
@@ -1322,7 +1322,7 @@ private struct LocalSDRFValueEditorSheet: View {
                 case .taxonomy(let term):
                     collected.append(LocalSDRFOntologySuggestion(id: "\(typeKey)::\(term.id)", label: term.scientificName, subtitle: "\(term.commonName ?? term.id) · \(typeKey)"))
                 case .chemicalCompound(let term):
-                    collected.append(LocalSDRFOntologySuggestion(id: "\(typeKey)::\(term.id)", label: term.name, subtitle: "\(term.id) · \(typeKey)"))
+                    collected.append(LocalSDRFOntologySuggestion(id: "\(typeKey)::\(term.id)", label: term.name, subtitle: "\(term.accession ?? term.id) · \(typeKey)"))
                 case .subcellularLocation(let term):
                     collected.append(LocalSDRFOntologySuggestion(id: "\(typeKey)::\(term.id)", label: term.title, subtitle: "\(term.accession ?? term.id) · \(typeKey)"))
                 case .unimod(let term):

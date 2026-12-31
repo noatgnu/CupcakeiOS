@@ -1423,7 +1423,7 @@ struct MetadataTableDetailView: View {
                         || term.commonName?.caseInsensitiveCompare(candidate.value) == .orderedSame
                 case .chemicalCompound(let term):
                     return term.name.caseInsensitiveCompare(candidate.value) == .orderedSame
-                        || term.id.caseInsensitiveCompare(candidate.value) == .orderedSame
+                        || term.accession?.caseInsensitiveCompare(candidate.value) == .orderedSame
                 case .subcellularLocation(let term):
                     return term.title.caseInsensitiveCompare(candidate.value) == .orderedSame
                         || term.accession?.caseInsensitiveCompare(candidate.value) == .orderedSame
