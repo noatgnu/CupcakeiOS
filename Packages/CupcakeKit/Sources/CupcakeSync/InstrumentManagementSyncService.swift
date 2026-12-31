@@ -94,6 +94,19 @@ public actor InstrumentManagementSyncService {
         return page.results.filter { $0.instrument == instrumentServerID }
     }
 
+    public func bookableInstrumentIDs(userServerID: Int64) async throws -> Set<Int64> {
+        let page: PaginatedResponse<InstrumentPermissionDTO> = try await apiClient.get(
+            "instrument-permissions/",
+            query: [
+                URLQueryItem(name: "user", value: String(userServerID)),
+                URLQueryItem(name: "can_book", value: "true"),
+                URLQueryItem(name: "limit", value: "1000"),
+            ],
+            authorizationHeader: try auth()
+        )
+        return Set(page.results.filter { $0.user == userServerID && $0.canBook }.map(\.instrument))
+    }
+
     public func grantPermission(instrumentServerID: Int64, userServerID: Int64) async throws -> InstrumentPermissionDTO {
         try await apiClient.send(
             "instrument-permissions/", method: .post,

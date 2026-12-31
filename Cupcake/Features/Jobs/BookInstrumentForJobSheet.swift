@@ -21,6 +21,18 @@ struct BookInstrumentForJobSheet: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var isShowingError = false
+    @State private var bookableInstrumentIDs: Set<Int64>?
+
+    private var bookableInstruments: [CachedInstrument] {
+        instruments.filter {
+            InstrumentBookingAccess.canBook(
+                $0,
+                isStaff: appSession.isStaff,
+                userID: appSession.currentUserID,
+                bookableInstrumentIDs: bookableInstrumentIDs
+            )
+        }
+    }
 
     private var canSave: Bool {
         selectedInstrumentServerID != nil && !usageDescription.isEmpty && (isInProgress || endTime > startTime)
@@ -31,7 +43,7 @@ struct BookInstrumentForJobSheet: View {
             Form {
                 Section("Instrument") {
                     SearchableSelectionList(
-                        items: instruments,
+                        items: bookableInstruments,
                         searchPlaceholder: "Search instruments",
                         searchFieldIdentifier: "jobBookingInstrumentSearchField",
                         searchText: $instrumentSearchText,
@@ -79,6 +91,10 @@ struct BookInstrumentForJobSheet: View {
             Button("OK") {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .task {
+            guard !appSession.isStaff, let me = appSession.currentUserID else { return }
+            bookableInstrumentIDs = try? await appSession.makeSyncServices().instrumentManagementSync.bookableInstrumentIDs(userServerID: me)
         }
     }
 

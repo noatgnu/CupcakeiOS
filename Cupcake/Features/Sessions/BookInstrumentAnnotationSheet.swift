@@ -23,8 +23,17 @@ struct BookInstrumentAnnotationSheet: View {
     @State private var errorMessage: String?
     @State private var isShowingError = false
 
+    @State private var bookableInstrumentIDs: Set<Int64>?
+
     private var bookableInstruments: [CachedInstrument] {
-        instruments.filter { $0.acceptsBookings }
+        instruments.filter {
+            InstrumentBookingAccess.canBook(
+                $0,
+                isStaff: appSession.isStaff,
+                userID: appSession.currentUserID,
+                bookableInstrumentIDs: bookableInstrumentIDs
+            )
+        }
     }
 
     private var canSave: Bool {
@@ -80,6 +89,10 @@ struct BookInstrumentAnnotationSheet: View {
             Button("OK") {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .task {
+            guard !appSession.isStaff, let me = appSession.currentUserID else { return }
+            bookableInstrumentIDs = try? await appSession.makeSyncServices().instrumentManagementSync.bookableInstrumentIDs(userServerID: me)
         }
     }
 

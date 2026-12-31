@@ -34,10 +34,13 @@ struct InstrumentDetailView: View {
     @State private var filesLog: CachedMaintenanceLog?
 
     private var canBook: Bool {
-        guard let instrument, !instrument.isMissing else { return false }
-        if appSession.isStaff { return true }
-        guard instrument.enabled, instrument.acceptsBookings else { return false }
-        return hasBookingPermission ?? true
+        guard let instrument else { return false }
+        return InstrumentBookingAccess.canBook(
+            instrument,
+            isStaff: appSession.isStaff,
+            userID: appSession.currentUserID,
+            bookableInstrumentIDs: hasBookingPermission.map { $0 ? [instrument.serverID] : [] }
+        )
     }
 
     private var instrument: CachedInstrument? {
