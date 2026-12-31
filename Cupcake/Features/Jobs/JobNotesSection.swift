@@ -41,13 +41,17 @@ struct JobNotesSection: View {
         return job.staffServerIDs.contains(currentUserID)
     }
 
+    private var runsJob: Bool {
+        isAssignedStaff || job.canEditStaffOnlyColumns
+    }
+
     private var canAdd: Bool {
         guard appSession.isAuthenticated, !isLocked else { return false }
-        return isOwner || isAssignedStaff || (job.staffServerIDs.isEmpty && job.labGroupServerID != nil)
+        return isOwner || runsJob
     }
 
     private var resolvedRole: InstrumentJobNoteRole {
-        switch (isOwner, isAssignedStaff) {
+        switch (isOwner, runsJob) {
         case (true, true): postingRole
         case (false, true): .staff
         default: .user
@@ -68,7 +72,7 @@ struct JobNotesSection: View {
 
     var body: some View {
         Section {
-            if isOwner && isAssignedStaff && canAdd {
+            if isOwner && runsJob && canAdd {
                 Picker("Post As", selection: $postingRole) {
                     Text("Requester").tag(InstrumentJobNoteRole.user)
                     Text("Core Staff").tag(InstrumentJobNoteRole.staff)
